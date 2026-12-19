@@ -206,6 +206,20 @@ body{padding-bottom:124px}
       <button class="sbtn red" style="margin-top:7px" onclick="restoreRootTuning()">Restore CPU</button>
       <button class="sbtn cyan" style="margin-top:7px" onclick="runRootDiagnostics()">Jalankan Root &amp; Storage Test</button>
       <div id="rootDiagnosticsResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Test root, SELinux, akses sysfs, dan I/O storage privat 4 MiB. File sementara otomatis dihapus.</div>
+      <div class="sec-sep" style="margin-top:12px">MEMORY TEST LAB</div>
+      <div style="color:var(--mut);font-size:10px;line-height:1.5">Benchmark heap aplikasi maksimal 48 MiB atau 1/12 heap maksimum. Tidak mengubah RAM sistem, ZRAM, SWAP, atau parameter kernel.</div>
+      <button class="sbtn cyan" style="margin-top:8px" id="memoryTestButton" onclick="runMemoryTest()">Jalankan Memory Test</button>
+      <div id="memoryTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
+      <div class="sec-sep" style="margin-top:12px">STORAGE READ / WRITE BENCHMARK</div>
+      <div style="color:var(--mut);font-size:10px;line-height:1.5">Tes sequential write + fsync + read dengan SHA-256. File sementara berada di cache privat aplikasi dan dihapus otomatis. Maksimal 64 MiB.</div>
+      <button class="sbtn cyan" style="margin-top:8px" id="storageTestButton" onclick="runStorageBenchmark(16)">Jalankan Storage Test · 16 MiB</button>
+      <button class="sbtn" style="margin-top:6px" onclick="runStorageBenchmark(64)">Extended Test · 64 MiB</button>
+      <div id="storageTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
+      <div class="sec-sep" style="margin-top:12px">ZRAM CONTROL / DIAGNOSTICS</div>
+      <div style="color:var(--mut);font-size:10px;line-height:1.5">Baca algoritma, disk limit, status swap, dan mm_stat. Penggantian algoritma hanya diizinkan jika zRAM belum diinisialisasi dan tidak aktif; aplikasi tidak akan swapoff atau reset zRAM.</div>
+      <button class="sbtn cyan" style="margin-top:8px" onclick="inspectZram()">Scan ZRAM</button>
+      <button class="sbtn red" style="margin-top:6px" onclick="changeZramAlgorithm()">Ubah Algoritma ZRAM (Root)</button>
+      <div id="zramControlResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum dipindai.</div>
       <div id="tuningResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Root tuning siap dipindai. Perubahan CPU dibatasi pada node cpufreq yang terdeteksi dan didukung kernel; perubahan memerlukan konfirmasi. GPU/thermal tetap read-only.</div>
     </div></div>
     <div class="card c-orange"><div class="card-h">Tools &amp; Diagnostics</div><div class="card-b">
@@ -1685,6 +1699,72 @@ body{padding-bottom:124px}
     if(!hasBridge){ $("tuningResult").textContent = "Root tuning hanya tersedia di aplikasi Android."; return; }
     $("tuningResult").textContent = "Memindai node CPU/GPU dan sensor thermal...";
     AndroidBridge.scanTuning();
+  };
+  window.runMemoryTest = function(){
+    var b=$("memoryTestButton"), r=$("memoryTestResult");
+    if(!hasBridge){r.textContent="Memory test hanya tersedia di aplikasi Android.";return;}
+    if(!confirm("Jalankan benchmark heap aplikasi terbatas (maksimal 48 MiB)? Aplikasi mungkin tersendat sebentar."))return;
+    b.disabled=true; b.textContent="Memory test berjalan...";
+    r.textContent="Mengalokasikan blok memori, menguji pola data, lalu melepas alokasi...";
+    AndroidBridge.runMemoryTest();
+  };
+  window.onMemoryTestResult = function(raw){
+    var d={}; try{d=JSON.parse(raw||"{}");}catch(e){}
+    var b=$("memoryTestButton"); if(b){b.disabled=false;b.textContent="Jalankan Memory Test";}
+    var mib=function(v){return (Number(v||0)/(1024*1024)).toFixed(1)+" MiB";};
+    var h="<b>Status:</b> "+(d.completed?"LULUS":"SELESAI / TERBATAS");
+    h+="<br><b>Alokasi:</b> "+mib(d.allocatedBytes)+" / "+mib(d.requestedBytes);
+    h+="<br><b>Kecepatan:</b> "+Number(d.allocationMiBps||0).toFixed(1)+" MiB/s";
+    h+="<br><b>Durasi:</b> "+Number(d.elapsedMs||0).toFixed(1)+" ms";
+    h+="<br><b>Heap maksimum:</b> "+mib(d.heapMaxBytes);
+    h+="<br><b>Heap free setelah test:</b> "+mib(d.heapAfterFreeBytes);
+    h+="<br><b>Checksum:</b> "+esc(d.checksum||"N/A")+" · <b>Release:</b> "+(d.released?"OK":"Periksa");
+    h+="<br><small>"+esc(d.scope||"")+"</small>";
+    if(d.allocationError||d.error)h+="<br><span style='color:#f87171'>"+esc(d.allocationError||d.error)+"</span>";
+    r.innerHTML=h;
+  };
+  window.runStorageBenchmark = function(size){
+    var b=$("storageTestButton"), r=$("storageTestResult");
+    if(!hasBridge){r.textContent="Storage test hanya tersedia di aplikasi Android.";return;}
+    if(!confirm("Tulis lalu baca file sementara "+size+" MiB di cache privat aplikasi? File akan dihapus setelah tes."))return;
+    if(b){b.disabled=true;b.textContent="Storage test berjalan...";}
+    r.textContent="Menulis data, fsync, membaca ulang, menghitung SHA-256...";
+    AndroidBridge.runStorageBenchmark(size);
+  };
+  window.onStorageBenchmarkResult = function(raw){
+    var d={};try{d=JSON.parse(raw||"{}");}catch(e){}
+    var b=$("storageTestButton");if(b){b.disabled=false;b.textContent="Jalankan Storage Test · 16 MiB";}
+    var r=$("storageTestResult");
+    r.innerHTML="<b>Status:</b> "+(d.ok?"LULUS":"GAGAL")+
+      "<br><b>Write:</b> "+Number(d.writeMiBps||0).toFixed(1)+" MiB/s · "+Number(d.writeMs||0).toFixed(1)+" ms"+
+      "<br><b>Read:</b> "+Number(d.readMiBps||0).toFixed(1)+" MiB/s · "+Number(d.readMs||0).toFixed(1)+" ms"+
+      "<br><b>SHA-256:</b> "+esc(d.sha256||"N/A")+
+      "<br><b>Cleanup:</b> "+(d.cleanup?"Berhasil":"Perlu pemeriksaan")+
+      "<br><small>"+esc(d.scope||d.error||"")+"</small>";
+  };
+  window.inspectZram = function(){
+    var r=$("zramControlResult");if(!hasBridge){r.textContent="Root control hanya tersedia di aplikasi Android.";return;}
+    r.textContent="Membaca /sys/block/zram0 dan /proc/swaps...";
+    AndroidBridge.inspectZram();
+  };
+  window.onZramInspection = function(raw){
+    var d={};try{d=JSON.parse(raw||"{}");}catch(e){}
+    $("zramControlResult").innerHTML="<b>Root/device:</b> "+(d.available?"Tersedia":"Tidak tersedia")+
+      "<br><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>"+esc(d.raw||"Tidak ada data")+"</pre>";
+  };
+  window.changeZramAlgorithm = function(){
+    if(!hasBridge){$("zramControlResult").textContent="Root control hanya tersedia di Android.";return;}
+    var name=prompt("Masukkan nama algoritma yang muncul di hasil Scan ZRAM, misalnya lz4 atau zstd:");
+    if(!name)return;
+    name=name.trim();
+    if(!/^[A-Za-z0-9_-]{1,32}$/.test(name)){alert("Nama algoritma tidak valid.");return;}
+    if(!confirm("Terapkan algoritma "+name+"? Hanya dapat dilakukan saat zRAM tidak aktif dan disksize=0. Tidak ada swapoff/reset otomatis."))return;
+    $("zramControlResult").textContent="Memeriksa status zRAM dan validasi kernel...";
+    AndroidBridge.setZramAlgorithm(name);
+  };
+  window.onZramWriteResult = function(raw){
+    var result="";try{result=JSON.parse(raw||"\"\"");}catch(e){result=raw||"";}
+    $("zramControlResult").textContent="Hasil perubahan: "+result;
   };
   window.runRootDiagnostics = function(){
     if(!hasBridge){ $("rootDiagnosticsResult").textContent="Test root hanya tersedia di aplikasi Android."; return; }
