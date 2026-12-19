@@ -20,8 +20,8 @@ import java.util.Locale;
 final class SceneStyleOverlay {
     interface Host { void onNext(); void onClassic(); }
     static final int BAR = 1, CARD = 2, DOCK = 3;
-    private static final int C_BG = 0xE8326F9A, C_LINE = 0xFFD9F0FF, C_TXT = 0xFFF4FAFF, C_MUT = 0xFFB8D8EB,
-            C_CPU = 0xFF38BDF8, C_GPU = 0xFFC084FC, C_PWR = 0xFFFB923C, C_OK = 0xFF4ADE80, C_WARN = 0xFFFBBF24, C_BAD = 0xFFF87171;
+    private static final int C_BG = 0xFFF0FFF9, C_LINE = 0xFF4C9E88, C_TXT = 0xFF103B3B, C_MUT = 0xFF315F58,
+            C_CPU = 0xFF075B78, C_GPU = 0xFF5C3B91, C_PWR = 0xFF854A12, C_OK = 0xFF087A43, C_WARN = 0xFF9A5B00, C_BAD = 0xFFB42335;
 
     private final Context ctx; private final WindowManager wm; private final Host host;
     private final SharedPreferences prefs; private final float dp;
@@ -160,14 +160,20 @@ final class SceneStyleOverlay {
             backHit.setEmpty();
             float rad = style == BAR ? px(8) : (style == CARD ? px(14) : h / 2f);
             r.set(0, 0, w, h);
-            p.setStyle(Paint.Style.FILL); p.setColor(C_BG); c.drawRoundRect(r, rad, rad, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.LinearGradient(0, 0, w, h,
+                    new int[]{0xFFF0FFF9, 0xFFB8F2D8, 0xFF79D9C4, 0xFF7CC8B6}, null, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, rad, rad, p);
+            p.setShader(null);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp); p.setColor(C_LINE); c.drawRoundRect(r, rad, rad, p);
             if (style == BAR) bar(c, w, h); else if (style == CARD) card(c, w); else dock(c, w);
         }
 
         private void chip(Canvas c, float l, float t, float rt, float b) {
             r.set(l, t, rt, b);
-            p.setStyle(Paint.Style.FILL); p.setColor(0xFFB9D9EF);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new android.graphics.LinearGradient(l, t, rt, b,
+                    new int[]{0xFFFFFFFF, 0xFFE4FFF5, 0xFF9BE5C8}, null, android.graphics.Shader.TileMode.CLAMP));
             c.drawRoundRect(r, px(8), px(8), p);
             txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), 0xFF214D70, 9f);
         }
