@@ -140,7 +140,7 @@ public class SceneOverlayService extends Service {
                                         if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
             android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
             int pos = bar.indexOfChild(btnModeRef);
-            btnRecRef = new android.widget.TextView(this);
+            btnRecRef = new android.widget.TextView(SceneOverlayService.this);
             btnRecRef.setText("● REC");
             btnRecRef.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
             btnRecRef.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -1315,5 +1315,44 @@ public class SceneOverlayService extends Service {
             pg.append(c+String.format(Locale.US,"%.1f,%.1f",x,pT+ch-(Math.min(100,r.gpu)/100.0)*ch));
             pw.append(c+String.format(Locale.US,"%.1f,%.1f",x,pT+ch-(Math.min(mxW,r.watt)/mxW)*ch)); }
         return s.append("<path d='"+pc+"' fill='none' stroke='#38bdf8' stroke-width='1.7'/><path d='"+pg+"' fill='none' stroke='#c084fc' stroke-width='1.7'/><path d='"+pw+"' fill='none' stroke='#fb923c' stroke-width='1.9'/></svg>").toString();
+    }
+
+    private static int parseTouchRateHz(String val) {
+        if (val == null || val.isEmpty()) return -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?i)([0-9]+)\\s*hz").matcher(val);
+        if (m.find()) {
+            try { return Integer.parseInt(m.group(1)); }
+            catch (NumberFormatException ignored) {}
+        }
+        return -1;
+    }
+
+    private void syncTouchStateAsync() {
+        final String node = "/sys/devices/platform/goodix_ts.0/switch_report_rate";
+        try {
+            hudExecutor.execute(new Runnable() {
+                @Override public void run() {
+                    if (destroyed || shell == null) return;
+                    String cmd = "if [ -e " + node + " ]; then "
+                            + "printf 'BH_TR=%s\\n' \"$(cat " + node + " 2>/dev/null | head -n 1 | tr -d '\\r\\n')\"; "
+                            + "else echo 'BH_TR=MISSING'; fi";
+                    String v = extractAfterPrefix(shell.exec(cmd, 1500L), "BH_TR=");
+                    if (v.isEmpty() || "MISSING".equals(v)) return;
+                    int hz = parseTouchRateHz(v);
+                    final boolean en = (hz >= 480) || "1".equals(v);
+                    final String st = en ? ("touch:" + (hz > 0 ? hz : 480) + "Hz")
+                            : (hz > 0 ? ("touch:" + hz + "Hz") : "touch:OFF");
+                    handler.post(new Runnable() {
+                        @Override public void run() {
+                            if (destroyed) return;
+                            touch500Enabled = en;
+                            lastTouchStatus = st;
+                            updateControlsUi();
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
     }
 }
