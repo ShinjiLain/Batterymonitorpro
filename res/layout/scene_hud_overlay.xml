@@ -3,144 +3,113 @@
     android:id="@+id/scene_hud_root"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:minWidth="250dp"
     android:background="@drawable/bg_scene_hud"
     android:orientation="vertical"
-    android:paddingStart="10dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="10dp"
-    android:paddingBottom="8dp">
+    android:padding="8dp">
 
+    <!-- Header: title and primary mode/close controls -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/tv_hud_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:fontFamily="sans-serif-medium"
             android:text="SCENE HUD"
             android:textColor="#48B5FF"
-            android:textSize="10sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/btn_hud_60"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:background="#152638"
-            android:fontFamily="monospace"
-            android:paddingStart="5dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="5dp"
-            android:paddingBottom="2dp"
-            android:text="60"
-            android:textColor="#DCE7F3"
-            android:textSize="9sp" />
-
-        <TextView
-            android:id="@+id/btn_hud_90"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="3dp"
-            android:background="#152638"
-            android:fontFamily="monospace"
-            android:paddingStart="5dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="5dp"
-            android:paddingBottom="2dp"
-            android:text="90"
-            android:textColor="#DCE7F3"
-            android:textSize="9sp" />
-
-        <TextView
-            android:id="@+id/btn_hud_120"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="3dp"
-            android:background="#133A2A"
-            android:fontFamily="monospace"
-            android:paddingStart="5dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="5dp"
-            android:paddingBottom="2dp"
-            android:text="120"
-            android:textColor="#6EE7A8"
-            android:textSize="9sp" />
-
-        <TextView
-            android:id="@+id/btn_hud_500hz"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:background="#2A1E10"
-            android:fontFamily="monospace"
-            android:paddingStart="5dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="5dp"
-            android:paddingBottom="2dp"
-            android:text="500Hz"
-            android:textColor="#FBBF24"
-            android:textSize="9sp" />
 
         <TextView
             android:id="@+id/btn_hud_mini"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:background="#152638"
-            android:fontFamily="monospace"
-            android:paddingStart="5dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="5dp"
-            android:paddingBottom="2dp"
-            android:text="MINI"
-            android:textColor="#9FB3C8"
-            android:textSize="9sp" />
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:minWidth="54dp"
+            android:background="#183047"
+            android:paddingHorizontal="10dp"
+            android:text="MODE"
+            android:textColor="#7DD3FC"
+            android:textSize="11sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btn_hud_close"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_width="40dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="5dp"
+            android:gravity="center"
             android:background="#3A151A"
-            android:fontFamily="monospace"
-            android:paddingStart="6dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="2dp"
-            android:text="X"
+            android:text="✕"
             android:textColor="#FCA5A5"
-            android:textSize="9sp" />
+            android:textSize="15sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- Refresh rate: medium-size frequent controls -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="5dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView android:id="@+id/btn_hud_graph" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="#183047" android:padding="4dp" android:text="GRAPH ON" android:textColor="#7DD3FC" android:textSize="9sp" />
-        <TextView android:id="@+id/btn_hud_resize" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:background="#152638" android:padding="4dp" android:text="↘ RESIZE" android:textColor="#DCE7F3" android:textSize="9sp" />
-        <TextView android:id="@+id/btn_hud_alpha" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:background="#152638" android:padding="4dp" android:text="ALPHA" android:textColor="#DCE7F3" android:textSize="9sp" />
+        <TextView android:id="@+id/btn_hud_60" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:gravity="center" android:background="#152638" android:text="60 Hz" android:textColor="#DCE7F3" android:textSize="10sp"/>
+        <TextView android:id="@+id/btn_hud_90" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:gravity="center" android:background="#152638" android:text="90 Hz" android:textColor="#DCE7F3" android:textSize="10sp"/>
+        <TextView android:id="@+id/btn_hud_120" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:gravity="center" android:background="#133A2A" android:text="120 Hz" android:textColor="#6EE7A8" android:textSize="10sp"/>
+        <TextView android:id="@+id/btn_hud_500hz" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1.25" android:gravity="center" android:background="#2A1E10" android:text="480Hz OFF" android:textColor="#FBBF24" android:textSize="10sp"/>
     </LinearLayout>
 
-    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="10–100%" android:textColor="#94A3B8" android:textSize="9sp"/>
-        <SeekBar android:id="@+id/seek_hud_alpha" android:layout_width="120dp" android:layout_height="24dp" android:max="9" android:progress="8" android:progressTint="#38BDF8" android:thumbTint="#7DD3FC"/>
-        <TextView android:id="@+id/btn_hud_lock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="#183047" android:padding="4dp" android:text="LOCK" android:textColor="#7DD3FC" android:textSize="9sp"/>
-        <TextView android:id="@+id/btn_hud_reboot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp" android:background="#3A2A15" android:padding="4dp" android:text="REBOOT" android:textColor="#FBBF24" android:textSize="9sp"/>
-        <TextView android:id="@+id/btn_hud_shutdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp" android:background="#3A151A" android:padding="4dp" android:text="POWER OFF" android:textColor="#FCA5A5" android:textSize="9sp"/>
+    <!-- Display options: graph toggle and resize grip -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/btn_hud_graph" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:gravity="center" android:background="#183047" android:text="GRAPH ON" android:textColor="#7DD3FC" android:textSize="10sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/btn_hud_resize" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:layout_marginStart="5dp" android:gravity="center" android:background="#152638" android:text="⤡ DRAG TO RESIZE" android:textColor="#DCE7F3" android:textSize="10sp"/>
     </LinearLayout>
+
+    <!-- Opacity slider and percentage -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="3dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="OPACITY" android:textColor="#94A3B8" android:textSize="9sp" android:textStyle="bold"/>
+        <SeekBar android:id="@+id/seek_hud_alpha" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:max="9" android:progress="8" android:progressTint="#38BDF8" android:thumbTint="#7DD3FC"/>
+        <TextView android:id="@+id/btn_hud_alpha" android:layout_width="40dp" android:layout_height="wrap_content" android:gravity="end|center_vertical" android:text="90%" android:textColor="#DCE7F3" android:textSize="10sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <!-- System actions: deliberately smaller and visually separated -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/btn_hud_lock" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:gravity="center" android:background="#183047" android:text="LOCK" android:textColor="#7DD3FC" android:textSize="9sp"/>
+        <TextView android:id="@+id/btn_hud_reboot" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:layout_marginStart="4dp" android:gravity="center" android:background="#3A2A15" android:text="REBOOT" android:textColor="#FBBF24" android:textSize="9sp"/>
+        <TextView android:id="@+id/btn_hud_shutdown" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1.25" android:layout_marginStart="4dp" android:gravity="center" android:background="#3A151A" android:text="POWER OFF" android:textColor="#FCA5A5" android:textSize="9sp"/>
+    </LinearLayout>
+
     <TextView
         android:id="@+id/tv_hud_body"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="6dp"
         android:fontFamily="monospace"
         android:lineSpacingExtra="2dp"
         android:text="Memuat telemetri Scene..."
