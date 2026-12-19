@@ -12,7 +12,7 @@ public final class MemoryTestLab {
     private static volatile long checksumSink;
     private MemoryTestLab() {}
 
-    public static String run() {
+    private static void put(JSONObject out, String key, Object value) {\n        try { out.put(key, value); } catch (Exception ignored) {}\n    }\n\n    public static String run() {
         JSONObject out = new JSONObject();
         Runtime rt = Runtime.getRuntime();
         long beforeFree = rt.freeMemory();
@@ -44,9 +44,9 @@ public final class MemoryTestLab {
             }
             completed = allocated == target;
         } catch (OutOfMemoryError oom) {
-            out.put("allocationError", "Heap limit reached; partial allocation released");
+            put(out, "allocationError", "Heap limit reached; partial allocation released");
         } catch (Exception e) {
-            out.put("error", e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
+            put(out, "error", e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
         } finally {
             long elapsed = Math.max(1L, System.nanoTime() - start);
             long allocatedBytes = 0L;
@@ -56,19 +56,19 @@ public final class MemoryTestLab {
             System.gc();
             long afterFree = rt.freeMemory();
             long afterTotal = rt.totalMemory();
-            out.put("requestedBytes", target);
-            out.put("allocatedBytes", allocatedBytes);
-            out.put("completed", completed);
-            out.put("elapsedMs", elapsed / 1000000.0);
-            out.put("allocationMiBps", allocatedBytes * 1000000000.0 / elapsed / (1024.0 * 1024.0));
-            out.put("checksum", Long.toHexString(checksumSink));
-            out.put("heapMaxBytes", maxHeap);
-            out.put("heapBeforeFreeBytes", beforeFree);
-            out.put("heapBeforeTotalBytes", beforeTotal);
-            out.put("heapAfterFreeBytes", afterFree);
-            out.put("heapAfterTotalBytes", afterTotal);
-            out.put("released", blocks.isEmpty());
-            out.put("scope", "App process heap only; capped at 48 MiB or 1/12 max heap; no global RAM, zRAM, swap, or kernel settings changed");
+            put(out, "requestedBytes", target);
+            put(out, "allocatedBytes", allocatedBytes);
+            put(out, "completed", completed);
+            put(out, "elapsedMs", elapsed / 1000000.0);
+            put(out, "allocationMiBps", allocatedBytes * 1000000000.0 / elapsed / (1024.0 * 1024.0));
+            put(out, "checksum", Long.toHexString(checksumSink));
+            put(out, "heapMaxBytes", maxHeap);
+            put(out, "heapBeforeFreeBytes", beforeFree);
+            put(out, "heapBeforeTotalBytes", beforeTotal);
+            put(out, "heapAfterFreeBytes", afterFree);
+            put(out, "heapAfterTotalBytes", afterTotal);
+            put(out, "released", blocks.isEmpty());
+            put(out, "scope", "App process heap only; capped at 48 MiB or 1/12 max heap; no global RAM, zRAM, swap, or kernel settings changed");
         }
         return out.toString();
     }
