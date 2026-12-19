@@ -67,3 +67,11 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Refresh-rate target dan ringkasan suhu thermal zone.
 * Read-only; tidak memaksa governor, frekuensi, refresh rate, atau batas thermal.
 * FPS/frame-time tidak ditampilkan sebagai angka palsu; dukungan frame metrics bergantung pada API dan izin perangkat.
+
+
+## Fitur 1.9.0 — CPU Performance & Thermal Analytics
+
+* Utilisasi CPU per-core dihitung dari delta counter `/proc/stat` antar-poll; sampel pertama ditandai menunggu sampel.
+* Rata-rata utilisasi, CPU policy/cluster, frekuensi saat ini/maksimum, governor, core online, dan load average.
+* Rincian sensor thermal mengikuti nama dan suhu yang diekspos kernel; sensor yang tidak tersedia tidak dibuat-buat.
+* Read-only; tidak mengubah governor, frekuensi, thermal limit, atau mekanisme throttling.
