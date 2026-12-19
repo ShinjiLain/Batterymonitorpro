@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/scene_hud_root"
-    android:layout_width="wrap_content"
+    android:layout_width="340dp"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_scene_hud"
     android:orientation="vertical"
@@ -165,11 +165,14 @@
     </LinearLayout>
     <TextView
         android:id="@+id/tv_hud_body"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:layout_height="112dp"
         android:layout_marginTop="4dp"
         android:fontFamily="monospace"
-        android:lineSpacingExtra="2dp"
+        android:lineSpacingExtra="1dp"
+        android:maxLines="7"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
         android:text="Memuat telemetri Scene..."
         android:textColor="#E6EDF3"
         android:textSize="10sp" />
