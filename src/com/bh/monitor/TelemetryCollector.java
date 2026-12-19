@@ -49,7 +49,8 @@ public class TelemetryCollector {
         "if [ -d \"$K\" ]; then echo \"GPU=$(rd $K/gpuclk)|$(rd $K/max_gpuclk)|$(rd $K/gpubusy)|$(rd $K/devfreq/governor)\"; fi; " +
         "for _bl in /sys/class/backlight/*; do " +
         "[ -r \"$_bl/brightness\" ] && { echo \"BL=$(rd $_bl/brightness)|$(rd $_bl/max_brightness)\"; break; }; done; " +
-        "while IFS= read -r _l; do case \"$_l\" in MemTotal:*|MemAvailable:*|MemFree:*|SwapTotal:*|SwapFree:*) echo \"MI_$_l\";; esac; done < /proc/meminfo 2>/dev/null; " +
+        "while IFS= read -r _l; do case \"$_l\" in MemTotal:*|MemAvailable:*|MemFree:*|Buffers:*|Cached:*|SReclaimable:*|Shmem:*|Dirty:*|Writeback:*|SwapTotal:*|SwapFree:*|SwapCached:*) echo \"MI_$_l\";; esac; done < /proc/meminfo 2>/dev/null; " +
+        "echo \"SW_INFO=$(awk 'NR>1 {print $1, $2, $3, $4}' /proc/swaps 2>/dev/null)\"; " +
         "if [ -r /sys/block/zram0/mm_stat ]; then echo \"Z_MM=$(rd /sys/block/zram0/mm_stat)\"; echo \"Z_AL=$(rd /sys/block/zram0/comp_algorithm)\"; echo \"Z_DS=$(rd /sys/block/zram0/disksize)\"; fi; " +
         "if [ -r /proc/pressure/memory ]; then while IFS= read -r _l; do echo \"PSI_$_l\"; done < /proc/pressure/memory 2>/dev/null; fi";
 
@@ -852,6 +853,13 @@ public class TelemetryCollector {
             double memTotalKb = parseNum(pick(fastMap, "MI_MemTotal:"));
             double memAvailKb = parseNum(pick(fastMap, "MI_MemAvailable:"));
             double memFreeKb = parseNum(pick(fastMap, "MI_MemFree:"));
+            double buffersKb = parseNum(pick(fastMap, "MI_Buffers:"));
+            double cachedKb = parseNum(pick(fastMap, "MI_Cached:"));
+            double reclaimKb = parseNum(pick(fastMap, "MI_SReclaimable:"));
+            double shmemKb = parseNum(pick(fastMap, "MI_Shmem:"));
+            double dirtyKb = parseNum(pick(fastMap, "MI_Dirty:"));
+            double writebackKb = parseNum(pick(fastMap, "MI_Writeback:"));
+            double swapCachedKb = parseNum(pick(fastMap, "MI_SwapCached:"));
             double swapTotKb = parseNum(pick(fastMap, "MI_SwapTotal:"));
             double swapFreeKb = parseNum(pick(fastMap, "MI_SwapFree:"));
             double ramUsedKb = Math.max(0.0, memTotalKb - memAvailKb);
@@ -861,8 +869,17 @@ public class TelemetryCollector {
             hw.put("ramAvailMb", memAvailKb / 1024.0);
             hw.put("ramFreeMb", memFreeKb / 1024.0);
             hw.put("ramPct", memTotalKb > 0 ? (ramUsedKb / memTotalKb) * 100.0 : 0.0);
+            hw.put("ramBuffersMb", buffersKb / 1024.0);
+            hw.put("ramCachedMb", cachedKb / 1024.0);
+            hw.put("ramReclaimableMb", reclaimKb / 1024.0);
+            hw.put("ramShmemMb", shmemKb / 1024.0);
+            hw.put("ramDirtyMb", dirtyKb / 1024.0);
+            hw.put("ramWritebackMb", writebackKb / 1024.0);
+            hw.put("swapCachedMb", swapCachedKb / 1024.0);
             hw.put("swapTotalGb", swapTotKb / 1048576.0);
             hw.put("swapUsedGb", Math.max(0.0, swapTotKb - swapFreeKb) / 1048576.0);
+            hw.put("swapPct", swapTotKb > 0 ? ((swapTotKb - swapFreeKb) / swapTotKb) * 100.0 : 0.0);
+            hw.put("swapDevices", pick(fastMap, "SW_INFO"));
 
             String zAlgRaw = pick(fastMap, "Z_AL");
             String zAlg = "N/A";
@@ -870,19 +887,26 @@ public class TelemetryCollector {
             if (am.find()) zAlg = am.group(1);
             double zDiskGb = parseNum(pick(fastMap, "Z_DS")) / 1073741824.0;
             String zMm = pick(fastMap, "Z_MM");
-            double zOrigMb = 0.0, zMemMb = 0.0, zRatio = 0.0;
+            double zOrigMb = 0.0, zComprMb = 0.0, zMemMb = 0.0, zSameMb = 0.0, zMaxMb = 0.0, zRatio = 0.0;
             if (zMm.length() > 0) {
                 String[] zf = zMm.trim().split("\\s+");
                 if (zf.length >= 3) {
                     zOrigMb = parseNum(zf[0]) / 1048576.0;
+                    zComprMb = parseNum(zf[1]) / 1048576.0;
                     zMemMb = parseNum(zf[2]) / 1048576.0;
+                    if (zf.length > 4) zMaxMb = parseNum(zf[4]) / 1048576.0;
+                    if (zf.length > 5) zSameMb = parseNum(zf[5]) * 4096.0 / 1048576.0;
                     if (zMemMb > 0) zRatio = zOrigMb / zMemMb;
                 }
             }
             hw.put("zramDiskGb", zDiskGb);
             hw.put("zramAlgo", zAlg);
             hw.put("zramOrigMb", zOrigMb);
+            hw.put("zramComprMb", zComprMb);
             hw.put("zramUsedMb", zMemMb);
+            hw.put("zramMaxMb", zMaxMb);
+            hw.put("zramSameMb", zSameMb);
+            hw.put("zramSavedMb", Math.max(0.0, zOrigMb - zMemMb));
             hw.put("zramRatio", zRatio);
             hw.put("psiSome", pick(fastMap, "PSI_some").replace("avg10=", ""));
             hw.put("psiFull", pick(fastMap, "PSI_full").replace("avg10=", ""));
