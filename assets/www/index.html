@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Battery Monitor Pro</title>
+<style>
+:root{
+  --bg:#05070b; --card:#0c1118; --card2:#101722; --line:#1b2534;
+  --txt:#e8f0f8; --mut:#8fa3b8; --dim:#5d7085;
+  --green:#22c55e; --cyan:#22d3ee; --yellow:#eab308; --blue:#3b82f6;
+  --mag:#d946ef; --red:#ef4444; --orange:#f97316; --teal:#14b8a6;
+  --purple:#a855f7; --lime:#84cc16; --pink:#ec4899; --sky:#38bdf8;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:13px;overflow-x:hidden}
+body{padding-bottom:124px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* Header */
+.topbar{position:sticky;top:0;z-index:30;background:rgba(5,7,11,0.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 12px 8px}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{display:flex;align-items:center;gap:8px;min-width:0}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);flex:none}
+.dot.warn{background:var(--yellow);box-shadow:0 0 8px var(--yellow)}
+.dot.err{background:var(--red);box-shadow:0 0 8px var(--red)}
+.brand-t{font-size:14px;font-weight:700;letter-spacing:0.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;align-items:center}
+.pill{font-size:10px;font-weight:700;padding:3px 7px;border-radius:999px;border:1px solid var(--line);background:#0f1621;color:var(--mut);letter-spacing:0.2px;white-space:nowrap}
+.pill.ok{color:#4ade80;border-color:#1e5631;background:#0d2318}
+.pill.cyan{color:#22d3ee;border-color:#164e63;background:#08222c}
+.pill.warn{color:#facc15;border-color:#713f12;background:#241906}
+.pill.err{color:#f87171;border-color:#7f1d1d;background:#260c0c}
+.pill.btn{cursor:pointer}
+.grade-chip{font-family:var(--mono);font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:#0d2a1f;color:#4ade80;border:1px solid #22c55e;flex:none}
+.poll-strip{display:flex;gap:5px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+.poll-strip::-webkit-scrollbar{display:none}
+.pbtn{flex:1;min-width:44px;text-align:center;font-family:var(--mono);font-size:10px;font-weight:700;padding:5px 6px;border-radius:8px;border:1px solid var(--line);background:#0c121c;color:var(--mut);cursor:pointer}
+.pbtn.active{background:#0e2a38;border-color:var(--cyan);color:var(--cyan)}
+.pnote{font-size:10px;color:#eab308;margin-top:5px;display:none}
+.pnote.show{display:block}
+
+/* Main */
+.container{padding:10px 11px}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+
+/* Cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:10px}
+.card-h{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-size:11px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;border-bottom:1px solid rgba(255,255,255,0.06)}
+.card-b{padding:10px 12px}
+.c-green{border-color:rgba(34,197,94,0.35)}.c-green .card-h{background:rgba(34,197,94,0.12);color:#4ade80}
+.c-cyan{border-color:rgba(34,211,238,0.35)}.c-cyan .card-h{background:rgba(34,211,238,0.12);color:#22d3ee}
+.c-yellow{border-color:rgba(234,179,8,0.35)}.c-yellow .card-h{background:rgba(234,179,8,0.12);color:#facc15}
+.c-blue{border-color:rgba(59,130,246,0.35)}.c-blue .card-h{background:rgba(59,130,246,0.14);color:#60a5fa}
+.c-mag{border-color:rgba(217,70,239,0.35)}.c-mag .card-h{background:rgba(217,70,239,0.12);color:#e879f9}
+.c-red{border-color:rgba(239,68,68,0.38)}.c-red .card-h{background:rgba(239,68,68,0.14);color:#f87171}
+.c-orange{border-color:rgba(249,115,22,0.38)}.c-orange .card-h{background:rgba(249,115,22,0.13);color:#fb923c}
+.c-teal{border-color:rgba(20,184,166,0.38)}.c-teal .card-h{background:rgba(20,184,166,0.13);color:#2dd4bf}
+.c-purple{border-color:rgba(168,85,247,0.38)}.c-purple .card-h{background:rgba(168,85,247,0.13);color:#c084fc}
+.c-lime{border-color:rgba(132,204,22,0.35)}.c-lime .card-h{background:rgba(132,204,22,0.12);color:#a3e635}
+.c-pink{border-color:rgba(236,72,153,0.35)}.c-pink .card-h{background:rgba(236,72,153,0.12);color:#f472b6}
+.c-sky{border-color:rgba(56,189,248,0.35)}.c-sky .card-h{background:rgba(56,189,248,0.13);color:#38bdf8}
+
+/* Hero SOC */
+.hero{display:flex;align-items:center;gap:14px;padding:12px}
+.gauge-wrap{position:relative;width:118px;height:118px;flex:none}
+.gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.gauge-val{font-family:var(--mono);font-size:26px;font-weight:800;line-height:1}
+.gauge-sub{font-size:10px;color:var(--mut);margin-top:3px;font-family:var(--mono)}
+.hero-info{flex:1;min-width:0}
+.hero-title{font-size:15px;font-weight:700;margin-bottom:4px}
+.hero-meta{font-family:var(--mono);font-size:11px;color:var(--mut);line-height:1.55}
+.hero-meta b{color:var(--txt)}
+
+/* 4 live tiles */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 11px}
+.tile-l{font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:0.4px;font-weight:700}
+.tile-v{font-family:var(--mono);font-size:21px;font-weight:800;margin-top:3px;line-height:1.1}
+.tile-s{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:3px}
+
+/* KV rows & bars */
+.kv{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,0.05);font-size:11.5px}
+.kv:last-child{border-bottom:none}
+.k{color:var(--mut);flex:none}
+.v{font-family:var(--mono);color:var(--txt);text-align:right;word-break:break-word;font-variant-numeric:tabular-nums}
+.bar-row{margin:5px 0 8px}
+.bar-lbl{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;margin-bottom:3px;color:var(--mut)}
+.bar-bg{height:8px;border-radius:999px;background:#131b26;overflow:hidden;border:1px solid rgba(255,255,255,0.05)}
+.bar-fill{height:100%;border-radius:999px;transition:width 0.18s linear}
+.sec-sep{font-size:10px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:0.4px;margin:9px 0 4px;padding-top:6px;border-top:1px solid var(--line)}
+
+/* Oscilloscope */
+.scope-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.ch-group{display:flex;gap:4px}
+.ch-btn{font-family:var(--mono);font-size:10px;font-weight:800;padding:3px 8px;border-radius:6px;border:1px solid var(--line);background:#0c131d;color:var(--dim);cursor:pointer}
+.ch-btn.on-v{border-color:#60a5fa;color:#60a5fa;background:#0e1d35}
+.ch-btn.on-i{border-color:#e879f9;color:#e879f9;background:#2a1030}
+.ch-btn.on-w{border-color:#4ade80;color:#4ade80;background:#0d2618}
+.ch-btn.on-t{border-color:#fb923c;color:#fb923c;background:#2b1608}
+#scope{width:100%;height:175px;display:block;background:#05080e;border:1px solid var(--line);border-radius:10px}
+.scope-stats{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--mut);margin-top:5px}
+
+/* Logs & search */
+.inp{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:#070c13;color:var(--txt);font-family:var(--mono);font-size:11.5px;outline:none}
+.inp:focus{border-color:var(--cyan)}
+.log-item{background:#090e16;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:7px}
+.log-name{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--txt);word-break:break-all}
+.log-meta{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:2px}
+.log-acts{display:flex;gap:6px;margin-top:7px}
+.sbtn{font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:7px;border:1px solid var(--line);background:#101926;color:var(--txt);cursor:pointer}
+.sbtn.cyan{border-color:#0e7490;color:#22d3ee;background:#08212b}
+.sbtn.red{border-color:#7f1d1d;color:#f87171;background:#250c0c}
+.sbtn.sel{border-color:#22c55e;color:#4ade80;background:#0d2518}
+.raw-pre{background:#05080e;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:var(--mono);font-size:10px;line-height:1.45;color:#cbd5e1;white-space:pre-wrap;word-break:break-all;max-height:280px;overflow-y:auto;margin-top:8px}
+.warn-item{padding:6px 9px;border-radius:8px;font-size:11px;font-weight:600;margin-top:5px;border:1px solid #7f1d1d;background:#240d0d;color:#fca5a5}
+.warn-item.ok{border-color:#1e5631;background:#0c2216;color:#86efac}
+
+/* Action bar + Bottom nav */
+.actionbar{position:fixed;left:0;right:0;bottom:56px;z-index:35;display:flex;gap:6px;padding:6px 10px;background:rgba(5,7,11,0.92);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+.abtn{flex:1;padding:7px 4px;border-radius:9px;border:1px solid var(--line);background:#0f1622;color:var(--txt);font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;text-align:center}
+.abtn.snap{background:#0d2518;border-color:#22c55e;color:#4ade80}
+.abtn.rec{background:#231115;border-color:#ef4444;color:#f87171}
+.abtn.rec.on{background:#7f1d1d;border-color:#f87171;color:#fff}
+.abtn.hud.on{background:#0a2a38;border-color:#22d3ee;color:#22d3ee}
+
+.bottomnav{position:fixed;left:0;right:0;bottom:0;height:56px;z-index:40;display:flex;background:#070a10;border-top:1px solid var(--line)}
+.ntab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--dim);font-size:10px;font-weight:700;cursor:pointer;border:none;background:transparent}
+.ntab.active{color:var(--cyan)}
+.nico{font-size:16px;line-height:1}
+
+/* Modal */
+.modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,0.8);display:none;align-items:flex-end;justify-content:center;padding:12px}
+.modal.show{display:flex}
+.modal-box{width:100%;max-width:560px;max-height:84vh;background:#0b1018;border:1px solid #2b3b52;border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+.modal-h{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:800;font-size:12.5px}
+.modal-b{padding:12px 14px;overflow-y:auto;font-family:var(--mono);font-size:10.5px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
+.cmp-tbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.cmp-tbl th,.cmp-tbl td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right}
+.cmp-tbl th:first-child,.cmp-tbl td:first-child{text-align:left;color:var(--mut)}
+.cmp-pos{color:#4ade80}.cmp-neg{color:#f87171}
+
+/* Toast */
+#toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:99;background:#0f172a;border:1px solid var(--cyan);color:#e2e8f0;padding:7px 14px;border-radius:999px;font-size:11.5px;font-weight:700;display:none;max-width:90%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.6)}
+#toast.show{display:block}
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<header class="topbar">
+  <div class="top-row">
+    <div class="brand">
+      <div id="liveDot" class="dot warn"></div>
+      <div class="brand-t">Battery Monitor Pro</div>
+    </div>
+    <div id="gradeChip" class="grade-chip">-- [--]</div>
+  </div>
+  <div class="pills">
+    <span id="rootPill" class="pill warn btn" onclick="onRootClick()">MEMUAT...</span>
+    <span id="statusPill" class="pill cyan">--</span>
+    <span id="sysfsPill" class="pill">Sysfs --/22</span>
+    <span id="devPill" class="pill">--</span>
+  </div>
+  <div class="poll-strip">
+    <div class="pbtn" data-ms="100" onclick="setSpeed(100)">100ms</div>
+    <div class="pbtn active" data-ms="250" onclick="setSpeed(250)">250ms</div>
+    <div class="pbtn" data-ms="500" onclick="setSpeed(500)">500ms</div>
+    <div class="pbtn" data-ms="1000" onclick="setSpeed(1000)">1s</div>
+    <div class="pbtn" data-ms="2000" onclick="setSpeed(2000)">2s</div>
+    <div class="pbtn" data-ms="0" onclick="togglePause()">❚❚</div>
+  </div>
+  <div id="fastNote" class="pnote">Catatan: driver fuel-gauge umumnya refresh tiap ~200–1000 ms; 100 ms menjaga UI responsif maksimal tanpa mengubah laju fisik IC.</div>
+</header>
+
+<main class="container">
+
+  <!-- TAB 1: LIVE -->
+  <section id="tab-live" class="tab-pane active">
+    <div class="card c-cyan">
+      <div class="hero">
+        <div class="gauge-wrap">
+          <svg width="118" height="118" viewBox="0 0 118 118">
+            <circle cx="59" cy="59" r="49" fill="none" stroke="#152030" stroke-width="10"/>
+            <circle id="socArc" cx="59" cy="59" r="49" fill="none" stroke="#22d3ee" stroke-width="10"
+              stroke-linecap="round" stroke-dasharray="307.88" stroke-dashoffset="307.88"
+              transform="rotate(-90 59 59)"/>
+          </svg>
+          <div class="gauge-center">
+            <div id="heroSoc" class="gauge-val">--%</div>
+            <div id="heroSocDec" class="gauge-sub">Raw --</div>
+          </div>
+        </div>
+        <div class="hero-info">
+          <div id="heroStatus" class="hero-title">Menunggu sensor...</div>
+          <div id="heroMeta" class="hero-meta">
+            vs Full: <b>--</b><br>
+            vs Design: <b>--</b><br>
+            Sisa: <b>-- mAh</b><br>
+            ETA: <b>--</b>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tiles">
+      <div class="tile" style="border-color:rgba(59,130,246,0.4)">
+        <div class="tile-l" style="color:#60a5fa">Voltase</div>
+        <div id="tileV" class="tile-v">-- V</div>
+        <div id="tileVSub" class="tile-s">OCV: --</div>
+      </div>
+      <div class="tile" style="border-color:rgba(217,70,239,0.4)">
+        <div class="tile-l" style="color:#e879f9">Arus</div>
+        <div id="tileI" class="tile-v">-- mA</div>
+        <div id="tileISub" class="tile-s">Avg: --</div>
+      </div>
+      <div class="tile" style="border-color:rgba(34,197,94,0.4)">
+        <div class="tile-l" style="color:#4ade80">Daya Baterai</div>
+        <div id="tileW" class="tile-v">-- W</div>
+        <div id="tileWSub" class="tile-s">USB: --</div>
+      </div>
+      <div class="tile" style="border-color:rgba(249,115,22,0.4)">
+        <div class="tile-l" style="color:#fb923c">Suhu &amp; R_int</div>
+        <div id="tileT" class="tile-v">-- °C</div>
+        <div id="tileTSub" class="tile-s">R: -- mΩ</div>
+      </div>
+    </div>
+
+    <div class="card c-blue">
+      <div class="card-h">
+        <span>Osiloskop Live (Dual-Channel)</span>
+        <span id="scopeCount" class="mono" style="font-size:10px">0 pts</span>
+      </div>
+      <div class="card-b">
+        <div class="scope-tools">
+          <div class="ch-group">
+            <button id="chV" class="ch-btn on-v" onclick="toggleCh('v')">V</button>
+            <button id="chI" class="ch-btn on-i" onclick="toggleCh('i')">mA</button>
+            <button id="chW" class="ch-btn on-w" onclick="toggleCh('w')">W</button>
+            <button id="chT" class="ch-btn" onclick="toggleCh('t')">°C</button>
+          </div>
+          <button class="sbtn" onclick="clearScope()">Clear</button>
+        </div>
+        <canvas id="scope"></canvas>
+        <div id="scopeStats" class="scope-stats"><span>MIN: --</span><span>AVG: --</span><span>MAX: --</span></div>
+      </div>
+    </div>
+
+    <div id="card1" class="card c-green"></div>
+    <div id="card2" class="card c-cyan"></div>
+    <div id="card3" class="card c-yellow"></div>
+    <div id="card4" class="card c-blue"></div>
+    <div id="card5" class="card c-mag"></div>
+    <div id="card8" class="card c-teal"></div>
+  </section>
+
+  <!-- TAB 2: POWER & THERMAL -->
+  <section id="tab-power" class="tab-pane">
+    <div id="card9" class="card c-purple"></div>
+    <div id="card10" class="card c-lime"></div>
+    <div id="card6" class="card c-red"></div>
+    <div id="card12" class="card c-orange"></div>
+    <div id="card11" class="card c-red"></div>
+  </section>
+
+  <!-- TAB 3: SYSTEM & DRAIN -->
+  <section id="tab-system" class="tab-pane">
+    <div id="card13" class="card c-sky"></div>
+    <div id="card14" class="card c-pink"></div>
+    <div id="card15" class="card c-red"></div>
+  </section>
+
+  <!-- TAB 4: LOGS & SPEC -->
+  <section id="tab-logs" class="tab-pane">
+    <div id="card16" class="card c-teal"></div>
+    <div id="card7" class="card c-orange"></div>
+
+    <div class="card c-cyan">
+      <div class="card-h">
+        <span>Riwayat &amp; Banding Log</span>
+        <button class="sbtn cyan" onclick="refreshLogs()">Muat Ulang</button>
+      </div>
+      <div class="card-b">
+        <div class="kv"><span class="k">Folder</span><span class="v">/storage/emulated/0/pengetesan baterai/</span></div>
+        <div id="cmpBar" style="display:none;margin-top:8px;padding:7px 9px;border:1px solid #22c55e;border-radius:8px;background:#0b2316;font-size:11px;justify-content:space-between;align-items:center">
+          <span id="cmpInfo">1 file dipilih</span>
+          <div style="display:flex;gap:5px">
+            <button class="sbtn sel" onclick="openCompare()">Bandingkan</button>
+            <button class="sbtn" onclick="clearCompare()">Batal</button>
+          </div>
+        </div>
+        <div id="logsList" style="margin-top:6px;font-size:11px;color:var(--mut)">Ketuk Muat Ulang untuk membaca log...</div>
+      </div>
+    </div>
+
+    <div class="card c-blue">
+      <div class="card-h">
+        <span>[RAW] Node Inspector</span>
+        <button class="sbtn" onclick="copyRaw()">Salin</button>
+      </div>
+      <div class="card-b">
+        <input id="rawFilter" class="inp" type="text" placeholder="Filter node (mis: voltage, pd, authentic, qcom)..." oninput="renderRaw()">
+        <pre id="rawBox" class="raw-pre">Menunggu data...</pre>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div class="actionbar">
+  <button class="abtn snap" onclick="doSnapshot()">Snapshot</button>
+  <button id="recBtn" class="abtn rec" onclick="doRec()">Rec CSV</button>
+  <button id="hudBtn" class="abtn hud" onclick="doHud()">HUD</button>
+  <button class="abtn" onclick="doRefreshSlow()">Slow ↻</button>
+</div>
+
+<nav class="bottomnav">
+  <button class="ntab active" data-tab="live" onclick="switchTab('live')"><span class="nico">⚡</span><span>Live</span></button>
+  <button class="ntab" data-tab="power" onclick="switchTab('power')"><span class="nico">🔥</span><span>Power</span></button>
+  <button class="ntab" data-tab="system" onclick="switchTab('system')"><span class="nico">⚙</span><span>System</span></button>
+  <button class="ntab" data-tab="logs" onclick="switchTab('logs')"><span class="nico">📋</span><span>Logs</span></button>
+</nav>
+
+<div id="modal" class="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box">
+    <div class="modal-h">
+      <span id="modalTitle">Preview</span>
+      <button class="sbtn red" onclick="closeModal()">Tutup</button>
+    </div>
+    <div id="modalBody" class="modal-b"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var hasBridge = (typeof window.AndroidBridge !== "undefined" && window.AndroidBridge !== null);
+  var demoMode = !hasBridge;
+  var state = {
+    last: null,
+    paused: false,
+    intervalMs: 250,
+    ch: {v:true, i:true, w:true, t:false},
+    buf: [],
+    maxPts: 140,
+    rawText: "",
+    cmpSel: [],
+    cmpCache: {},
+    logs: []
+  };
+  var demoTimer = null;
+  var demoTick = 0;
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){
+    if(s === null || s === undefined) return "";
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+  function f(n, d){
+    var dd = (d === undefined ? 2 : d);
+    var x = Number(n);
+    if(!isFinite(x)) return dd > 0 ? ("0." + new Array(dd + 1).join("0")) : "0";
+    return x.toFixed(dd);
+  }
+  function fmtDur(hrs){
+    if(!hrs || hrs <= 0 || !isFinite(hrs)) return "N/A";
+    var mins = hrs * 60;
+    if(mins >= 60) return f(hrs, 2) + " jam (" + f(mins, 0) + " mnt)";
+    return f(mins, 1) + " mnt";
+  }
+  function kv(k, v, col){
+    var st = col ? " style='color:" + col + "'" : "";
+    return "<div class='kv'><span class='k'>" + esc(k) + "</span><span class='v'" + st + ">" + esc(v) + "</span></div>";
+  }
+  function bar(lblLeft, lblRight, pct, color){
+    var p = Math.max(0, Math.min(100, Number(pct) || 0));
+    return "<div class='bar-row'><div class='bar-lbl'><span>" + esc(lblLeft) + "</span><span style='color:" + color + "'>" + esc(lblRight) + "</span></div>" +
+      "<div class='bar-bg'><div class='bar-fill' style='width:" + f(p,1) + "%;background:" + color + "'></div></div></div>";
+  }
+  function card(id, title, badge, bodyHtml){
+    var el = $(id);
+    if(!el) return;
+    el.innerHTML = "<div class='card-h'><span>" + esc(title) + "</span><span class='mono' style='font-size:10px'>" + esc(badge || "") + "</span></div><div class='card-b'>" + bodyHtml + "</div>";
+  }
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast");
+    t.textContent = msg;
+    t.className = "show";
+    if(toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.className = ""; }, 2600);
+  }
+
+  window.switchTab = function(name){
+    var panes = document.querySelectorAll(".tab-pane");
+    for(var i=0;i<panes.length;i++) panes[i].classList.remove("active");
+    var t = $("tab-" + name);
+    if(t) t.classList.add("active");
+    var btns = document.querySelectorAll(".ntab");
+    for(var j=0;j<btns.length;j++){
+      btns[j].classList.toggle("active", btns[j].getAttribute("data-tab") === name);
+    }
+    if(name === "live") drawScope();
+    if(name === "logs" && state.logs.length === 0) refreshLogs();
+    window.scrollTo(0, 0);
+  };
+
+  window.handleBack = function(){
+    if($("modal").classList.contains("show")){
+      closeModal();
+      return true;
+    }
+    return false;
+  };
+
+  window.closeModal = function(){ $("modal").classList.remove("show"); };
+  function openModal(title, bodyHtml, isHtml){
+    $("modalTitle").textContent = title;
+    var mb = $("modalBody");
+    if(isHtml) mb.innerHTML = bodyHtml;
+    else mb.textContent = bodyHtml;
+    $("modal").classList.add("show");
+  }
+
+  window.setSpeed = function(ms){
+    state.intervalMs = ms;
+    state.paused = false;
+    var btns = document.querySelectorAll(".pbtn");
+    for(var i=0;i<btns.length;i++){
+      btns[i].classList.toggle("active", Number(btns[i].getAttribute("data-ms")) === ms);
+    }
+    $("fastNote").classList.toggle("show", ms === 100);
+    if(hasBridge) window.AndroidBridge.setIntervalMs(ms);
+    else restartDemoTimer();
+  };
+
+  window.togglePause = function(){
+    state.paused = !state.paused;
+    var btns = document.querySelectorAll(".pbtn");
+    for(var i=0;i<btns.length;i++){
+      var bms = Number(btns[i].getAttribute("data-ms"));
+      btns[i].classList.toggle("active", state.paused ? bms === 0 : bms === state.intervalMs);
+    }
+    if(hasBridge) window.AndroidBridge.setPaused(state.paused);
+    toast(state.paused ? "Polling dijeda" : "Polling dilanjutkan");
+  };
+
+  window.onRootClick = function(){
+    if(hasBridge){
+      toast("Meminta akses Root...");
+      window.AndroidBridge.requestRoot();
+    } else {
+      toast("Mode preview browser (data demo)");
+    }
+  };
+
+  window.toggleCh = function(c){
+    state.ch[c] = !state.ch[c];
+    $("chV").className = "ch-btn" + (state.ch.v ? " on-v" : "");
+    $("chI").className = "ch-btn" + (state.ch.i ? " on-i" : "");
+    $("chW").className = "ch-btn" + (state.ch.w ? " on-w" : "");
+    $("chT").className = "ch-btn" + (state.ch.t ? " on-t" : "");
+    drawScope();
+  };
+  window.clearScope = function(){
+    state.buf = [];
+    drawScope();
+  };
+
+  window.doSnapshot = function(){
+    if(hasBridge){
+      toast("Menyimpan snapshot .txt + .html + .csv...");
+      window.AndroidBridge.saveSnapshot();
+    } else {
+      toast("Demo mode: snapshot aktif saat sudah menjadi APK Root");
+    }
+  };
+  window.doRec = function(){
+    if(hasBridge){
+      window.AndroidBridge.toggleCsvRec();
+    } else {
+      toast("Demo mode: perekaman CSV aktif di APK Root");
+    }
+  };
+  window.doHud = function(){
+    if(hasBridge){
+      window.AndroidBridge.toggleHud();
+    } else {
+      toast("Demo mode: Mini-HUD overlay aktif di APK Root");
+    }
+  };
+  window.doRefreshSlow = function(){
+    if(hasBridge){
+      window.AndroidBridge.refreshSlowNow();
+    } else {
+      toast("Demo mode: data disegarkan");
+    }
+  };
+  window.refreshLogs = function(){
+    if(hasBridge){
+      $("logsList").innerHTML = "Memuat daftar log...";
+      window.AndroidBridge.listLogs();
+    } else {
+      $("logsList").innerHTML = "Demo mode: di APK Root daftar file /storage/emulated/0/pengetesan baterai/ tampil di sini.";
+    }
+  };
+  window.copyRaw = function(){
+    var txt = $("rawBox").textContent || "";
+    if(hasBridge) window.AndroidBridge.copyText(txt);
+    else if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ toast("Disalin"); });
+  };
+
+  window.onStatus = function(st){
+    if(!st) return;
+    if(st.rootOk){
+      $("rootPill").textContent = "ROOT UID " + (st.uid || "0");
+      $("rootPill").className = "pill ok btn";
+      $("liveDot").className = "dot";
+    } else {
+      $("rootPill").textContent = "NO ROOT (TAP)";
+      $("rootPill").className = "pill err btn";
+      $("liveDot").className = "dot err";
+    }
+    var rb = $("recBtn");
+    if(st.rec){
+      rb.className = "abtn rec on";
+      rb.textContent = "Stop (" + (st.recRows || 0) + ")";
+    } else {
+      rb.className = "abtn rec";
+      rb.textContent = "Rec CSV";
+    }
+    $("hudBtn").className = "abtn hud" + (st.hud ? " on" : "");
+  };
+
+  window.onSnapshotResult = function(res){
+    if(res && res.ok){
+      toast("Tersimpan Tes #" + res.tesNo + " (.txt/.html/.csv)");
+      refreshLogs();
+    } else {
+      toast("Gagal simpan: " + (res && res.error ? res.error : "unknown"));
+    }
+  };
+  window.onRecResult = function(res){
+    if(!res) return;
+    if(res.ok && res.rows !== undefined) toast("CSV selesai: " + res.rows + " baris");
+    else if(res.ok) toast("Merekam: " + res.file);
+    else toast("Gagal CSV: " + (res.error || "unknown"));
+  };
+  window.onLogsList = function(res){
+    if(!res || !res.ok){
+      $("logsList").innerHTML = "Tidak dapat membaca folder log (pastikan Root aktif).";
+      return;
+    }
+    state.logs = res.files || [];
+    if(state.logs.length === 0){
+      $("logsList").innerHTML = "Belum ada file log. Ketuk <b>Snapshot</b> atau <b>Rec CSV</b>.";
+      return;
+    }
+    var html = "";
+    for(var i=0;i<state.logs.length;i++){
+      var fl = state.logs[i];
+      var isTxt = fl.name.slice(-4) === ".txt";
+      var sel = state.cmpSel.indexOf(fl.name) >= 0;
+      var kb = f((fl.size || 0)/1024, 1) + " KB";
+      html += "<div class='log-item'><div class='log-name'>" + esc(fl.name) + "</div>" +
+        "<div class='log-meta'>" + esc(kb) + "</div>" +
+        "<div class='log-acts'>" +
+        "<button class='sbtn cyan' onclick=\"viewLog('" + esc(fl.name) + "')\">Lihat</button>" +
+        (isTxt ? "<button class='sbtn " + (sel ? "sel" : "") + "' onclick=\"pickCompare('" + esc(fl.name) + "')\">" + (sel ? "Dipilih ✓" : "Banding") + "</button>" : "") +
+        "<button class='sbtn red' onclick=\"delLog('" + esc(fl.name) + "')\">Hapus</button>" +
+        "</div></div>";
+    }
+    $("logsList").innerHTML = html;
+  };
+  var viewTarget = null;
+  window.viewLog = function(name){
+    viewTarget = name;
+    if(hasBridge) window.AndroidBridge.readLog(name);
+  };
+  window.delLog = function(name){
+    if(!hasBridge) return;
+    if(confirm("Hapus file " + name + "?")) window.AndroidBridge.deleteLog(name);
+  };
+  window.onLogDeleted = function(res){
+    if(res && res.ok){ toast("Dihapus: " + res.name); refreshLogs(); }
+  };
+  var pendingCompare = false;
+  window.pickCompare = function(name){
+    var idx = state.cmpSel.indexOf(name);
+    if(idx >= 0) state.cmpSel.splice(idx, 1);
+    else {
+      if(state.cmpSel.length >= 2) state.cmpSel.shift();
+      state.cmpSel.push(name);
+      if(hasBridge && !state.cmpCache[name]) window.AndroidBridge.readLog(name);
+    }
+    updateCmpBar();
+    window.onLogsList({ok:true, files:state.logs});
+  };
+  function updateCmpBar(){
+    var barEl = $("cmpBar");
+    if(state.cmpSel.length === 0){ barEl.style.display = "none"; return; }
+    barEl.style.display = "flex";
+    $("cmpInfo").textContent = state.cmpSel.length + "/2 log dipilih";
+  }
+  window.clearCompare = function(){
+    state.cmpSel = [];
+    updateCmpBar();
+    window.onLogsList({ok:true, files:state.logs});
+  };
+  window.openCompare = function(){
+    if(state.cmpSel.length < 2){ toast("Pilih 2 file .txt untuk dibandingkan"); return; }
+    var a = state.cmpCache[state.cmpSel[0]], b = state.cmpCache[state.cmpSel[1]];
+    if(!a || !b){
+      pendingCompare = true;
+      if(!a && hasBridge) window.AndroidBridge.readLog(state.cmpSel[0]);
+      if(!b && hasBridge) window.AndroidBridge.readLog(state.cmpSel[1]);
+      return;
+    }
+    renderCompareModal(state.cmpSel[0], a, state.cmpSel[1], b);
+  };
+  window.onLogContent = function(res){
+    if(!res || !res.ok){ toast("Gagal membaca file"); return; }
+    state.cmpCache[res.name] = res.metrics || {};
+    if(pendingCompare && state.cmpSel.length === 2 && state.cmpCache[state.cmpSel[0]] && state.cmpCache[state.cmpSel[1]]){
+      pendingCompare = false;
+      renderCompareModal(state.cmpSel[0], state.cmpCache[state.cmpSel[0]], state.cmpSel[1], state.cmpCache[state.cmpSel[1]]);
+      return;
+    }
+    if(viewTarget === res.name){
+      viewTarget = null;
+      openModal(res.name, res.content || "(kosong)", false);
+    }
+  };
+  function renderCompareModal(n1, m1, n2, m2){
+    var rows = [
+      ["SOH (%)", "soh", 2, true],
+      ["Degradasi (%)", "deg", 2, false],
+      ["Voltase (V)", "volt", 4, true],
+      ["Suhu (°C)", "temp", 1, false],
+      ["R_int (mΩ)", "rint", 2, false],
+      ["SOC (%)", "soc", 1, true],
+      ["Cycle", "cycle", 0, false],
+      ["Skor", "skor", 2, true]
+    ];
+    var h = "<div style='font-size:10px;color:#94a3b8;margin-bottom:8px'><b>A:</b> " + esc(n1) + "<br><b>B:</b> " + esc(n2) + "</div>";
+    h += "<table class='cmp-tbl'><tr><th>Metrik</th><th>A</th><th>B</th><th>Δ (B-A)</th></tr>";
+    for(var i=0;i<rows.length;i++){
+      var lb=rows[i][0], key=rows[i][1], dec=rows[i][2], higherGood=rows[i][3];
+      var va = m1[key], vb = m2[key];
+      var okA = (va !== undefined && va >= 0), okB = (vb !== undefined && vb >= 0);
+      var sa = okA ? f(va, dec) : "N/A";
+      var sb = okB ? f(vb, dec) : "N/A";
+      var sd = "--", cls = "";
+      if(okA && okB){
+        var d = vb - va;
+        sd = (d >= 0 ? "+" : "") + f(d, dec);
+        if(Math.abs(d) > 0.0001) cls = ((d > 0) === higherGood) ? "cmp-pos" : "cmp-neg";
+      }
+      h += "<tr><td>" + esc(lb) + "</td><td>" + sa + "</td><td>" + sb + "</td><td class='" + cls + "'>" + sd + "</td></tr>";
+    }
+    h += "</table>";
+    openModal("Perbandingan 2 Log", h, true);
+  }
+
+  window.renderRaw = function(){
+    var q = ($("rawFilter").value || "").trim().toLowerCase();
+    var txt = state.rawText || "";
+    if(!q){ $("rawBox").textContent = txt || "Belum ada data raw."; return; }
+    var lines = txt.split("\n");
+    var out = [];
+    for(var i=0;i<lines.length;i++){
+      if(lines[i].toLowerCase().indexOf(q) >= 0) out.push(lines[i]);
+    }
+    $("rawBox").textContent = out.length ? out.join("\n") : "(tidak ada baris yang cocok)";
+  };
+
+  window.onTelemetry = function(d){
+    if(!d) return;
+    state.last = d;
+    if(d.meta){
+      var rb = $("recBtn");
+      if(d.meta.rec){
+        rb.className = "abtn rec on";
+        rb.textContent = "Stop (" + d.meta.recRows + " · " + d.meta.recSec + "s)";
+      } else {
+        rb.className = "abtn rec";
+        rb.textContent = "Rec CSV";
+      }
+      $("hudBtn").className = "abtn hud" + (d.meta.hud ? " on" : "");
+    }
+    if(d.mode === "NOROOT"){
+      $("rootPill").textContent = "NO ROOT (TAP)";
+      $("rootPill").className = "pill err btn";
+      $("liveDot").className = "dot err";
+      $("heroStatus").textContent = "Akses Root belum aktif";
+      $("heroMeta").innerHTML = esc(d.rootError || "Buka KernelSU Next → Superuser → aktifkan Battery Monitor Pro, lalu ketuk pill merah di atas.");
+      return;
+    }
+
+    var isDemo = (d.mode === "DEMO");
+    if(isDemo){
+      $("rootPill").textContent = "DEMO MODE";
+      $("rootPill").className = "pill warn btn";
+      $("liveDot").className = "dot warn";
+    } else {
+      $("rootPill").textContent = "ROOT UID " + (d.uid || "0");
+      $("rootPill").className = "pill ok btn";
+      $("liveDot").className = "dot";
+    }
+
+    var st = d.status || "Unknown";
+    $("statusPill").textContent = st.toUpperCase();
+    $("statusPill").className = "pill " + (st === "Charging" ? "ok" : (st === "Discharging" ? "cyan" : "warn"));
+    $("sysfsPill").textContent = "Sysfs " + (d.sysfsOk || 0) + "/22";
+    $("devPill").textContent = d.device || d.model || "Android";
+
+    var cap = d.capacity || {}, hl = d.healthDetail || {}, el = d.electrical || {},
+        sp = d.speed || {}, ls = d.loss || {}, id = d.identity || {}, en = d.energy || {},
+        usb = d.usb || {}, lim = d.limits || {}, th = d.thermal || {}, hw = d.hardware || {},
+        net = d.network || {}, dr = d.drain || {}, sc = d.score || {};
+
+    var gCol = sc.total >= 85 ? "#4ade80" : (sc.total >= 70 ? "#facc15" : "#f87171");
+    $("gradeChip").textContent = f(sc.total, 1) + " [" + (sc.grade || "?") + "]";
+    $("gradeChip").style.color = gCol;
+    $("gradeChip").style.borderColor = gCol;
+
+    // Hero gauge
+    var pct = Math.max(0, Math.min(100, Number(cap.sys) || 0));
+    var circ = 307.88;
+    $("socArc").style.strokeDashoffset = f(circ * (1 - pct/100), 2);
+    $("socArc").style.stroke = st === "Charging" ? "#4ade80" : (pct < 20 ? "#ef4444" : "#22d3ee");
+    $("heroSoc").textContent = f(pct, 0) + "%";
+    $("heroSocDec").textContent = cap.socDec ? cap.socDec : (cap.rawPct > 0 ? f(cap.rawPct,2) + "%" : "Raw N/A");
+    $("heroStatus").textContent = st + " · " + (d.health || "Good");
+    $("heroMeta").innerHTML =
+      "vs Full: <b>" + f(cap.pctFull, 2) + "%</b><br>" +
+      "vs Design: <b>" + f(cap.pctDesign, 2) + "%</b><br>" +
+      "Sisa: <b>" + f(cap.nowMah, 0) + " mAh</b><br>" +
+      "ETA: <b>" + esc(fmtDur(sp.etaHrs)) + "</b>";
+
+    // 4 Live tiles
+    $("tileV").textContent = f(el.v, 4) + " V";
+    $("tileVSub").textContent = "OCV: " + f(el.vOcv, 3) + " V (Δ" + f(el.dV, 3) + ")";
+    var sign = st === "Charging" ? "+" : (st === "Discharging" ? "-" : "");
+    $("tileI").textContent = sign + f(el.iMa, 0) + " mA";
+    $("tileISub").textContent = f(el.iMa/1000, 3) + " A" + (el.hasIAvg ? " | Avg " + f(el.iAvgMa,0) : "");
+    $("tileW").textContent = f(el.pW, 3) + " W";
+    $("tileWSub").textContent = ls.usbW > 0 ? "USB: " + f(ls.usbW, 2) + " W" : "USB: N/A";
+    $("tileT").textContent = f(ls.tempC, 1) + " °C";
+    $("tileT").style.color = ls.tempC >= 40 ? "#f87171" : (ls.tempC >= 37 ? "#facc15" : "#fb923c");
+    $("tileTSub").textContent = ls.rMohmEff > 0 ? "R: " + f(ls.rMohmEff, 1) + " mΩ (" + ls.rSrc + ")" : "R: N/A";
+
+    // Oscilloscope push
+    state.buf.push({v:Number(el.v)||0, i:Number(el.iMa)||0, w:Number(el.pW)||0, t:Number(ls.tempC)||0});
+    if(state.buf.length > state.maxPts) state.buf.shift();
+    if($("tab-live").classList.contains("active")) drawScope();
+
+    // [1] - [5], [8]
+    card("card1", "[1] Status & Root", d.selinux || "",
+      kv("Root UID", (d.uid||"?") + " (" + (d.user||"root") + ")", isDemo ? "#facc15" : "#4ade80") +
+      kv("Sysfs OK", (d.sysfsOk||0) + " / 22", "#22d3ee") +
+      kv("Perangkat", (d.model||"N/A") + " (" + (d.device||"") + ")") +
+      kv("Status / Health", st + " / " + (d.health||"N/A")));
+
+    card("card2", "[2] Kapasitas", f(cap.pctFull,2) + "%",
+      bar("vs Full (" + f(cap.nowMah,0) + "/" + f(cap.fullMah,0) + " mAh)", f(cap.pctFull,2) + "%", cap.pctFull, "#22d3ee") +
+      bar("vs Design (" + f(cap.designMah,0) + " mAh)", f(cap.pctDesign,2) + "%", cap.pctDesign, "#38bdf8") +
+      kv("SOC Sys / Raw", f(cap.sys,0) + "% / " + (cap.rawStr || "N/A")) +
+      kv("SOC Decimal", cap.socDec || "N/A") +
+      kv("Terpakai (Full)", f(cap.usedFullMah,1) + " mAh"));
+
+    var sohCol = hl.soh >= 90 ? "#4ade80" : (hl.soh >= 80 ? "#facc15" : "#f87171");
+    card("card3", "[3] Kesehatan (SOH) & Degradasi", f(hl.soh,2) + "%",
+      bar("SOH vs Design", f(hl.soh,2) + "%", hl.soh, sohCol) +
+      kv("Degradasi", f(hl.degradation,4) + "% (-" + f(hl.lostMah,1) + " mAh)", "#facc15") +
+      kv("Cycle Count", hl.cycle || "N/A") +
+      kv("Full / Design", f(cap.fullMah,1) + " / " + f(cap.designMah,1) + " mAh") +
+      kv("SOH Node", hl.sohNode || "N/A"));
+
+    card("card4", "[4] Voltase, Arus & Daya", f(el.pW,3) + " W",
+      kv("Voltase Live", f(el.v,4) + " V", "#60a5fa") +
+      kv("Voltase OCV", f(el.vOcv,4) + " V (Δ" + f(el.dV,4) + " V)") +
+      kv("V Max Design", f(el.vMax,4) + " V") +
+      kv("Arus Signed", f(el.iMaSigned,2) + " mA (" + f(el.iMaSigned/1000,4) + " A)", "#e879f9") +
+      kv("Daya Baterai", f(el.pW,4) + " W", "#4ade80") +
+      kv("Raw V / I", (el.vRaw||"-") + " / " + (el.iRaw||"-")));
+
+    card("card5", "[5] Kecepatan & ETA", f(sp.cRate,3) + " C",
+      kv("Laju mAh", f(sp.mahPerHr,1) + " mAh/jam") +
+      kv("Laju Persen", f(sp.pctPerHr,2) + " %/jam") +
+      kv("C-Rate", f(sp.cRate,4) + " C") +
+      kv("ETA Hitung", fmtDur(sp.etaHrs), "#22d3ee") +
+      kv("ETA Sistem", sp.etaSysMin > 0 ? f(sp.etaSysMin,1) + " mnt" : "N/A"));
+
+    card("card8", "[8] Energi (Wh / J / C) & Flux", en.fluxDir || "IDLE",
+      bar("vs E-Full", f(en.eFullWh > 0 ? en.eNowWh/en.eFullWh*100 : 0, 2) + "%", en.eFullWh > 0 ? en.eNowWh/en.eFullWh*100 : 0, "#2dd4bf") +
+      kv("Basis V", f(en.basisV,4) + " V (live)") +
+      kv("E Sisa", f(en.eNowWh,4) + " Wh / " + f(en.eNowWh*3600,1) + " J") +
+      kv("E @OCV", f(en.eOcvWh,4) + " Wh") +
+      kv("E Full / Desain", f(en.eFullWh,4) + " / " + f(en.eDesignWh,4) + " Wh") +
+      kv("SOH Energi", f(en.eSohPct,2) + "% (hilang " + f(en.eLostWh,4) + " Wh)") +
+      kv("Muatan", f(en.coulombNow,1) + " C / " + f(en.coulombFull,1) + " C") +
+      kv("Flux / Laju", f(el.pW,4) + " J/s | " + f(en.mwhPerMin,2) + " mWh/mnt"));
+
+    // TAB 2: [9], [10], [6], [12], [11]
+    var psHtml = "";
+    var psArr = usb.powerSupplies || [];
+    for(var p=0;p<psArr.length;p++){
+      var po = psArr[p];
+      if(po.v || po.i || po.online) psHtml += kv(po.name, (po.type||"?") + " on:" + (po.online||"-") + " V:" + (po.v||"-") + " I:" + (po.i||"-"));
+    }
+    card("card9", "[9] Charge Pump, USB & Protokol PD", psArr.length + " nodes",
+      kv("USB On / Pres", (usb.online||"-") + " / " + (usb.present||"-")) +
+      kv("Real / USB Type", (usb.realType||"N/A") + " / " + (usb.usbType||"N/A"), "#c084fc") +
+      kv("TypeC / CC", (usb.typecMode||"N/A") + " / " + (usb.ccOrientation||"-")) +
+      kv("PD Act / Verif", (usb.pdActive||"-") + " / " + (usb.pdVerified||"-"), "#facc15") +
+      kv("PD Max", f(usb.pdMaxV,2) + " V / " + f(usb.pdMaxA,2) + " A (" + f(usb.pdMaxW,1) + " W)", "#4ade80") +
+      kv("QC / TX", (usb.qcType||"-") + " / " + (usb.txAdapter||"-")) +
+      kv("Temp USB / Moist", (usb.connTemp||"-") + " / " + (usb.moisture||"-")) +
+      (psHtml ? "<div class='sec-sep'>Node power_supply terdeteksi</div>" + psHtml : ""));
+
+    var accHtml = "";
+    var acc = lim.accConfig || {};
+    var accKeys = Object.keys(acc);
+    for(var a=0;a<accKeys.length;a++) accHtml += kv(accKeys[a], acc[accKeys[a]], "#facc15");
+    card("card10", "[10] Limit Arus, Voltase & ACC (RO)", lim.suspend === "1" ? "SUSPEND" : "AKTIF",
+      kv("Max Chg I", f(lim.maxChgIMa,0) + " mA (" + f(lim.maxChgIMa/1000,2) + " A)") +
+      kv("Max Chg V", f(lim.maxChgV,4) + " V") +
+      kv("Input Limit", f(lim.inLimitMa,0) + " mA") +
+      kv("Control Limit", (lim.ctrlLimit||"-") + " / max " + (lim.ctrlLimitMax||"-")) +
+      kv("Suspend / Done", (lim.suspend||"-") + " / " + (lim.chargeDone||"-")) +
+      kv("ChipOK / Auth", (lim.chipOk||"-") + " / " + (lim.authentic||"-"), "#4ade80") +
+      kv("FastChg / Restr", (lim.fastChg||"-") + " / " + (lim.restricted||"-")) +
+      kv("Warm / Night / Rev", (lim.warmStop||"-") + " / " + (lim.nightChg||"-") + " / " + (lim.reverseChg||"-")) +
+      (accHtml ? "<div class='sec-sep'>Konfigurasi ACC aktif (read-only)</div>" + accHtml : ""));
+
+    card("card6", "[6] Suhu & Konversi Charger", ls.tempLabel || "",
+      kv("Suhu Baterai", f(ls.tempC,2) + " °C (" + (ls.tempLabel||"") + ")", ls.tempC>=40?"#f87171":"#fb923c") +
+      kv("USB In", f(ls.usbV,3) + " V × " + f(ls.usbA,3) + " A = " + f(ls.usbW,3) + " W") +
+      (ls.usbPump ? kv("Charge Pump", "Aktif (arus bat > arus USB)", "#22d3ee") :
+        (ls.chgEffPct > 0 ? kv("Rugi Charger", f(ls.chgLossW,3) + " W (Efisiensi " + f(ls.chgEffPct,2) + "%)", "#facc15") : "")) +
+      kv("Rugi Joule Int", f(ls.pJouleW,4) + " W (" + f(ls.jouleLossPct,3) + "%)", "#fb923c"));
+
+    var simH = "";
+    var simJ = ls.simJoule || [];
+    for(var s1=0;s1<simJ.length;s1++) simH += kv("@ " + simJ[s1].c + "C", f(simJ[s1].a,2) + "A → " + f(simJ[s1].w,3) + "W (" + f(simJ[s1].jMin,1) + " J/m)");
+    var ecH = "";
+    var eChg = ls.etaChargeSim || [];
+    for(var s2=0;s2<eChg.length;s2++) ecH += kv("@ " + eChg[s2].c + "C", f(eChg[s2].ma,0) + "mA → " + f(eChg[s2].remMin,0) + "m (full " + f(eChg[s2].fullMin,0) + "m)");
+    var edH = "";
+    var eDrn = ls.etaDrainSim || [];
+    for(var s3=0;s3<eDrn.length;s3++) edH += kv("Beban " + eDrn[s3].w + "W", f(eDrn[s3].hrs,2) + " jam (" + f(eDrn[s3].hrs*60,0) + " mnt)");
+    card("card12", "[12] Rugi Joule, Grade R_int & Proyeksi", ls.rGrade || "N/A",
+      kv("R_int", ls.rMohmEff > 0 ? f(ls.rMohmEff,2) + " mΩ (" + ls.rSrc + ")" : "N/A") +
+      kv("Grade R_int", ls.rGrade || "N/A", ls.rMohmEff < 80 ? "#4ade80" : (ls.rMohmEff <= 150 ? "#22d3ee" : "#facc15")) +
+      kv("Volt Sag", f(el.dV,4) + " V (" + f(ls.voltSagPct,2) + "%)") +
+      kv("Kalor I²R", f(ls.jouleJPerMin,2) + " J/mnt (" + f(ls.jouleCalPerMin,2) + " kal/m)") +
+      "<div class='sec-sep'>Simulasi Rugi Joule (I²R)</div>" + simH +
+      "<div class='sec-sep'>ETA Isi Sisa → 100% (CC teoritis)</div>" + ecH +
+      "<div class='sec-sep'>ETA Habis dari " + f(en.eNowWh,2) + " Wh</div>" + edH);
+
+    var tzHtml = "";
+    var zones = th.zones || [];
+    for(var z=0;z<zones.length;z++){
+      var zn = zones[z];
+      var zc = zn.tempC < 32 ? "#22d3ee" : (zn.tempC <= 42 ? "#4ade80" : (zn.tempC <= 55 ? "#facc15" : "#f87171"));
+      var zp = (zn.tempC - 15) / 70 * 100;
+      var dtStr = (zn.dT >= 0 ? "+" : "") + f(zn.dT, 1);
+      tzHtml += bar(zn.name + " (ΔT " + dtStr + ")", f(zn.tempC,1) + "°C", zp, zc);
+    }
+    card("card11", "[11] Peta Thermal Zones", (th.sensorCount||0) + " valid",
+      kv("Thermal Status", th.statusRaw || "N/A", th.statusCode >= 2 ? "#f87171" : "#facc15") +
+      kv("Hotspot", f(th.hotspotC,1) + " °C (" + (th.hotspotName||"N/A") + ")", "#f87171") +
+      kv("Min / Avg", f(th.minC,1) + " °C / " + f(th.avgC,1) + " °C", "#22d3ee") +
+      "<div class='sec-sep'>Top 12 Zona (ΔT vs Baterai)</div>" + (tzHtml || "Tidak ada sensor valid"));
+
+    // TAB 3: [13], [14], [15]
+    var cpuHtml = "";
+    var cpus = hw.cpuClusters || [];
+    for(var c=0;c<cpus.length;c++){
+      var cl = cpus[c];
+      var cc = cl.pct >= 85 ? "#f87171" : (cl.pct >= 55 ? "#facc15" : "#4ade80");
+      cpuHtml += bar(cl.name + " (" + cl.gov + ")", f(cl.curMhz,0) + "/" + f(cl.maxMhz,0) + " MHz", cl.pct, cc);
+    }
+    var gpu = hw.gpu || {};
+    var gPct = Number(gpu.busyPct) || 0;
+    card("card13", "[13] Hardware: CPU, GPU, Layar & RAM", hw.uptime || "",
+      kv("CPU Online", (hw.cpuOnline||"-") + " | Load: " + (hw.loadAvg||"-")) +
+      "<div class='sec-sep'>CPU Cluster</div>" + (cpuHtml || "N/A") +
+      (gpu.maxMhz > 0 ? "<div class='sec-sep'>GPU Adreno</div>" + bar(f(gpu.curMhz,0) + "/" + f(gpu.maxMhz,0) + " MHz (" + (gpu.gov||"") + ")", f(gPct,1) + "% Busy", gPct, gPct>=80?"#f87171":"#22d3ee") : "") +
+      "<div class='sec-sep'>Layar &amp; Memori</div>" +
+      kv("Layar", (hw.displaySize||"N/A") + " @" + (hw.displayDpi||"?") + "dpi " + (hw.refreshRate||"auto") + "Hz") +
+      bar("Kecerahan Layar", f(hw.brightnessPct,1) + "%", hw.brightnessPct, "#facc15") +
+      bar("RAM " + f(hw.ramUsedGb,2) + "/" + f(hw.ramTotalGb,2) + " GB (sisa " + f(hw.ramAvailGb,2) + ")", f(hw.ramPct,1) + "%", hw.ramPct, hw.ramPct>=85?"#f87171":"#4ade80") +
+      kv("ZRAM", f(hw.zramDiskGb,1) + "G " + (hw.zramAlgo||"") + " | " + f(hw.zramOrigMb,0) + "→" + f(hw.zramUsedMb,0) + "M (" + f(hw.zramRatio,2) + "x)") +
+      kv("PSI Memory", (hw.psiSome||"-") + " / " + (hw.psiFull||"-")));
+
+    card("card14", "[14] Jaringan, Doze & Subsistem", "",
+      kv("WiFi / Data", (net.wifi||"-") + " / " + (net.data||"-") + " (1=ON)") +
+      kv("BT / Airplane", (net.bt||"-") + " / " + (net.airplane||"-")) +
+      kv("Lokasi / Saver", "mode:" + (net.location||"-") + " / save:" + (net.saver||"-"), "#facc15") +
+      kv("Screen Timeout", net.timeoutMs > 0 ? f(net.timeoutMs/1000,0) + " dtk (" + f(net.timeoutMs/60000,1) + " mnt)" : "N/A") +
+      kv("AutoBright / Hapt", (net.autoBright||"-") + " / " + (net.haptic||"-")) +
+      kv("ADB / StayOn", (net.adb||"-") + " / " + (net.stayOn||"-")) +
+      kv("Doze Deep / Light", (net.dozeDeep||"N/A") + " / " + (net.dozeLight||"N/A"), "#4ade80"));
+
+    var appsHtml = "";
+    var apps = dr.topApps || [];
+    for(var ap=0;ap<apps.length;ap++){
+      var ao = apps[ap];
+      var ac = ao.pct >= 25 ? "#f87171" : (ao.pct >= 10 ? "#facc15" : "#22d3ee");
+      var nm = ao.name.length > 26 ? "..." + ao.name.slice(-23) : ao.name;
+      appsHtml += bar(nm, f(ao.mah,0) + " mAh (" + f(ao.pct,1) + "%)", ao.pct, ac);
+    }
+    card("card15", "[15] Statistik Drain & Top 6 Aplikasi", f(dr.onBattHrs,1) + "j",
+      kv("Capacity", dr.capacityLine || "N/A") +
+      kv("Pct Range", (dr.pctLow||0) + "%–" + (dr.pctHigh||0) + "% (on:" + (dr.pctOn||0) + " off:" + (dr.pctOff||0) + " dz:" + (dr.pctDoze||0) + ")") +
+      kv("OnBatt / ScrnOn", f(dr.onBattHrs,2) + " j / " + f(dr.screenOnHrs,2) + " j") +
+      kv("Drain Screen ON", f(dr.drainOnPctHr,2) + " %/j (" + f(dr.drainOnMa,0) + " mA)", "#f87171") +
+      kv("Drain Screen OFF", f(dr.drainOffPctHr,2) + " %/j (" + f(dr.drainOffMa,0) + " mA)", "#4ade80") +
+      kv("Step 1% avg", dr.stepAvgMin > 0 ? f(dr.stepAvgMin,1) + "m (" + f(dr.stepMinMin,1) + "–" + f(dr.stepMaxMin,1) + "m)" : "N/A") +
+      "<div class='sec-sep'>Top 6 Konsumen Daya</div>" + (appsHtml || "Belum ada data batterystats"));
+
+    // TAB 4: [16], [7], RAW
+    var wHtml = "";
+    var warns = sc.warnings || [];
+    if(warns.length === 0) wHtml = "<div class='warn-item ok'>[OK] Semua parameter aman &amp; normal</div>";
+    else for(var w=0;w<warns.length;w++) wHtml += "<div class='warn-item'>[!] " + esc(warns[w]) + "</div>";
+    card("card16", "[16] Skor Kesehatan Berbobot", "Grade " + (sc.grade||"?"),
+      bar("Skor Total (wt " + (sc.weightSum||0) + "%)", f(sc.total,2) + " / 100", sc.total, gCol) +
+      kv("Sub Skor", sc.sub || "-", "#22d3ee") +
+      kv("Bobot", "SOH 40 · T 20 · R 20 · S 10 · C 10") + wHtml);
+
+    card("card7", "[7] Tipe & Identitas Baterai", id.authentic === "1" ? "AUTH OK" : "",
+      kv("Teknologi", id.tech || "N/A") +
+      kv("Tipe Baterai", id.type || "N/A") +
+      kv("Manufaktur", id.manufacturer || "N/A") +
+      kv("Model", id.modelName || "N/A") +
+      kv("Serial", id.serial || "N/A") +
+      kv("Resistance ID", id.resId || "N/A") +
+      kv("Authentic", id.authentic || "N/A", id.authentic==="1"?"#4ade80":"#facc15") +
+      kv("Charge Type", id.chargeType || "N/A") +
+      kv("USB Real Type", id.usbRealType || "N/A") +
+      kv("FastCharge Mode", id.fastChargeMode || "N/A"));
+
+    state.rawText = d.rawDump || "";
+    renderRaw();
+  };
+
+  function drawScope(){
+    var cv = $("scope");
+    if(!cv) return;
+    var rect = cv.getBoundingClientRect();
+    var w = Math.max(240, rect.width || 320);
+    var h = 175;
+    var dpr = window.devicePixelRatio || 1;
+    if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){
+      cv.width = Math.round(w*dpr);
+      cv.height = Math.round(h*dpr);
+    }
+    var ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#05080e";
+    ctx.fillRect(0, 0, w, h);
+
+    // Grid
+    ctx.strokeStyle = "rgba(148,163,184,0.12)";
+    ctx.lineWidth = 1;
+    for(var gx=1;gx<6;gx++){
+      var xx = (w/6)*gx;
+      ctx.beginPath(); ctx.moveTo(xx,0); ctx.lineTo(xx,h); ctx.stroke();
+    }
+    for(var gy=1;gy<4;gy++){
+      var yy = (h/4)*gy;
+      ctx.beginPath(); ctx.moveTo(0,yy); ctx.lineTo(w,yy); ctx.stroke();
+    }
+
+    var n = state.buf.length;
+    $("scopeCount").textContent = n + " pts";
+    if(n < 2){
+      $("scopeStats").innerHTML = "<span>Menunggu sampel grafik...</span>";
+      return;
+    }
+
+    function drawSeries(key, color, minPad){
+      var mn = 1e9, mx = -1e9, sm = 0;
+      for(var i=0;i<n;i++){
+        var val = state.buf[i][key];
+        if(val < mn) mn = val;
+        if(val > mx) mx = val;
+        sm += val;
+      }
+      var span = Math.max(minPad, mx - mn);
+      var lo = mn - span*0.15;
+      var hi = mx + span*0.15;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for(var j=0;j<n;j++){
+        var x = (j / (state.maxPts - 1)) * (w - 8) + 4;
+        var y = h - 10 - ((state.buf[j][key] - lo) / (hi - lo)) * (h - 20);
+        if(j === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      return {mn:mn, mx:mx, avg:sm/n};
+    }
+
+    var statObj = null, statLbl = "";
+    if(state.ch.v){ statObj = drawSeries("v", "#60a5fa", 0.05); statLbl = "V"; }
+    if(state.ch.i){ var si = drawSeries("i", "#e879f9", 200); if(!statObj){ statObj=si; statLbl="mA"; } }
+    if(state.ch.w){ var sw = drawSeries("w", "#4ade80", 1.5); if(!statObj){ statObj=sw; statLbl="W"; } }
+    if(state.ch.t){ var st = drawSeries("t", "#fb923c", 2.0); if(!statObj){ statObj=st; statLbl="°C"; } }
+    if(statObj){
+      var dc = statLbl === "V" ? 3 : (statLbl === "mA" ? 0 : 2);
+      $("scopeStats").innerHTML = "<span>MIN " + f(statObj.mn,dc) + " " + statLbl + "</span><span>AVG " + f(statObj.avg,dc) + "</span><span>MAX " + f(statObj.mx,dc) + "</span>";
+    }
+  }
+
+  // Browser preview demo mode (only when AndroidBridge is absent)
+  function makeDemo(){
+    demoTick++;
+    var w = Math.sin(demoTick * 0.25);
+    var v = 4.132 + w * 0.018;
+    var i = 1650 + Math.cos(demoTick * 0.3) * 180;
+    var p = v * (i/1000);
+    var t = 34.4 + w * 0.4;
+    var cFull = 4725, cDes = 5000, cNow = 3680 + (demoTick % 120) * 0.3;
+    var soh = cFull / cDes * 100;
+    var rMohm = 112.5 + w * 2.2;
+    return {
+      mode:"DEMO", rootOk:true, uid:"0", user:"demo", selinux:"Enforcing", sysfsOk:21,
+      model:"Poco F6 (Demo)", device:"peridot", status:"Charging", health:"Good",
+      capacity:{sys:78, rawPct:77.88, rawStr:"7788", socDec:"78.42%", nowMah:cNow, fullMah:cFull, designMah:cDes, pctFull:cNow/cFull*100, pctDesign:cNow/cDes*100, usedFullMah:cFull-cNow},
+      healthDetail:{soh:soh, degradation:100-soh, lostMah:cDes-cFull, cycle:"142", sohNode:"95"},
+      electrical:{v:v, vOcv:v-0.18, vMax:4.48, dV:0.18, iMaSigned:i, iMa:i, iAvgMa:1620, hasIAvg:true, pW:p, vRaw:Math.round(v*1e6), iRaw:Math.round(i*1e3)},
+      speed:{mahPerHr:i, pctPerHr:i/cFull*100, cRate:i/cFull, etaHrs:(cFull-cNow)/i, etaSysMin:36},
+      loss:{tempC:t, tempLabel:"Normal", rMohmEff:rMohm, rSrc:"OCV/I", rGrade:"Normal", pJouleW:(i/1000)*(i/1000)*(rMohm/1000), jouleLossPct:((i/1000)*(i/1000)*(rMohm/1000))/p*100, jouleJPerMin:(i/1000)*(i/1000)*(rMohm/1000)*60, jouleCalPerMin:(i/1000)*(i/1000)*(rMohm/1000)*60/4.184, voltSagPct:4.2, usbV:8.95, usbA:1.92, usbW:17.18, chgLossW:17.18-p, chgEffPct:p/17.18*100, usbPump:false,
+        simJoule:[{c:1,a:4.73,w:2.51,jMin:150.8},{c:2,a:9.45,w:10.05,jMin:603.0},{c:3,a:14.18,w:22.61,jMin:1356.8}],
+        etaChargeSim:[{c:0.5,ma:2362,remMin:26.5,fullMin:120},{c:1,ma:4725,remMin:13.3,fullMin:60},{c:2,ma:9450,remMin:6.6,fullMin:30},{c:3,ma:14175,remMin:4.4,fullMin:20}],
+        etaDrainSim:[{w:1,hrs:15.2},{w:2.5,hrs:6.08},{w:5,hrs:3.04},{w:8,hrs:1.90},{w:12,hrs:1.27}]},
+      identity:{tech:"Li-poly", type:"Sunwoda_5000", manufacturer:"Sunwoda", modelName:"BM5X", serial:"DEMO-PERIDOT", resId:"10000", authentic:"1", chargeType:"Fast", usbRealType:"USB_PD", fastChargeMode:"1"},
+      energy:{basisV:v, eNowWh:(cNow/1000)*v, eOcvWh:(cNow/1000)*(v-0.18), eFullWh:(cFull/1000)*v, eDesignWh:(cDes/1000)*v, eLostWh:((cDes-cFull)/1000)*v, eSohPct:soh, coulombNow:cNow*3.6, coulombFull:cFull*3.6, fluxDir:"IN", mwhPerMin:p/60*1000},
+      usb:{online:"1", present:"1", realType:"USB_PD", usbType:"C [PD]", typecMode:"Source", ccOrientation:"CC1", pdActive:"1", pdVerified:"1", qcType:"0", txAdapter:"0", pdMaxV:9, pdMaxA:3, pdMaxW:27, connTemp:"310", moisture:"0",
+        powerSupplies:[{name:"battery",type:"Battery",online:"1",v:Math.round(v*1e6),i:Math.round(i*1e3)},{name:"usb",type:"USB",online:"1",v:8950000,i:1920000},{name:"bms",type:"BMS",online:"1",v:Math.round(v*1e6),i:Math.round(i*1e3)}]},
+      limits:{maxChgIMa:6000, maxChgV:4.48, inLimitMa:3000, ctrlLimit:"0", ctrlLimitMax:"10", suspend:"0", chargeDone:"0", chipOk:"1", authentic:"1", fastChg:"1", restricted:"0", warmStop:"0", nightChg:"0", reverseChg:"0", accConfig:{capacity:"5,60,75,80",temperature:"400,450,90"}},
+      thermal:{statusRaw:"NONE (0)", statusCode:0, sensorCount:48, hotspotName:"cpu-1-0", hotspotC:46.2+w*1.5, minC:30.1, avgC:36.8,
+        zones:[{name:"cpu-1-0",tempC:46.2+w*1.5,dT:11.8},{name:"gpu-0",tempC:42.4,dT:8.0},{name:"pmic",tempC:39.1,dT:4.7},{name:"battery",tempC:t,dT:0},{name:"usb_conn",tempC:32.3,dT:-2.1}]},
+      hardware:{cpuOnline:"0-7", loadAvg:"2.41 2.15 1.88", uptime:"1h 14j 22m",
+        cpuClusters:[{name:"policy0",curMhz:1440,maxMhz:2016,gov:"walt",pct:71},{name:"policy4",curMhz:1800,maxMhz:2803,gov:"walt",pct:64},{name:"policy7",curMhz:2150,maxMhz:3014,gov:"walt",pct:71}],
+        gpu:{curMhz:525,maxMhz:1100,busyPct:34+w*10,gov:"msm-adreno-tz"},
+        displaySize:"1220x2712", displayDpi:"480", refreshRate:"120", brightnessPct:45, ramTotalGb:7.42, ramUsedGb:4.85, ramAvailGb:2.57, ramPct:65.4, zramDiskGb:4.0, zramAlgo:"lz4", zramOrigMb:1820, zramUsedMb:590, zramRatio:3.08, psiSome:"0.24", psiFull:"0.01"},
+      network:{wifi:"1", data:"0", bt:"0", airplane:"0", location:"3", saver:"0", timeoutMs:60000, autoBright:"1", haptic:"1", adb:"1", stayOn:"0", dozeDeep:"ACTIVE", dozeLight:"IDLE"},
+      drain:{capacityLine:"4725, Computed drain: 3120", pctLow:66, pctHigh:68, pctOn:58, pctOff:9, pctDoze:1, onBattHrs:9.4, screenOnHrs:5.8, drainOnPctHr:10.0, drainOnMa:472, drainOffPctHr:2.5, drainOffMa:118, stepAvgMin:8.4, stepMinMin:5.1, stepMaxMin:12.6,
+        topApps:[{name:"Screen",mah:1120,pct:23.7},{name:"com.google.android.youtube",mah:640,pct:13.5},{name:"com.termux",mah:310,pct:6.6},{name:"android",mah:285,pct:6.0},{name:"com.whatsapp",mah:210,pct:4.4},{name:"wifi",mah:145,pct:3.1}]},
+      score:{total:91.8, grade:"A+", sub:"SOH:95 T:100 R:87 S:100 C:100", weightSum:100, warnings:[]},
+      rawDump:"[DEMO_MODE]\nBuka APK ini di Poco F6 ber-root (KernelSU Next) untuk membaca node asli /sys/class/power_supply/*.\nPOWER_SUPPLY_VOLTAGE_NOW=4132000\nPOWER_SUPPLY_CURRENT_NOW=1650000\nPOWER_SUPPLY_CAPACITY=78\nPOWER_SUPPLY_CHARGE_FULL=4725000\nPOWER_SUPPLY_CHARGE_FULL_DESIGN=5000000\n"
+    };
+  }
+  function restartDemoTimer(){
+    if(demoTimer) clearInterval(demoTimer);
+    demoTimer = setInterval(function(){
+      if(!state.paused) window.onTelemetry(makeDemo());
+    }, Math.max(100, state.intervalMs));
+  }
+  if(demoMode){
+    window.onTelemetry(makeDemo());
+    restartDemoTimer();
+  }
+})();
+</script>
+</body>
+</html>
