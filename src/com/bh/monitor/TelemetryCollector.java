@@ -117,6 +117,8 @@ public class TelemetryCollector {
     private final List<String> ueLines = new ArrayList<String>();
     private final Map<String, String> accMap = new LinkedHashMap<String, String>();
     private final List<String> cpuLines = new ArrayList<String>();
+    private final List<String> diskLines = new ArrayList<String>();
+    private final List<String> ufsHealthLines = new ArrayList<String>();
     private final Map<Integer, String> pkgMap = new HashMap<Integer, String>();
     private String dumpsysBattery = "";
     private String dumpsysBstat = "";
@@ -193,6 +195,8 @@ public class TelemetryCollector {
 
     private void parseFast(String out) {
         cpuLines.clear();
+        diskLines.clear();
+        ufsHealthLines.clear();
         String[] lines = out.split("\\n");
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
@@ -204,6 +208,10 @@ public class TelemetryCollector {
             String v = line.substring(eq + 1).trim();
             if ("CPU_P".equals(k)) {
                 cpuLines.add(v);
+            } else if ("DS".equals(k)) {
+                diskLines.add(v);
+            } else if ("UFS_HEALTH".equals(k)) {
+                ufsHealthLines.add(v);
             } else {
                 fastMap.put(k, v);
             }
@@ -913,6 +921,47 @@ public class TelemetryCollector {
             hw.put("zramRatio", zRatio);
             hw.put("psiSome", pick(fastMap, "PSI_some").replace("avg10=", ""));
             hw.put("psiFull", pick(fastMap, "PSI_full").replace("avg10=", ""));
+
+            JSONArray diskJson = new JSONArray();
+            double totalReadGb = 0.0, totalWriteGb = 0.0;
+            for (int di = 0; di < diskLines.size(); di++) {
+                String[] dp = diskLines.get(di).split("\\|", 5);
+                if (dp.length < 5) continue;
+                String[] st = dp[1].trim().split("\\s+");
+                if (st.length < 10) continue;
+                double readSectors = parseNum(st[2]);
+                double writeSectors = parseNum(st[6]);
+                double deviceBytes = parseNum(dp[2]) * 512.0;
+                totalReadGb += readSectors * 512.0 / 1073741824.0;
+                totalWriteGb += writeSectors * 512.0 / 1073741824.0;
+                JSONObject dj = new JSONObject();
+                dj.put("name", dp[0]);
+                dj.put("capacityGb", deviceBytes / 1073741824.0);
+                dj.put("readGb", readSectors * 512.0 / 1073741824.0);
+                dj.put("writeGb", writeSectors * 512.0 / 1073741824.0);
+                dj.put("readOps", parseNum(st[0]));
+                dj.put("writeOps", parseNum(st[4]));
+                dj.put("inFlight", parseNum(st[8]));
+                dj.put("ioMs", parseNum(st[9]));
+                dj.put("logicalBlockSize", parseNum(dp[3]));
+                dj.put("rotational", "1".equals(dp[4]));
+                diskJson.put(dj);
+            }
+            hw.put("storageDevices", diskJson);
+            hw.put("storageReadGb", totalReadGb);
+            hw.put("storageWriteGb", totalWriteGb);
+            hw.put("dataFilesystem", pick(fastMap, "DF_DATA"));
+            JSONArray ufsJson = new JSONArray();
+            for (int ui = 0; ui < ufsHealthLines.size(); ui++) {
+                String[] up = ufsHealthLines.get(ui).split("\\|", 2);
+                if (up.length == 2) {
+                    JSONObject uj = new JSONObject();
+                    uj.put("metric", up[0]);
+                    uj.put("value", up[1]);
+                    ufsJson.put(uj);
+                }
+            }
+            hw.put("ufsHealth", ufsJson);
             root.put("hardware", hw);
 
             JSONObject net = new JSONObject();
