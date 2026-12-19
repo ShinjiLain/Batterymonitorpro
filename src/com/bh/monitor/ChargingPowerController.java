@@ -35,7 +35,7 @@ public final class ChargingPowerController {
         cmd.append("wr=0; [ -w \"$d/$n\" ] && wr=1; echo \"NODE|$d/$n|$nm|$n|$val|$mx|$wr\"; ");
         cmd.append("done; done");
         String raw = shell.exec(cmd.toString(), 12000L);
-        if (raw == null || raw.startsWith("__ERR__")) return "{\\"error\\":\\" + JSONObject.quote(raw == null ? "no output" : raw) + "}";
+        if (raw == null || raw.startsWith("__ERR__")) return "{\"error\":" + JSONObject.quote(raw == null ? "no output" : raw) + "}";
         try {
             JSONObject out = new JSONObject();
             JSONArray supplies = new JSONArray();
@@ -66,7 +66,7 @@ public final class ChargingPowerController {
             out.put("note", "Current values are kernel telemetry. A node without an advertised maximum is limited to its current value (lower-only).");
             return out.toString();
         } catch (Exception e) {
-            return "{\\"error\\":\\"PARSE_FAILED\\"}";
+            return "{\"error\":\"PARSE_FAILED\"}";
         }
     }
 
@@ -122,6 +122,6 @@ public final class ChargingPowerController {
             j.put("actualmA", actualUa > 0 ? actualUa / 1000L : 0);
             j.put("maxmA", maxUa > 0 ? maxUa / 1000L : 0);
             return j.toString();
-        } catch (Exception e) { return "{\\"ok\\":false}"; }
+        } catch (Exception e) { return "{\"ok\":false}"; }
     }
 }
