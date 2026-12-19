@@ -189,6 +189,7 @@ public class SceneOverlayService extends Service {
             attachOverlay();
             overlayAttached = true;
             notifyHudState(true);
+            syncTouchStateAsync();
             handler.removeCallbacks(pollRunnable);
             handler.post(pollRunnable);
         }
@@ -456,26 +457,42 @@ public class SceneOverlayService extends Service {
                     if (destroyed || shell == null) return;
                     String val = target ? "1" : "0";
                     String cmd = "if [ -e " + node + " ]; then "
-                            + "echo " + val + " > " + node + " 2>/dev/null; "
-                            + "printf 'RC=%d|VAL=%s\\n' $? \"$(cat " + node + " 2>/dev/null)\"; "
-                            + "else echo 'RC=2|VAL=MISSING'; fi";
-                    String out = shell.exec(cmd, 1500L);
-                    String t = (out == null) ? "" : out.trim();
-                    if (t.contains("RC=0|VAL=" + val)) {
-                        cachedTouchNode = node;
-                        savedTouchOrigVal = "0";
-                        touch500Enabled = target;
-                        lastTouchStatus = target ? "touch:480Hz" : "touch:OFF";
-                    } else if (t.contains("VAL=MISSING")) {
-                        touch500Enabled = false;
-                        lastTouchStatus = "touch:NO-NODE";
+                            + "echo " + val + " > " + node + " 2>/dev/null; RC=$?; "
+                            + "printf 'BH_TR=%d|%s\\n' \"$RC\" \"$(cat " + node + " 2>/dev/null | head -n 1 | tr -d '\\r\\n')\"; "
+                            + "else echo 'BH_TR=2|MISSING'; fi";
+                    String line = extractAfterPrefix(shell.exec(cmd, 1500L), "BH_TR=");
+                    int bar = line.indexOf('|');
+                    boolean en = touch500Enabled;
+                    String st = "touch:FAIL";
+                    boolean cache = false;
+                    if (bar >= 0) {
+                        String rcStr = line.substring(0, bar).trim();
+                        String valStr = line.substring(bar + 1).trim();
+                        int hz = parseTouchRateHz(valStr);
+                        if ("MISSING".equals(valStr)) {
+                            en = false; st = "touch:NO-NODE";
+                        } else if ("0".equals(rcStr)) {
+                            if (hz >= 480 || "1".equals(valStr)) {
+                                en = true; st = "touch:" + (hz > 0 ? hz : 480) + "Hz";
+                                cache = target;
+                            } else if ((hz > 0 && hz < 480) || "0".equals(valStr)) {
+                                en = false; st = hz > 0 ? ("touch:" + hz + "Hz") : "touch:OFF";
+                            }
+                        } else {
+                            android.util.Log.w("SceneOverlay", "touch write rc=" + rcStr + " val=" + valStr);
+                        }
                     } else {
-                        lastTouchStatus = "touch:FAIL";
-                        if (t.contains("VAL=1")) touch500Enabled = true;
-                        else if (t.contains("VAL=0")) touch500Enabled = false;
+                        android.util.Log.w("SceneOverlay", "touch bad out: " + line);
                     }
+                    final boolean fEn = en; final String fSt = st; final boolean fCache = cache;
                     handler.post(new Runnable() {
-                        @Override public void run() { if (!destroyed) updateControlsUi(); }
+                        @Override public void run() {
+                            if (destroyed) return;
+                            if (fCache) { cachedTouchNode = node; savedTouchOrigVal = "0"; }
+                            touch500Enabled = fEn;
+                            lastTouchStatus = fSt;
+                            updateControlsUi();
+                        }
                     });
                 }
             });
