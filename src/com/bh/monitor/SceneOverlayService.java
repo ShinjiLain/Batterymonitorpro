@@ -280,7 +280,7 @@ public class SceneOverlayService extends Service {
             syncTouchStateAsync();
             try {
                 hudExecutor.execute(new Runnable() {
-                    @Override public void run() { startFrameStatsCapture(); }
+                    @Override public void run() { /* FPS read from kernel measured_fps node. */ }
                 });
             } catch (java.util.concurrent.RejectedExecutionException ignored) {}
             handler.removeCallbacks(pollRunnable);
