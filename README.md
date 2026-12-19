@@ -174,3 +174,30 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Semua blok memori dilepas setelah pengujian dan hasil heap sesudah test dilaporkan.
 * Tidak memerlukan root dan tidak menulis ke RAM kernel, ZRAM, SWAP, PSI, atau parameter sistem.
 * Hasil adalah benchmark heap proses aplikasi, bukan bandwidth RAM fisik dan bukan stress test seluruh perangkat.
+
+
+## BatteryMonitorPro 3.0.0 — Consolidated System Lab
+
+### Memory Test Lab
+* Bounded app heap allocation/integrity benchmark, deterministic data pattern, checksum, elapsed time, throughput, and heap before/after.
+* Allocation is capped at 48 MiB or 1/12 of the runtime maximum heap. This measures app-process heap behavior, not physical RAM bandwidth or whole-device stress.
+
+### Storage Read / Write Benchmark
+* Sequential write, fsync, read-back, SHA-256, and cleanup verification.
+* 16 MiB standard and 64 MiB extended test, stored only in app-private cache.
+* Results include an explicit warning that Android filesystem/cache layers affect the measured throughput; this is not raw UFS silicon throughput.
+
+### Root and CPU controls
+* Root grant remains explicitly approved by the user's root manager (KernelSU/Magisk).
+* CPU governor and frequency changes remain limited to discovered cpufreq policies, kernel-advertised values, confirmation, and session restore.
+* GPU and thermal protection are never modified.
+
+### ZRAM diagnostics and guarded write
+* Read algorithm list/current selection, disksize, active swap status, and mm_stat.
+* Algorithm changes are allowed only if zRAM is inactive and disksize is zero, with kernel-supported algorithm validation and read-back verification.
+* The app never automatically runs swapoff, resets zRAM, changes disksize, or writes to thermal/charging controls.
+
+### Safety / testing
+* Storage writes are limited to temporary app-private cache files and deleted after test.
+* Root writes are explicit, constrained to documented sysfs nodes, and require user confirmation.
+* CI build does not replace real-device validation. Validate on the target device before relying on results or tuning.
