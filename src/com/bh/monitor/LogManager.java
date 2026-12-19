@@ -8,7 +8,6 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -17,8 +16,8 @@ import org.json.JSONObject;
 public class LogManager {
 
     public static final String LOG_DIR = "/storage/emulated/0/pengetesan baterai";
-    private static final long ROOT_TIMEOUT_MS = 6000L;
-    private static final int CSV_FLUSH_THRESHOLD = 10;
+    private static final long ROOT_TIMEOUT_MS = 3000L;
+    private static final int CSV_FLUSH_THRESHOLD = 25;
 
     private final Context context;
     private final RootShell shell;
@@ -334,51 +333,152 @@ public class LogManager {
     }
 
     private static String buildTxtReport(String base, String ts, JSONObject snap, String jsonStr, List<String> files) {
+        JSONObject cap = snap.optJSONObject("capacity");
+        JSONObject health = snap.optJSONObject("healthDetail");
+        JSONObject elec = snap.optJSONObject("electrical");
+        JSONObject speed = snap.optJSONObject("speed");
+        JSONObject loss = snap.optJSONObject("loss");
+        JSONObject identity = snap.optJSONObject("identity");
+        JSONObject energy = snap.optJSONObject("energy");
+        JSONObject limits = snap.optJSONObject("limits");
+        JSONObject thermal = snap.optJSONObject("thermal");
+        JSONObject hardware = snap.optJSONObject("hardware");
+        JSONObject network = snap.optJSONObject("network");
+        JSONObject drain = snap.optJSONObject("drain");
+        JSONObject score = snap.optJSONObject("score");
+
         StringBuilder sb = new StringBuilder();
-        sb.append("=== BATTERY MONITOR PRO SNAPSHOT ===\n");
-        sb.append("ID        : ").append(base).append('\n');
-        sb.append("Timestamp : ").append(ts).append('\n');
-        sb.append("Folder    : ").append(LOG_DIR).append('\n');
-        sb.append("Log Count : ").append(files.size()).append('\n');
-        sb.append("\n--- METRICS ---\n");
-        Iterator<String> keys = snap.keys();
-        while (keys.hasNext()) {
-            String k = keys.next();
-            sb.append(k).append(" = ").append(snap.opt(k)).append('\n');
+        sb.append("========================================\n");
+        sb.append("BATTERY MONITOR PRO REPORT (").append(base).append(")\n");
+        sb.append("Waktu     : ").append(ts).append('\n');
+        sb.append("Perangkat : ").append(snap.optString("model", "-"))
+          .append(" (").append(snap.optString("device", "-")).append(")\n");
+        sb.append("========================================\n\n");
+
+        sb.append("[1] STATUS & ROOT\n");
+        sb.append("  Root UID  : ").append(snap.optString("uid", "-"))
+          .append(" (").append(snap.optString("user", "-")).append(")\n");
+        sb.append("  SELinux   : ").append(snap.optString("selinux", "-")).append('\n');
+        sb.append("  Sysfs OK  : ").append(snap.optString("sysfsOk", "-")).append('\n');
+        sb.append("  Status    : ").append(snap.optString("status", "-")).append('\n');
+        sb.append("  Health    : ").append(snap.optString("health", "-")).append("\n\n");
+
+        sb.append("[2] KAPASITAS\n");
+        if (cap != null) {
+            sb.append("  SOC Sys   : ").append(cap.opt("socSys")).append(" %\n");
+            sb.append("  SOC Dec   : ").append(cap.opt("socDec")).append(" %\n");
+            sb.append("  vs Full   : ").append(cap.opt("pctFull")).append(" % (")
+              .append(cap.opt("nowMah")).append(" / ").append(cap.opt("fullMah")).append(" mAh)\n");
+            sb.append("  vs Design : ").append(cap.opt("pctDesign")).append(" % (")
+              .append(cap.opt("usedDesignMah")).append(" / ").append(cap.opt("designMah")).append(" mAh)\n\n");
         }
-        sb.append("\n--- EXISTING LOGS ---\n");
-        for (String f : files) {
-            sb.append(" - ").append(f).append('\n');
+
+        sb.append("[3] KESEHATAN (SOH) & DEGRADASI\n");
+        if (health != null) {
+            sb.append("  SOH       : ").append(health.opt("soh")).append(" %\n");
+            sb.append("  Degradasi : ").append(health.opt("degradation")).append(" % (")
+              .append(health.opt("lostMah")).append(" mAh)\n");
+            sb.append("  Cycle     : ").append(health.opt("cycle")).append("\n\n");
         }
-        sb.append("\n--- JSON ---\n");
-        sb.append(jsonStr).append('\n');
+
+        sb.append("[4] VOLTASE, ARUS & DAYA\n");
+        if (elec != null) {
+            sb.append("  Voltase   : ").append(elec.opt("voltage_v")).append(" V (OCV: ")
+              .append(elec.opt("vOcv")).append(" V)\n");
+            sb.append("  Delta V   : ").append(elec.opt("dV")).append(" V\n");
+            sb.append("  Arus      : ").append(elec.opt("iMaSigned")).append(" mA\n");
+            sb.append("  Daya Bat  : ").append(elec.opt("power_w")).append(" W\n\n");
+        }
+
+        sb.append("[5] KECEPATAN & ETA\n");
+        if (speed != null) {
+            sb.append("  Laju      : ").append(speed.opt("mahPerHr")).append(" mAh/j | ")
+              .append(speed.opt("pctPerHr")).append(" %/j | ").append(speed.opt("cRate")).append(" C\n");
+            sb.append("  ETA       : ").append(speed.opt("etaStr")).append("\n\n");
+        }
+
+        sb.append("[6] SUHU, RESISTANSI & RUGI PANAS\n");
+        if (loss != null) {
+            sb.append("  Suhu      : ").append(loss.opt("tempC")).append(" C (")
+              .append(loss.opt("tempLabel")).append(")\n");
+            sb.append("  R Int     : ").append(loss.opt("rOhmSys")).append(" Ohm\n");
+            sb.append("  Rugi I2R  : ").append(loss.opt("jouleW")).append(" W\n");
+            sb.append("  USB In    : ").append(loss.opt("usbInW")).append(" W\n\n");
+        }
+
+        sb.append("[7] IDENTITAS BATERAI\n");
+        if (identity != null) {
+            sb.append("  Teknologi : ").append(identity.opt("tech")).append('\n');
+            sb.append("  Model     : ").append(identity.opt("modelName")).append('\n');
+            sb.append("  Authentic : ").append(identity.opt("authentic")).append("\n\n");
+        }
+
+        sb.append("[8] ENERGI (Wh / J / C)\n");
+        if (energy != null) {
+            sb.append("  E Sisa    : ").append(energy.opt("eNowWh")).append(" Wh\n");
+            sb.append("  E Full    : ").append(energy.opt("eFullWh")).append(" Wh\n");
+            sb.append("  E Desain  : ").append(energy.opt("eDesignWh")).append(" Wh\n\n");
+        }
+
+        sb.append("[9..15] RINGKASAN TAMBAHAN\n");
+        if (limits != null) {
+            sb.append("  Limits    : maxChgI=").append(limits.opt("maxChgI")).append(" | maxChgV=")
+              .append(limits.opt("maxChgV")).append('\n');
+        }
+        if (thermal != null) {
+            sb.append("  Thermal   : hotspot=").append(thermal.opt("hotspot")).append(" C\n");
+        }
+        if (hardware != null) {
+            sb.append("  Hardware  : cpu=").append(hardware.opt("cpuOnline")).append(" | display=")
+              .append(hardware.opt("displaySize")).append('\n');
+        }
+        if (network != null) {
+            sb.append("  Network   : ").append(network.opt("wifi")).append('\n');
+        }
+        if (drain != null) {
+            sb.append("  Drain     : ").append(drain.opt("onBatt")).append('\n');
+        }
+
+        if (score != null) {
+            sb.append("\n[16] SKOR KESEHATAN\n");
+            sb.append("  SkorTot   : ").append(score.opt("total")).append(" / 100 (Grade ")
+              .append(score.optString("grade", "-")).append(")\n");
+        }
+
+        String rawDump = snap.optString("rawDump", "");
+        if (!rawDump.isEmpty()) {
+            sb.append("\n[RAW]\n").append(rawDump).append('\n');
+        } else {
+            sb.append("\n[RAW]\n").append(jsonStr).append('\n');
+        }
+        sb.append("Files     : ").append(files.size()).append(" di ").append(LOG_DIR).append('\n');
         return sb.toString();
     }
 
     private static String buildHtmlReport(String base, String ts, JSONObject snap, String jsonStr, List<String> files) {
-        StringBuilder rows = new StringBuilder();
-        Iterator<String> keys = snap.keys();
-        while (keys.hasNext()) {
-            String k = keys.next();
-            rows.append("<tr><td>").append(escapeHtml(k)).append("</td><td>")
-                .append(escapeHtml(String.valueOf(snap.opt(k)))).append("</td></tr>");
-        }
+        JSONObject score = snap.optJSONObject("score");
+        String grade = (score != null) ? score.optString("grade", "-") : "-";
+        String total = (score != null) ? String.valueOf(score.opt("total")) : "-";
+        String model = snap.optString("model", "-");
+        String device = snap.optString("device", "-");
+        String reportText = buildTxtReport(base, ts, snap, jsonStr, files);
 
-        StringBuilder fileItems = new StringBuilder();
-        for (String f : files) {
-            fileItems.append("<li>").append(escapeHtml(f)).append("</li>");
-        }
-
-        return "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(base) + "</title>"
-                + "<style>body{background:#0b0f14;color:#e6edf3;font-family:monospace;padding:16px}"
-                + "table{border-collapse:collapse;width:100%;margin:12px 0}"
-                + "td,th{border:1px solid #263241;padding:6px 8px;text-align:left}"
-                + "pre{background:#111822;padding:12px;border-radius:6px;overflow:auto}</style></head><body>"
-                + "<h2>" + escapeHtml(base) + "</h2>"
-                + "<p>Waktu: " + escapeHtml(ts) + " | Folder: " + escapeHtml(LOG_DIR) + "</p>"
-                + "<h3>Ringkasan Metrik</h3><table><tr><th>Key</th><th>Value</th></tr>" + rows + "</table>"
-                + "<h3>Daftar Log (" + files.size() + ")</h3><ul>" + fileItems + "</ul>"
-                + "<h3>Raw JSON</h3><pre>" + escapeHtml(jsonStr) + "</pre>"
+        return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                + "<title>" + escapeHtml(base) + "</title>"
+                + "<style>"
+                + "body{margin:0;padding:16px;background:#070c12;color:#dce7f3;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}"
+                + ".card{border:1px solid #1b3146;background:#0c1622;border-radius:12px;padding:14px 16px;margin-bottom:14px}"
+                + ".title{font-size:18px;font-weight:700;color:#48b5ff;margin:0 0 6px}"
+                + ".meta{font-size:12px;color:#8fa6bd;margin-bottom:10px}"
+                + ".badge{display:inline-block;padding:6px 12px;border-radius:8px;border:1px solid #22c55e;background:#0d251a;color:#6ee7a8;font-weight:700;font-size:13px}"
+                + "pre{margin:0;padding:14px;border-radius:12px;border:1px solid #1b3146;background:#0a121b;color:#dce7f3;font-size:12px;line-height:1.45;overflow-x:auto;white-space:pre}"
+                + "</style></head><body>"
+                + "<div class='card'>"
+                + "<div class='title'>Battery Monitor Pro - " + escapeHtml(base) + "</div>"
+                + "<div class='meta'>" + escapeHtml(ts) + " &bull; " + escapeHtml(model) + " (" + escapeHtml(device) + ")</div>"
+                + "<span class='badge'>Skor: " + escapeHtml(total) + " / 100 [Grade " + escapeHtml(grade) + "]</span>"
+                + "</div>"
+                + "<pre>" + escapeHtml(reportText) + "</pre>"
                 + "</body></html>";
     }
 
