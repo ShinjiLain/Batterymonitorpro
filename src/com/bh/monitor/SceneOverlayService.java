@@ -414,13 +414,13 @@ public class SceneOverlayService extends Service {
     private CharSequence buildCleanHudText(HudSample s) {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
-        appendColored(b, String.format(Locale.US, "FPS   %6s   %3d Hz\n", s.fpsStr, s.hz), fpsColor, true);
-        appendColored(b, String.format(Locale.US, "CPU   %5.1f%%   ", s.cpuPct), 0xFF38BDF8, true);
-        appendColored(b, String.format(Locale.US, "GPU   %5.1f%%\n", s.gpuPct), 0xFFC084FC, true);
-        appendColored(b, String.format(Locale.US, "RAM   %5.1f%%   ", s.ramPct), 0xFF93C5FD, true);
-        appendColored(b, String.format(Locale.US, "PWR   %6.2f W\n", s.powerWMag), 0xFFFB923C, true);
-        appendColored(b, String.format(Locale.US, "TEMP  %5.1f C   ", s.tempC), s.tempC >= 42.0 ? 0xFFF87171 : 0xFFFEF3C7, true);
-        appendColored(b, String.format(Locale.US, "BAT   %3d%%", s.socPct), 0xFFFBBF24, true);
+        appendColored(b, String.format(Locale.US, "FPS   %6s   %3d Hz\\n", s.fpsStr, s.hz), fpsColor, true);
+        appendColored(b, String.format(Locale.US, "CPU %5.1f%%   ", s.cpuPct), 0xFF38BDF8, true);
+        appendColored(b, String.format(Locale.US, "GPU %5.1f%%\\n", s.gpuPct), 0xFFC084FC, true);
+        appendColored(b, String.format(Locale.US, "RAM %5.1f%%   ", s.ramPct), 0xFF93C5FD, true);
+        appendColored(b, String.format(Locale.US, "PWR %6.2fW\\n", s.powerWMag), 0xFFFB923C, true);
+        appendColored(b, String.format(Locale.US, "TEMP %4.1fC   ", s.tempC), s.tempC >= 42.0 ? 0xFFF87171 : 0xFFFEF3C7, true);
+        appendColored(b, String.format(Locale.US, "BAT %3d%%", s.socPct), 0xFFFBBF24, true);
         return b;
     }
 
@@ -715,15 +715,11 @@ public class SceneOverlayService extends Service {
             appendColored(sb, "(" + fmtDelta(dGpu, "%") + ")\n", deltaColor(dGpu, 0.5), true);
 
             appendColored(sb, "⚡ CPU  : ", 0xFF38BDF8, true);
-            appendColored(sb, String.format(Locale.US, "%.1f%% ", cpu.avgPct), 0xFFE0F2FE, false);
-            appendColored(sb, "(" + fmtDelta(dCpu, "%") + ") ", deltaColor(dCpu, 0.5), true);
-            appendColored(sb, "[" + cpu.perCoreSummary + "]\n", 0xFFBAE6FD, false);
+            appendColored(sb, String.format(Locale.US, "%5.1f%% ", cpu.avgPct), 0xFFE0F2FE, false);
+            appendColored(sb, fmtDelta(dCpu, "%") + " | 8C\\n", deltaColor(dCpu, 0.5), true);
 
             appendColored(sb, isChg ? "🔌 BAT  : " : "🔋 BAT  : ", 0xFFFBBF24, true);
-            appendColored(sb, String.format(Locale.US, "%.2fV | %+.0fmA | %+.2fW ", bat.voltageV, showMa, showW), 0xFFFEF3C7, false);
-            appendColored(sb, "(" + fmtDeltaW(dW) + ") | ", deltaColor(dW, 0.05), true);
-            appendColored(sb, String.format(Locale.US, "%.1f°C", bat.tempC), tempCol, true);
-            appendColored(sb, String.format(Locale.US, " | %d%%%s", bat.socPct, isChg ? " CHG" : ""), 0xFFFEF3C7, false);
+            appendColored(sb, String.format(Locale.US, "%.2fV %+.0fmA %+.2fW | %.1fC | %d%%", bat.voltageV, showMa, showW, bat.tempC, bat.socPct), 0xFFFEF3C7, false);
         }
         return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, ram.usedPct, pwrMag, dCpu, dGpu, dW, bat.tempC, bat.socPct);
     }
@@ -1077,8 +1073,8 @@ public class SceneOverlayService extends Service {
                     tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 } else {
                     tvHud.setSingleLine(false);
-                    tvHud.setMaxLines(20);
-                    tvHud.setEllipsize(null);
+                    tvHud.setMaxLines(7);
+                    tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 }
             }
             ensureVisualWidgets();
