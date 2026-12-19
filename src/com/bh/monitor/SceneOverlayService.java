@@ -66,8 +66,10 @@ public class SceneOverlayService extends Service {
     private double surfaceFlingerFps = -1.0;
 
     private long[] prevCpuTotal = null;
-    private final java.util.ArrayDeque<FpsWindowPoint> fpsWindow = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<FpsWindowPoint> frameTimeWindow = new java.util.ArrayDeque<>();
     private static final long FPS_WINDOW_MS = 60000L;
+    private static final int MAX_FRAME_SAMPLES = 12000;
+    private static final long FRAME_STATS_POLL_MS = 2500L;
     private long[] prevCpuIdle = null;
     private int currentRefreshHz = 120;
 
@@ -282,7 +284,7 @@ public class SceneOverlayService extends Service {
             syncTouchStateAsync();
             try {
                 hudExecutor.execute(new Runnable() {
-                    @Override public void run() { /* FPS read from kernel measured_fps node. */ }
+                    @Override public void run() { startFrameStatsCapture(); }
                 });
             } catch (java.util.concurrent.RejectedExecutionException ignored) {}
             handler.removeCallbacks(pollRunnable);
@@ -831,36 +833,41 @@ public class SceneOverlayService extends Service {
     }
 
     private android.text.SpannableStringBuilder buildPerformanceMetricsLine(double fps, int hz, long now) {
-        while (!fpsWindow.isEmpty() && now - fpsWindow.peekFirst().timeMs > FPS_WINDOW_MS) fpsWindow.removeFirst();
-        if (fps >= 0.0 && !Double.isNaN(fps) && !Double.isInfinite(fps) && fps <= 1000.0) {
-            fpsWindow.addLast(new FpsWindowPoint(now, fps));
+        while (!frameTimeWindow.isEmpty()
+                && now - frameTimeWindow.peekFirst().timeMs > FPS_WINDOW_MS) {
+            frameTimeWindow.removeFirst();
         }
-        while (fpsWindow.size() > 120) fpsWindow.removeFirst();
 
-        double avg = -1.0, low = -1.0, stutterPct = -1.0;
-        if (!fpsWindow.isEmpty()) {
-            double sum = 0.0;
+        double avgFps = -1.0, lowFps = -1.0, stutterPct = -1.0, avgFrameMs = -1.0;
+        if (!frameTimeWindow.isEmpty()) {
+            int count = frameTimeWindow.size();
+            double[] frameTimes = new double[count];
+            double totalMs = 0.0;
+            int index = 0;
             int stutters = 0;
-            double[] values = new double[fpsWindow.size()];
-            int i = 0;
-            for (FpsWindowPoint point : fpsWindow) {
-                values[i++] = point.fps;
-                sum += point.fps;
-                if (hz > 0 && point.fps > 0.0 && point.fps < hz * 0.80) stutters++;
+            double frameBudgetMs = hz > 0 ? 1000.0 / hz : -1.0;
+            for (FpsWindowPoint point : frameTimeWindow) {
+                frameTimes[index++] = point.frameTimeMs;
+                totalMs += point.frameTimeMs;
+                if (frameBudgetMs > 0.0 && point.frameTimeMs > frameBudgetMs * 1.5) stutters++;
             }
-            java.util.Arrays.sort(values);
-            avg = sum / values.length;
-            int lowCount = Math.max(1, (int) Math.ceil(values.length * 0.01));
-            double lowSum = 0.0;
-            for (i = 0; i < lowCount; i++) lowSum += values[i];
-            low = lowSum / lowCount;
-            stutterPct = (stutters * 100.0) / values.length;
+            java.util.Arrays.sort(frameTimes);
+            avgFrameMs = totalMs / count;
+            avgFps = totalMs > 0.0 ? (count * 1000.0 / totalMs) : -1.0;
+
+            // 1% LOW: reciprocal of the mean frame-time of the slowest 1% frames.
+            int lowCount = Math.max(1, (int) Math.ceil(count * 0.01));
+            double slowestTotalMs = 0.0;
+            for (int i = count - lowCount; i < count; i++) slowestTotalMs += frameTimes[i];
+            double slowestMeanMs = slowestTotalMs / lowCount;
+            lowFps = slowestMeanMs > 0.0 ? 1000.0 / slowestMeanMs : -1.0;
+            stutterPct = (stutters * 100.0) / count;
         }
 
-        String avgText = avg >= 0.0 ? String.format(Locale.US, "%.1f", avg) : "--";
-        String lowText = low >= 0.0 ? String.format(Locale.US, "%.1f", low) : "--";
+        String avgText = avgFps >= 0.0 ? String.format(Locale.US, "%.1f", avgFps) : "--";
+        String lowText = lowFps >= 0.0 ? String.format(Locale.US, "%.1f", lowFps) : "--";
         String stutterText = stutterPct >= 0.0 ? String.format(Locale.US, "%.1f%%", stutterPct) : "--";
-        String frameText = fps > 0.0 ? String.format(Locale.US, "%.1fms", 1000.0 / fps) : "--";
+        String frameText = avgFrameMs >= 0.0 ? String.format(Locale.US, "%.1fms", avgFrameMs) : "--";
         android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder();
         int start = line.length();
         appendMetricPart(line, "AVG ", avgText, 0xFF7DD3FC);
@@ -890,8 +897,26 @@ public class SceneOverlayService extends Service {
 
     private static final class FpsWindowPoint {
         final long timeMs;
-        final double fps;
-        FpsWindowPoint(long timeMs, double fps) { this.timeMs = timeMs; this.fps = fps; }
+        final double frameTimeMs;
+        FpsWindowPoint(long timeMs, double frameTimeMs) {
+            this.timeMs = timeMs;
+            this.frameTimeMs = frameTimeMs;
+        }
+    }
+
+    private static final class FrameStats {
+        final long[] intervalCounts;
+        final long frameCount;
+        final double totalFrameTimeMs;
+        FrameStats(long[] counts, long count, double totalMs) {
+            intervalCounts = counts;
+            frameCount = count;
+            totalFrameTimeMs = totalMs;
+        }
+        double getFps() {
+            return frameCount > 0L && totalFrameTimeMs > 0.0
+                    ? frameCount * 1000.0 / totalFrameTimeMs : 0.0;
+        }
     }
 
     private String collectHudText() {
@@ -930,6 +955,28 @@ public class SceneOverlayService extends Service {
         int realHz = parseDynamicHzSafe(batch, currentRefreshHz);
         double fpsNum = -1.0;
         try { fpsNum = Double.parseDouble(realFps); } catch (Exception ignored) {}
+
+        if (sfTimestatsEnabled && now - lastFpsDumpMs >= FRAME_STATS_POLL_MS) {
+            lastFpsDumpMs = now;
+            String frameDump = shell.exec("dumpsys SurfaceFlinger --timestats -dump 2>/dev/null", 3000L);
+            FrameStats frameStats = parseSurfaceFlingerFrameStats(frameDump, lastPkg, now);
+            if (frameStats != null) {
+                for (int ms = 1; ms < frameStats.intervalCounts.length; ms++) {
+                    long repeats = frameStats.intervalCounts[ms];
+                    for (long n = 0; n < repeats && frameTimeWindow.size() < MAX_FRAME_SAMPLES; n++) {
+                        frameTimeWindow.addLast(new FpsWindowPoint(now, ms));
+                    }
+                }
+            }
+        }
+        while (!frameTimeWindow.isEmpty()
+                && now - frameTimeWindow.peekFirst().timeMs > FPS_WINDOW_MS) {
+            frameTimeWindow.removeFirst();
+        }
+        if (surfaceFlingerFps >= 0.0) {
+            fpsNum = surfaceFlingerFps;
+            realFps = String.format(Locale.US, "%.1f", surfaceFlingerFps);
+        }
 
         String stLow = parseSectionFirstLine(batch, "---BATST---").toLowerCase(Locale.US);
         boolean isChg = "charging".equals(stLow);
@@ -1356,8 +1403,8 @@ public class SceneOverlayService extends Service {
         surfaceFlingerFps = -1.0;
     }
 
-    private double parseSurfaceFlingerFps(String dump, String pkg, long nowMs) {
-        if (dump == null || dump.startsWith("__ERR__") || pkg == null || pkg.isEmpty()) return -1.0;
+    private FrameStats parseSurfaceFlingerFrameStats(String dump, String pkg, long nowMs) {
+        if (dump == null || dump.startsWith("__ERR__") || pkg == null || pkg.isEmpty()) return null;
         String[] lines = dump.split("\\r?\\n");
         long[] bestBins = null;
         long bestFrames = -1L;
@@ -1369,12 +1416,14 @@ public class SceneOverlayService extends Service {
         for (int i = 0; i <= lines.length; i++) {
             String line = i < lines.length ? lines[i].trim() : "layerName = __END__";
             if (line.startsWith("layerName")) {
-                if (!layerName.isEmpty() && layerName.toLowerCase(Locale.US).contains(pkg.toLowerCase(Locale.US))
+                if (!layerName.isEmpty()
+                        && layerName.toLowerCase(Locale.US).contains(pkg.toLowerCase(Locale.US))
                         && bins != null && frames > bestFrames) {
                     bestBins = bins;
                     bestFrames = frames;
                 }
-                layerName = line.substring(line.indexOf('=') + 1).trim();
+                int equals = line.indexOf('=');
+                layerName = equals >= 0 ? line.substring(equals + 1).trim() : "";
                 bins = new long[1001];
                 frames = 0L;
                 inHistogram = false;
@@ -1382,26 +1431,31 @@ public class SceneOverlayService extends Service {
             }
             if (layerName.isEmpty()) continue;
             if (line.startsWith("presentToPresent histogram")) { inHistogram = true; continue; }
-            if (line.startsWith("averageFPS")) { inHistogram = false; continue; }
+            if (line.startsWith("averageFPS") || line.startsWith("presentToPresent")) {
+                if (!line.startsWith("presentToPresent histogram")) inHistogram = false;
+            }
             if (line.startsWith("totalFrames")) {
                 java.util.regex.Matcher fm = java.util.regex.Pattern.compile("(\\d+)").matcher(line);
                 if (fm.find()) try { frames = Long.parseLong(fm.group(1)); } catch (Exception ignored) {}
             }
             if (inHistogram) {
-                java.util.regex.Matcher hm = java.util.regex.Pattern.compile("(\\d+)\\s*ms\\s*=\\s*(\\d+)").matcher(line);
+                java.util.regex.Matcher hm = java.util.regex.Pattern
+                        .compile("(\\d+)\\s*ms\\s*=\\s*(\\d+)").matcher(line);
                 while (hm.find()) {
                     try {
                         int ms = Integer.parseInt(hm.group(1));
                         long count = Long.parseLong(hm.group(2));
-                        if (ms >= 0 && ms < bins.length) bins[ms] = count;
+                        if (ms > 0 && ms < bins.length) bins[ms] = count;
                     } catch (Exception ignored) {}
                 }
             }
         }
+
         if (bestBins == null || bestFrames <= 0L) {
             hasPreviousFpsHistogram = false;
             lastFpsPackage = pkg;
-            return -1.0;
+            surfaceFlingerFps = -1.0;
+            return null;
         }
 
         if (!pkg.equals(lastFpsPackage) || !hasPreviousFpsHistogram || nowMs <= lastFpsHistogramMs) {
@@ -1409,27 +1463,31 @@ public class SceneOverlayService extends Service {
             hasPreviousFpsHistogram = true;
             lastFpsPackage = pkg;
             lastFpsHistogramMs = nowMs;
-            return -1.0;
+            return null;
         }
 
-        long frameIntervals = 0L;
-        double intervalTotalMs = 0.0;
+        long[] deltaBins = new long[bestBins.length];
+        long frameCount = 0L;
+        double totalFrameTimeMs = 0.0;
         boolean resetDetected = false;
-        for (int i = 1; i < bestBins.length; i++) {
-            long current = bestBins[i];
-            long previous = previousFpsHistogram[i];
+        for (int ms = 1; ms < bestBins.length; ms++) {
+            long current = bestBins[ms];
+            long previous = previousFpsHistogram[ms];
             if (current < previous) { resetDetected = true; break; }
             long delta = current - previous;
             if (delta > 0L) {
-                frameIntervals += delta;
-                intervalTotalMs += (double) i * delta;
+                deltaBins[ms] = delta;
+                frameCount += delta;
+                totalFrameTimeMs += (double) ms * delta;
             }
         }
         System.arraycopy(bestBins, 0, previousFpsHistogram, 0, previousFpsHistogram.length);
         lastFpsHistogramMs = nowMs;
-        if (resetDetected) return -1.0;
-        if (frameIntervals == 0L || intervalTotalMs <= 0.0) return 0.0;
-        return Math.min(240.0, Math.max(0.0, frameIntervals * 1000.0 / intervalTotalMs));
+        if (resetDetected) return null;
+
+        FrameStats stats = new FrameStats(deltaBins, frameCount, totalFrameTimeMs);
+        surfaceFlingerFps = stats.getFps();
+        return stats;
     }
 
     private String parseMeasuredFpsSafe(String batch) {
