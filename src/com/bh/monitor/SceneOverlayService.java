@@ -414,11 +414,11 @@ public class SceneOverlayService extends Service {
     private CharSequence buildCleanHudText(HudSample s) {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
-        appendColored(b, String.format(Locale.US, "FPS   %6s   %3d Hz\\n", s.fpsStr, s.hz), fpsColor, true);
+        appendColored(b, String.format(Locale.US, "FPS   %6s   %3d Hz\n", s.fpsStr, s.hz), fpsColor, true);
         appendColored(b, String.format(Locale.US, "CPU %5.1f%%   ", s.cpuPct), 0xFF38BDF8, true);
-        appendColored(b, String.format(Locale.US, "GPU %5.1f%%\\n", s.gpuPct), 0xFFC084FC, true);
+        appendColored(b, String.format(Locale.US, "GPU %5.1f%%\n", s.gpuPct), 0xFFC084FC, true);
         appendColored(b, String.format(Locale.US, "RAM %5.1f%%   ", s.ramPct), 0xFF93C5FD, true);
-        appendColored(b, String.format(Locale.US, "PWR %6.2fW\\n", s.powerWMag), 0xFFFB923C, true);
+        appendColored(b, String.format(Locale.US, "PWR %6.2fW\n", s.powerWMag), 0xFFFB923C, true);
         appendColored(b, String.format(Locale.US, "TEMP %4.1fC   ", s.tempC), s.tempC >= 42.0 ? 0xFFF87171 : 0xFFFEF3C7, true);
         appendColored(b, String.format(Locale.US, "BAT %3d%%", s.socPct), 0xFFFBBF24, true);
         return b;
@@ -636,7 +636,7 @@ public class SceneOverlayService extends Service {
                         + "echo '---FPS---'; cat /sys/class/drm/sde-crtc-0/measured_fps 2>/dev/null; "
                         + "echo '---HZ---'; cat /sys/class/mi_display/disp-DSI-0/dynamic_fps 2>/dev/null; "
                         + "echo '---BAT---'; p=/sys/class/power_supply/battery; "
-                        + "printf '%s|%s|%s|%s\\n' \"$(cat $p/voltage_now 2>/dev/null)\" \"$(cat $p/current_now 2>/dev/null)\" \"$(cat $p/temp 2>/dev/null)\" \"$(cat $p/capacity 2>/dev/null)\"; "
+                        + "printf '%s|%s|%s|%s\n' \"$(cat $p/voltage_now 2>/dev/null)\" \"$(cat $p/current_now 2>/dev/null)\" \"$(cat $p/temp 2>/dev/null)\" \"$(cat $p/capacity 2>/dev/null)\"; "
                         + "echo '---BATST---'; cat $p/status 2>/dev/null",
                 1800L);
         RamInfo ram = parseRam(batch);
@@ -716,7 +716,7 @@ public class SceneOverlayService extends Service {
 
             appendColored(sb, "⚡ CPU  : ", 0xFF38BDF8, true);
             appendColored(sb, String.format(Locale.US, "%5.1f%% ", cpu.avgPct), 0xFFE0F2FE, false);
-            appendColored(sb, fmtDelta(dCpu, "%") + " | 8C\\n", deltaColor(dCpu, 0.5), true);
+            appendColored(sb, fmtDelta(dCpu, "%") + " | 8C\n", deltaColor(dCpu, 0.5), true);
 
             appendColored(sb, isChg ? "🔌 BAT  : " : "🔋 BAT  : ", 0xFFFBBF24, true);
             appendColored(sb, String.format(Locale.US, "%.2fV %+.0fmA %+.2fW | %.1fC | %d%%", bat.voltageV, showMa, showW, bat.tempC, bat.socPct), 0xFFFEF3C7, false);
@@ -756,7 +756,7 @@ public class SceneOverlayService extends Service {
                     String val = target ? "1" : "0";
                     String cmd = "if [ -e " + node + " ]; then "
                             + "echo " + val + " > " + node + " 2>/dev/null; RC=$?; "
-                            + "printf 'BH_TR=%d|%s\\n' \"$RC\" \"$(cat " + node + " 2>/dev/null | head -n 1 | tr -d '\\r\\n')\"; "
+                            + "printf 'BH_TR=%d|%s\n' \"$RC\" \"$(cat " + node + " 2>/dev/null | head -n 1 | tr -d '\\r\n')\"; "
                             + "else echo 'BH_TR=2|MISSING'; fi";
                     String line = extractAfterPrefix(shell.exec(cmd, 1500L), "BH_TR=");
                     int bar = line.indexOf('|');
@@ -803,7 +803,7 @@ public class SceneOverlayService extends Service {
 
     private static String extractAfterPrefix(String out, String prefix) {
         if (out == null) return "";
-        for (String line : out.split("\\r?\\n")) {
+        for (String line : out.split("\\r?\n")) {
             String t = line.trim();
             if (t.startsWith(prefix)) return t.substring(prefix.length()).trim();
         }
@@ -827,7 +827,7 @@ public class SceneOverlayService extends Service {
 
     private RamInfo parseRam(String raw) {
         double totalKb = 0, availKb = 0;
-        for (String line : raw.split("\\r?\\n")) {
+        for (String line : raw.split("\\r?\n")) {
             if (line.startsWith("MemTotal:")) totalKb = parseNum(line);
             else if (line.startsWith("MemAvailable:")) availKb = parseNum(line);
         }
@@ -842,7 +842,7 @@ public class SceneOverlayService extends Service {
         long[] idles = new long[Math.max(16, Runtime.getRuntime().availableProcessors())];
         int count = 0;
         StringBuilder sb = new StringBuilder();
-        for (String line : raw.split("\\r?\\n")) {
+        for (String line : raw.split("\\r?\n")) {
             if (line.matches("^cpu[0-9]+\\s+.*")) {
                 String[] tok = line.trim().split("\\s+");
                 if (tok.length >= 5 && count < 16) {
@@ -878,7 +878,7 @@ public class SceneOverlayService extends Service {
     private GpuInfo parseGpu(String raw) {
         double busy = 0.0, freqMhz = 0.0;
         boolean inGpu = false;
-        for (String line : raw.split("\\r?\\n")) {
+        for (String line : raw.split("\\r?\n")) {
             String t = line.trim();
             if ("---GPU---".equals(t)) { inGpu = true; continue; }
             if (inGpu && t.startsWith("---")) break;
@@ -896,7 +896,7 @@ public class SceneOverlayService extends Service {
 
     private BatInfo parseBat(String raw) {
         boolean nextBat = false;
-        for (String line : raw.split("\\r?\\n")) {
+        for (String line : raw.split("\\r?\n")) {
             String t = line.trim();
             if ("---BAT---".equals(t)) { nextBat = true; continue; }
             if (nextBat && t.contains("|")) {
@@ -998,7 +998,7 @@ public class SceneOverlayService extends Service {
     private String parseMeasuredFpsSafe(String batch) {
         if (batch == null) return "--";
         boolean inFps = false;
-        for (String line : batch.split("\\r?\\n")) {
+        for (String line : batch.split("\\r?\n")) {
             String t = line.trim();
             if ("---FPS---".equals(t)) { inFps = true; continue; }
             if (inFps && t.startsWith("---")) break;
@@ -1016,7 +1016,7 @@ public class SceneOverlayService extends Service {
     private int parseDynamicHzSafe(String batch, int fallback) {
         if (batch == null) return fallback;
         boolean inHz = false;
-        for (String line : batch.split("\\r?\\n")) {
+        for (String line : batch.split("\\r?\n")) {
             String t = line.trim();
             if ("---HZ---".equals(t)) { inHz = true; continue; }
             if (inHz && t.startsWith("---")) break;
@@ -1260,7 +1260,7 @@ public class SceneOverlayService extends Service {
     private static String parseSectionFirstLine(String batch, String marker) {
         if (batch == null) return "";
         boolean hit = false;
-        for (String line : batch.split("\\r?\\n")) {
+        for (String line : batch.split("\\r?\n")) {
             String t = line.trim();
             if (marker.equals(t)) { hit = true; continue; }
             if (hit && t.startsWith("---")) break;
@@ -1533,8 +1533,8 @@ public class SceneOverlayService extends Service {
                     for (RecPoint rp : snap) csv.append(String.format(Locale.US, "%.2f,%s,%.2f,%d,%.1f,%.1f,%.3f,%.1f,%.4f\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
                     String dir = "/storage/emulated/0/pengetesan baterai";
                     StringBuilder txt = new StringBuilder();
-                    txt.append("BATTERY MONITOR PRO - SESSION RECORD\\nApp: ").append(pkgSafe).append("\\nMulai: ").append(df.format(new java.util.Date(startMs))).append("\\nDurasi: ").append(String.format(Locale.US, "%.1f detik", dur)).append("\\nSampel: ").append(n).append("\\nAvg FPS: ").append(String.format(Locale.US, "%.1f", avgFps)).append("\\n1% Low: ").append(String.format(Locale.US, "%.1f", low1)).append("\\nCPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aCpu, mCpu)).append("\\nGPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aGpu, mGpu)).append("\\nPower avg/max: ").append(String.format(Locale.US, "%.2f/%.2f W", aW, mWatt)).append("\\nBattery used: ").append(String.format(Locale.US, "%.2f mAh (%.3f Wh)", totalMah, totalWh)).append("\\nTemperature: ").append(String.format(Locale.US, "%.1f -> %.1f C", tStart, tMax)).append("\\n\\nsec\\tapp\\tfps\\thz\\tcpu\\tgpu\\twatt\\ttemp_c\\tmah\\n");
-                    for (RecPoint rp : snap) txt.append(String.format(Locale.US, "%.2f\\t%s\\t%.2f\\t%d\\t%.1f\\t%.1f\\t%.3f\\t%.1f\\t%.4f\\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
+                    txt.append("BATTERY MONITOR PRO - SESSION RECORD\nApp: ").append(pkgSafe).append("\nMulai: ").append(df.format(new java.util.Date(startMs))).append("\nDurasi: ").append(String.format(Locale.US, "%.1f detik", dur)).append("\nSampel: ").append(n).append("\nAvg FPS: ").append(String.format(Locale.US, "%.1f", avgFps)).append("\n1% Low: ").append(String.format(Locale.US, "%.1f", low1)).append("\nCPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aCpu, mCpu)).append("\nGPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aGpu, mGpu)).append("\nPower avg/max: ").append(String.format(Locale.US, "%.2f/%.2f W", aW, mWatt)).append("\nBattery used: ").append(String.format(Locale.US, "%.2f mAh (%.3f Wh)", totalMah, totalWh)).append("\nTemperature: ").append(String.format(Locale.US, "%.1f -> %.1f C", tStart, tMax)).append("\n\nsec\\tapp\\tfps\\thz\\tcpu\\tgpu\\twatt\\ttemp_c\\tmah\n");
+                    for (RecPoint rp : snap) txt.append(String.format(Locale.US, "%.2f\\t%s\\t%.2f\\t%d\\t%.1f\\t%.1f\\t%.3f\\t%.1f\\t%.4f\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
                     java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv"), tt = new java.io.File(getCacheDir(), base + ".txt");
                     writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString()); writeUtf8File(tt, txt.toString());
                     String cmd = "mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && cp -f '" + tt.getAbsolutePath() + "' '" + dir + "/" + base + ".txt' && chmod 0664 '" + dir + "/" + base + ".html' '" + dir + "/" + base + ".csv' '" + dir + "/" + base + ".txt' && test -s '" + dir + "/" + base + ".html' && test -s '" + dir + "/" + base + ".csv' && test -s '" + dir + "/" + base + ".txt' && echo BH_SAVE_OK || echo BH_SAVE_FAIL";
@@ -1590,7 +1590,7 @@ public class SceneOverlayService extends Service {
                 @Override public void run() {
                     if (destroyed || shell == null) return;
                     String cmd = "if [ -e " + node + " ]; then "
-                            + "printf 'BH_TR=%s\\n' \"$(cat " + node + " 2>/dev/null | head -n 1 | tr -d '\\r\\n')\"; "
+                            + "printf 'BH_TR=%s\n' \"$(cat " + node + " 2>/dev/null | head -n 1 | tr -d '\\r\n')\"; "
                             + "else echo 'BH_TR=MISSING'; fi";
                     String v = extractAfterPrefix(shell.exec(cmd, 1500L), "BH_TR=");
                     if (v.isEmpty() || "MISSING".equals(v)) return;
