@@ -438,10 +438,6 @@ public class SceneOverlayService extends Service {
         if (btnSilentRef != null) btnSilentRef.setVisibility(visibility);
         if (btnDndRef != null) btnDndRef.setVisibility(visibility);
         if (alphaSliderRef != null) alphaSliderRef.setVisibility(visibility);
-        View left = hudView == null ? null : hudView.findViewById(R.id.hud_resize_left);
-        View right = hudView == null ? null : hudView.findViewById(R.id.hud_resize_right);
-        if (left != null) left.setVisibility(View.GONE);
-        if (right != null) right.setVisibility(View.GONE);
         if (btnGraphRef != null) btnGraphRef.setText(cleanTheme ? "GRAPH" : (graphVisible ? "GRAPH ON" : "GRAPH OFF"));
         if (tvHud != null) tvHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, cleanTheme ? 12f : 10f);
         applyCardPolish();
@@ -541,7 +537,7 @@ public class SceneOverlayService extends Service {
         try {
             int current=nm.getCurrentInterruptionFilter();
             nm.setInterruptionFilter(current==NotificationManager.INTERRUPTION_FILTER_ALL
-                    ? NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                    ? NotificationManager.INTERRUPTION_FILTER_NONE
                     : NotificationManager.INTERRUPTION_FILTER_ALL);
             refreshAudioControls();
         } catch(SecurityException ex) {
