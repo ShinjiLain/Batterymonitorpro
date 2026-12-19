@@ -110,8 +110,11 @@ public class SceneOverlayService extends Service {
     private android.view.WindowManager.LayoutParams bubbleParams;
     private android.widget.TextView btnModeRef;
     private android.widget.TextView btnGraphRef, btnSizeDownRef, btnSizeUpRef, btnAlphaRef;
+    private android.widget.SeekBar alphaSliderRef;
+    private android.widget.TextView btnResizeRef, btnLockRef, btnRebootRef, btnShutdownRef;
     private boolean graphVisible = true;
     private float hudScale = 1.0f, hudAlpha = 0.90f;
+    private long rebootConfirmAt = 0L, shutdownConfirmAt = 0L;
 
     private final Runnable pollRunnable = new Runnable() {
         @Override public void run() {
@@ -304,6 +307,11 @@ public class SceneOverlayService extends Service {
         btnSizeDownRef = root.findViewById(R.id.btn_hud_size_down);
         btnSizeUpRef = root.findViewById(R.id.btn_hud_size_up);
         btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
+        alphaSliderRef = root.findViewById(R.id.seek_hud_alpha);
+        btnResizeRef = root.findViewById(R.id.btn_hud_resize);
+        btnLockRef = root.findViewById(R.id.btn_hud_lock);
+        btnRebootRef = root.findViewById(R.id.btn_hud_reboot);
+        btnShutdownRef = root.findViewById(R.id.btn_hud_shutdown);
         if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
         });
@@ -313,9 +321,16 @@ public class SceneOverlayService extends Service {
         if (btnSizeUpRef != null) btnSizeUpRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { hudScale = Math.min(1.50f, hudScale + 0.10f); applyCardPolish(); }
         });
-        if (btnAlphaRef != null) btnAlphaRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { hudAlpha = hudAlpha >= 0.90f ? 0.65f : (hudAlpha >= 0.65f ? 0.40f : 0.90f); applyCardPolish(); }
-        });
+        if (btnAlphaRef != null) btnAlphaRef.setVisibility(View.GONE);
+        if (alphaSliderRef != null) { alphaSliderRef.setMax(9); alphaSliderRef.setProgress(8); alphaSliderRef.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() { public void onStartTrackingTouch(android.widget.SeekBar b) {} public void onStopTrackingTouch(android.widget.SeekBar b) {} public void onProgressChanged(android.widget.SeekBar b,int p,boolean user) { hudAlpha=(p+1)/10.0f; applyCardPolish(); } }); }
+        if (btnResizeRef != null) attachResizeListener(btnResizeRef);
+        if (btnLockRef != null) btnLockRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ if(shell!=null) shell.exec("input keyevent 26",2000L); }});
+        if (btnRebootRef != null) btnRebootRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-rebootConfirmAt<5000L){ rebootConfirmAt=0L; if(shell!=null) shell.exec("reboot",3000L); } else { rebootConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk REBOOT sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
+        if (btnShutdownRef != null) btnShutdownRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-shutdownConfirmAt<5000L){ shutdownConfirmAt=0L; if(shell!=null) shell.exec("reboot -p",3000L); } else { shutdownConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk POWER OFF sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
+    }
+
+    private void attachResizeListener(View handle) {
+        handle.setOnTouchListener(new View.OnTouchListener(){ int startW,startH; float sx,sy; public boolean onTouch(View v,MotionEvent e){ if(params==null||wm==null||hudView==null)return false; if(e.getActionMasked()==MotionEvent.ACTION_DOWN){startW=hudView.getWidth();startH=hudView.getHeight();sx=e.getRawX();sy=e.getRawY();return true;} if(e.getActionMasked()==MotionEvent.ACTION_MOVE){int w=Math.max(dpPx(180),startW+Math.round(e.getRawX()-sx));int h=Math.max(dpPx(54),startH+Math.round(e.getRawY()-sy));params.width=w;params.height=h;try{wm.updateViewLayout(hudView,params);}catch(Exception ignored){}return true;}return true;} });
     }
 
     private void updateGraphVisibility() {
@@ -1318,10 +1333,10 @@ public class SceneOverlayService extends Service {
                     for (RecPoint rp : snap) txt.append(String.format(Locale.US, "%.2f\\t%s\\t%.2f\\t%d\\t%.1f\\t%.1f\\t%.3f\\t%.1f\\t%.4f\\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
                     java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv"), tt = new java.io.File(getCacheDir(), base + ".txt");
                     writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString()); writeUtf8File(tt, txt.toString());
-                    String cmd = "mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && cp -f '" + tt.getAbsolutePath() + "' '" + dir + "/" + base + ".txt' && chmod 0664 '" + dir + "/" + base + ".*' && test -s '" + dir + "/" + base + ".html' && test -s '" + dir + "/" + base + ".txt' && echo BH_SAVE_OK || echo BH_SAVE_FAIL";
-                    String saveResult = shell == null ? "BH_SAVE_FAIL" : shell.exec(cmd, 5000L);
+                    String cmd = "mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && cp -f '" + tt.getAbsolutePath() + "' '" + dir + "/" + base + ".txt' && chmod 0664 '" + dir + "/" + base + ".html' '" + dir + "/" + base + ".csv' '" + dir + "/" + base + ".txt' && test -s '" + dir + "/" + base + ".html' && test -s '" + dir + "/" + base + ".csv' && test -s '" + dir + "/" + base + ".txt' && echo BH_SAVE_OK || echo BH_SAVE_FAIL";
+                    String saveResult = shell == null ? "BH_SAVE_FAIL" : shell.exec(cmd, 10000L);
                     final String out = dir + "/" + base;
-                    final boolean saved = saveResult != null && saveResult.contains("BH_SAVE_OK");
+                    final boolean saved = saveResult != null && saveResult.contains("BH_SAVE_OK") && !saveResult.contains("__ERR__");
                     handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, saved ? "Tersimpan HTML/TXT/CSV: " + out : "Gagal menyimpan laporan. Periksa akses root/storage.", android.widget.Toast.LENGTH_LONG).show(); } });
                 } catch (Exception e) {
                     final String m = e.getMessage();
