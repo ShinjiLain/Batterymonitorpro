@@ -1101,7 +1101,7 @@ body{padding-bottom:124px}
         kv("I/O ops · in-flight", f(sd.readOps,0) + " read / " + f(sd.writeOps,0) + " write · " + f(sd.inFlight,0) + " aktif");
     }
     if(!diskRows) diskRows = "<div class='muted'>Block device tidak terbaca melalui sysfs.</div>";
-    var fsParts = String(hw.dataFilesystem||"").trim().split(/\\s+/);
+    var fsParts = String(hw.dataFilesystem||"").trim().split(/\s+/);
     var fsHtml = fsParts.length>=4 ? kv("Data partition · total / used / free", f(Number(fsParts[0])/1048576,1) + " / " + f(Number(fsParts[1])/1048576,1) + " / " + f(Number(fsParts[2])/1048576,1) + " GB · " + fsParts[3]) : kv("Data partition","Tidak tersedia");
     var healthRows = "";
     var healthList = hw.ufsHealth || [];
