@@ -109,7 +109,7 @@ public class SceneOverlayService extends Service {
     private android.widget.TextView tvBubbleSub;
     private android.view.WindowManager.LayoutParams bubbleParams;
     private android.widget.TextView btnModeRef;
-    private android.widget.TextView btnGraphRef, btnSizeDownRef, btnSizeUpRef, btnAlphaRef;
+    private android.widget.TextView btnGraphRef, btnAlphaRef;
     private android.widget.SeekBar alphaSliderRef;
     private android.widget.TextView btnResizeRef, btnLockRef, btnRebootRef, btnShutdownRef;
     private boolean graphVisible = true;
@@ -304,8 +304,6 @@ public class SceneOverlayService extends Service {
         }
         syncModeButtonLabel();
         btnGraphRef = root.findViewById(R.id.btn_hud_graph);
-        btnSizeDownRef = root.findViewById(R.id.btn_hud_size_down);
-        btnSizeUpRef = root.findViewById(R.id.btn_hud_size_up);
         btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
         alphaSliderRef = root.findViewById(R.id.seek_hud_alpha);
         btnResizeRef = root.findViewById(R.id.btn_hud_resize);
@@ -314,12 +312,6 @@ public class SceneOverlayService extends Service {
         btnShutdownRef = root.findViewById(R.id.btn_hud_shutdown);
         if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
-        });
-        if (btnSizeDownRef != null) btnSizeDownRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { hudScale = Math.max(0.70f, hudScale - 0.10f); applyCardPolish(); }
-        });
-        if (btnSizeUpRef != null) btnSizeUpRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { hudScale = Math.min(1.50f, hudScale + 0.10f); applyCardPolish(); }
         });
         if (btnAlphaRef != null) btnAlphaRef.setVisibility(View.GONE);
         if (alphaSliderRef != null) { alphaSliderRef.setMax(9); alphaSliderRef.setProgress(8); alphaSliderRef.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() { public void onStartTrackingTouch(android.widget.SeekBar b) {} public void onStopTrackingTouch(android.widget.SeekBar b) {} public void onProgressChanged(android.widget.SeekBar b,int p,boolean user) { hudAlpha=(p+1)/10.0f; applyCardPolish(); } }); }
