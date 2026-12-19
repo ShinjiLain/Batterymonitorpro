@@ -325,7 +325,7 @@ public class MainActivity extends Activity {
         public void inspectZram() {
             worker.execute(new Runnable() {
                 @Override public void run() {
-                    String result = shell.connect() ? zramController.inspect() : "{\\"available\\":false,\\"raw\\":\\"Root permission unavailable\\"}";
+                    String result = shell.connect() ? zramController.inspect() : new JSONObject().put("available", false).put("raw", "Root permission unavailable").toString();
                     sendToJs("onZramInspection", JSONObject.quote(result));
                 }
             });
