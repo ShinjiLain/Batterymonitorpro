@@ -38,7 +38,7 @@ public final class RootTuningController {
             "done; " +
             "echo THERMAL_READ_ONLY; " +
             "for z in /sys/class/thermal/thermal_zone*; do [ -r \"$z/temp\" ] && echo \"THERM:$(basename $z)|$(cat $z/type 2>/dev/null)|$(cat $z/temp 2>/dev/null)\"; done",
-            5000L);
+            15000L);
         if (out == null || out.startsWith("__ERR__")) return out == null ? "__ERR__:no output" : out;
         for (String line : out.split("\\r?\\n")) {
             if (line.startsWith("POLICY:")) {
