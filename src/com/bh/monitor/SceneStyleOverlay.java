@@ -169,7 +169,7 @@ final class SceneStyleOverlay {
             r.set(l, t, rt, b);
             p.setStyle(Paint.Style.FILL); p.setColor(0xFF16324A);
             c.drawRoundRect(r, px(8), px(8), p);
-            txc(c, "\\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), C_CPU, 9f);
+            txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), C_CPU, 9f);
         }
 
         private void bar(Canvas c, float w, float h) {
@@ -181,7 +181,7 @@ final class SceneStyleOverlay {
             x = tx(c, "CPU " + pct(cpu), x, y, C_CPU, 10.5f) + g;
             x = tx(c, "GPU " + pct(gpu), x, y, C_GPU, 10.5f) + g;
             x = tx(c, String.format(Locale.US, "%.1fW", watt), x, y, C_PWR, 10.5f) + g;
-            x = tx(c, String.format(Locale.US, "%.0f\\u00B0C", temp), x, y, temp >= 42 ? C_BAD : C_WARN, 10.5f) + g;
+            x = tx(c, String.format(Locale.US, "%.0f\u00B0C", temp), x, y, temp >= 42 ? C_BAD : C_WARN, 10.5f) + g;
             tx(c, soc + "%", x, y, C_TXT, 10.5f);
             c.restore();
             chip(c, w - px(46), px(3), w - px(4), h - px(3));
@@ -222,7 +222,7 @@ final class SceneStyleOverlay {
             float x = tx(c, "CPU " + pct(cpu), x0, px(26), C_CPU, 9.5f) + g;
             tx(c, "GPU " + pct(gpu), x, px(26), C_GPU, 9.5f);
             x = tx(c, String.format(Locale.US, "%.1fW", watt), x0, px(46), C_PWR, 9.5f) + g;
-            x = tx(c, String.format(Locale.US, "%.0f\\u00B0C", temp), x, px(46), temp >= 42 ? C_BAD : C_WARN, 9.5f) + g;
+            x = tx(c, String.format(Locale.US, "%.0f\u00B0C", temp), x, px(46), temp >= 42 ? C_BAD : C_WARN, 9.5f) + g;
             tx(c, soc + "%", x, px(46), C_TXT, 9.5f);
             chip(c, w - px(52), px(16), w - px(14), px(48));
             backHit.set(w - px(56), 0, w, getHeight());
