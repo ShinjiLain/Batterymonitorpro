@@ -408,14 +408,10 @@ public class SceneOverlayService extends Service {
         int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
         appendColored(b, s.fpsStr + " FPS", fpsColor, true);
         appendColored(b, "   " + s.hz + " Hz\n", 0xFF94A3B8, false);
-        appendColored(b, "CPU  ", 0xFF38BDF8, true);
-        appendColored(b, String.format(Locale.US, "%.0f%%   ", s.cpuPct), 0xFFE0F2FE, false);
-        appendColored(b, "GPU  ", 0xFFC084FC, true);
-        appendColored(b, String.format(Locale.US, "%.0f%%\n", s.gpuPct), 0xFFF3E8FF, false);
-        appendColored(b, "RAM  ", 0xFF93C5FD, true);
-        appendColored(b, String.format(Locale.US, "%.0f%%   ", s.ramPct), 0xFFDBEAFE, false);
-        appendColored(b, "POWER  ", 0xFFFB923C, true);
-        appendColored(b, String.format(Locale.US, "%.2f W\n", s.powerWMag), 0xFFFED7AA, false);
+        appendColored(b, String.format(Locale.US, "CPU  %5.1f%%   ", s.cpuPct), 0xFF38BDF8, true);
+        appendColored(b, String.format(Locale.US, "GPU  %5.1f%%\\n", s.gpuPct), 0xFFC084FC, true);
+        appendColored(b, String.format(Locale.US, "RAM  %5.1f%%   ", s.ramPct), 0xFF93C5FD, true);
+        appendColored(b, String.format(Locale.US, "POWER %5.2f W\\n", s.powerWMag), 0xFFFB923C, true);
         appendColored(b, "BATTERY  ", 0xFFFBBF24, true);
         appendColored(b, String.format(Locale.US, "%.1f °C   %d%%", s.tempC, s.socPct), 0xFFFEF3C7, false);
         return b;
