@@ -82,3 +82,12 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Mencatat foreground activity, utilisasi CPU rata-rata dan per-core, frekuensi cluster CPU, GPU clock/busy, thermal hotspot/status, penggunaan RAM, refresh rate, SOC, suhu baterai, dan daya baterai.
 * Ringkasan peak CPU/GPU/thermal, hingga 12 sesi tersimpan lokal, dan ekspor CSV untuk analisis lanjutan.
 * Data disimpan lokal di WebView; tidak dikirim ke server. Perekaman tidak berjalan dalam mode demo/tanpa root dan tidak mengubah governor, frekuensi, thermal policy, atau batas charging.
+
+
+## Fitur 2.1.0 — Performance Session Analyzer
+
+* Grafik timeline sesi untuk CPU average, GPU busy, dan thermal hotspot; pilihan sesi tersimpan untuk meninjau rekaman sebelumnya.
+* Ringkasan CPU/GPU average dan peak serta thermal peak per sesi.
+* Nilai sensor yang tidak tersedia disimpan sebagai kosong/null, bukan dipalsukan menjadi nol pada analisis.
+* Retensi lokal dibatasi hingga 12 sesi dan 600 sampel terbaru per sesi (sekitar 50 menit pada interval 5 detik); saat kuota WebView penuh, sesi lama yang sudah selesai dipangkas sebelum sesi aktif.
+* Ekspor CSV tetap mencakup data mentah yang tersimpan. Seluruh fungsi bersifat read-only.
