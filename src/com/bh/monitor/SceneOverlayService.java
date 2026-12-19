@@ -130,6 +130,11 @@ public class SceneOverlayService extends Service {
     private android.widget.TextView btnResizeRef, btnLockRef, btnRebootRef, btnShutdownRef;
     private TextView btnSilentRef, btnDndRef;
     private boolean silentEnabled = false, dndEnabled = false;
+    private volatile int chargeLimit = 0;
+    private volatile boolean limitHeld = false;
+    private String limitNode = "", limitStop = "", limitAllow = "";
+    private TextView btnLimitRef, btnStatsRef;
+    private long statsConfirmAt = 0L;
     private boolean graphVisible = true;
     private float hudScale = 1.0f, hudAlpha = 0.90f;
     private long rebootConfirmAt = 0L, shutdownConfirmAt = 0L;
@@ -163,6 +168,7 @@ public class SceneOverlayService extends Service {
                                         updateBubbleUi(sample);
                                         pushStyleSample(sample);
                                         ensureStyleButton();
+                                        ensureRootButtons();
                                         updateControlsUi();
                                         refreshAudioControls();
                                         if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
@@ -606,6 +612,98 @@ public class SceneOverlayService extends Service {
         });
     }
 
+    private void uiToast(final String m) {
+        handler.post(new Runnable() { @Override public void run() {
+            if (!destroyed) android.widget.Toast.makeText(SceneOverlayService.this, m, android.widget.Toast.LENGTH_LONG).show();
+        }});
+    }
+
+    /** Cari node kontrol charging yang bisa ditulis. Hanya node ini yang disentuh. */
+    private void discoverLimitNode() {
+        if (shell == null) return;
+        String out = shell.exec("for n in /sys/class/power_supply/battery/input_suspend /sys/class/qcom-battery/input_suspend "
+                + "/sys/class/power_supply/battery/charging_enabled /sys/class/power_supply/battery/battery_charging_enabled; "
+                + "do [ -w \"$n\" ] && { echo \"$n\"; break; }; done", 2000L);
+        String n = out == null ? "" : out.trim().split("\\r?\\n")[0];
+        if (!n.startsWith("/sys/")) return;
+        boolean inverted = n.endsWith("input_suspend");
+        limitNode = n;
+        limitStop = inverted ? "1" : "0";
+        limitAllow = inverted ? "0" : "1";
+    }
+
+    /** Tulis nilai lalu baca balik; true hanya jika node benar-benar menerima. */
+    private boolean writeLimit(String val) {
+        if (shell == null || limitNode.isEmpty()) return false;
+        String out = shell.exec("echo " + val + " > '" + limitNode + "' 2>/dev/null; cat '" + limitNode + "' 2>/dev/null | head -n 1", 1500L);
+        return out != null && out.trim().equals(val);
+    }
+
+    /** Dipanggil di thread worker setiap polling. Jeda di batas, lanjut 3% di bawahnya. */
+    private void enforceChargeLimit(int soc, boolean charging) {
+        if (chargeLimit <= 0) {
+            if (limitHeld && writeLimit(limitAllow)) limitHeld = false;
+            return;
+        }
+        if (limitNode.isEmpty()) {
+            discoverLimitNode();
+            if (limitNode.isEmpty()) { chargeLimit = 0; uiToast("Node kontrol charging tidak ditemukan. LIMIT dimatikan."); return; }
+        }
+        if (!limitHeld && charging && soc >= chargeLimit) {
+            if (writeLimit(limitStop)) { limitHeld = true; uiToast("Charging dijeda di " + soc + "%"); }
+            else { chargeLimit = 0; uiToast("Node menolak perintah. LIMIT dimatikan."); }
+        } else if (limitHeld && soc <= chargeLimit - 3) {
+            if (writeLimit(limitAllow)) { limitHeld = false; uiToast("Charging dilanjutkan di " + soc + "%"); }
+        }
+    }
+
+    private void resetBatteryStats() {
+        try {
+            hudExecutor.execute(new Runnable() { @Override public void run() {
+                if (destroyed || shell == null) return;
+                String o = shell.exec("dumpsys batterystats --reset 2>&1", 6000L);
+                String t = o == null ? "" : o.trim();
+                if (t.length() > 80) t = t.substring(0, 80);
+                uiToast(t.isEmpty() ? "Perintah reset terkirim, tanpa keluaran." : "batterystats: " + t);
+            }});
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+    }
+
+    private TextView rootBtn(String text, int color) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setTextColor(color);
+        t.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
+        return t;
+    }
+
+    private void ensureRootButtons() {
+        if (btnLockRef == null) return;
+        if (btnLimitRef == null && btnLockRef.getParent() instanceof android.view.ViewGroup) {
+            android.view.ViewGroup row = (android.view.ViewGroup) btnLockRef.getParent();
+            int pos = row.indexOfChild(btnLockRef);
+            btnLimitRef = rootBtn("LIMIT OFF", 0xFF4ADE80);
+            btnLimitRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                chargeLimit = chargeLimit == 0 ? 90 : (chargeLimit == 90 ? 80 : 0);
+            }});
+            btnStatsRef = rootBtn("RESET STATS", 0xFFFBBF24);
+            btnStatsRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                long now = System.currentTimeMillis();
+                if (now - statsConfirmAt < 5000L) { statsConfirmAt = 0L; resetBatteryStats(); }
+                else { statsConfirmAt = now; uiToast("Ketuk RESET STATS sekali lagi dalam 5 detik untuk konfirmasi"); }
+            }});
+            row.addView(btnLimitRef, Math.max(0, pos));
+            row.addView(btnStatsRef, Math.min(row.getChildCount(), Math.max(0, pos + 1)));
+        }
+        if (btnLimitRef != null) {
+            btnLimitRef.setText(chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " JEDA" : "") : "LIMIT OFF");
+            btnLimitRef.setVisibility(btnLockRef.getVisibility());
+            btnStatsRef.setVisibility(btnLockRef.getVisibility());
+        }
+    }
+
     private void refreshAudioControls() {
         AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
         if(am!=null) {
@@ -757,6 +855,7 @@ public class SceneOverlayService extends Service {
         String stLow = parseSectionFirstLine(batch, "---BATST---").toLowerCase(Locale.US);
         boolean isChg = "charging".equals(stLow);
         boolean isDis = "discharging".equals(stLow);
+        enforceChargeLimit(bat.socPct, isChg);
         double showMa = isChg ? Math.abs(bat.currentMa) : (isDis ? -Math.abs(bat.currentMa) : bat.currentMa);
         double showW = isChg ? Math.abs(bat.powerW) : (isDis ? -Math.abs(bat.powerW) : bat.powerW);
         double pwrMag = Math.abs(bat.powerW);
@@ -1104,6 +1203,9 @@ public class SceneOverlayService extends Service {
         final String nodeCopy = cachedTouchNode;
         final String valCopy = savedTouchOrigVal;
         final RootShell shellRef = shell;
+        final boolean heldCopy = limitHeld;
+        final String limNode = limitNode, limAllow = limitAllow;
+        chargeLimit = 0;
         shell = null;
         hudExecutor.shutdownNow();
         overlayAttached = false;
@@ -1117,6 +1219,9 @@ public class SceneOverlayService extends Service {
                         if (restoreTouch) {
                             String rv = valCopy.isEmpty() ? "0" : cleanPath(valCopy);
                             shellRef.exec("echo '" + rv + "' > '" + cleanPath(nodeCopy) + "' 2>/dev/null", 1000L);
+                        }
+                        if (heldCopy && !limNode.isEmpty()) {
+                            shellRef.exec("echo '" + cleanPath(limAllow) + "' > '" + cleanPath(limNode) + "' 2>/dev/null", 1000L);
                         }
                     } catch (Exception ignored) {
                     } finally {
