@@ -511,7 +511,7 @@ public class SceneOverlayService extends Service {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = cleanTheme ? (s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171)) : (s.fpsNum >= 55 ? 0xFF087A43 : (s.fpsNum >= 30 ? 0xFF9A5B00 : 0xFFB42335));
         if (hudMode == MODE_STRIP) {
-            appendColored(b, String.format(Locale.US, "APP FPS %s", s.fpsStr), fpsColor, true);
+            appendColored(b, String.format(Locale.US, "FPS %s", s.fpsStr), fpsColor, true);
             appendColored(b, "  │  ", cleanTheme ? 0xFF94A3B8 : 0xFF426B65, false);
             appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), cleanTheme ? materialPrimary : 0xFF075B78, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
@@ -519,7 +519,7 @@ public class SceneOverlayService extends Service {
             return b;
         }
         if (hudMode == MODE_MINI) {
-            appendColored(b, String.format(Locale.US, "APP FPS %s / DISPLAY %dHz", s.fpsStr, s.hz), fpsColor, true);
+            appendColored(b, String.format(Locale.US, "FPS %s / %dHz", s.fpsStr, s.hz), fpsColor, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
             appendColored(b, String.format(Locale.US, "CPU %.0f%%\n", s.cpuPct), cleanTheme ? 0xFF7DD3FC : 0xFF075B78, true);
             appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), cleanTheme ? 0xFFD8B4FE : 0xFF5C3B91, true);
@@ -527,7 +527,7 @@ public class SceneOverlayService extends Service {
             appendColored(b, String.format(Locale.US, "BAT %d%%", s.socPct), cleanTheme ? 0xFFFBBF24 : 0xFF805000, true);
             return b;
         }
-        appendColored(b, String.format(Locale.US, "APP FPS %s  ·  DISPLAY %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
+        appendColored(b, String.format(Locale.US, "FPS %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
         appendColored(b, String.format(Locale.US, "CPU %5.1f%% @ %.0f MHz", s.cpuPct, s.cpuFreqMhz), cleanTheme ? materialPrimary : 0xFF075B78, true);
         appendColored(b, "   │   ", cleanTheme ? 0xFF64748B : 0xFF426B65, false);
         appendColored(b, String.format(Locale.US, "GPU %5.1f%% @ %.0f MHz\n", s.gpuPct, s.gpuFreqMhz), cleanTheme ? materialSecondary : 0xFF5C3B91, true);
@@ -859,15 +859,8 @@ public class SceneOverlayService extends Service {
         double cpuFreqMhz = parseCpuFreqMhz(batch);
         GpuInfo gpu = parseGpu(batch);
         BatInfo bat = parseBat(batch);
-        String realFps;
-        if (sfTimestatsEnabled && now - lastFpsDumpMs >= 2000L) {
-            lastFpsDumpMs = now;
-            String sfDump = shell.exec("dumpsys SurfaceFlinger --timestats -dump 2>/dev/null", 3500L);
-            surfaceFlingerFps = parseSurfaceFlingerFps(sfDump, lastPkg, now);
-        }
-        // Do not substitute display FPS for application FPS.
-        realFps = (sfTimestatsEnabled && surfaceFlingerFps >= 0.0)
-                ? String.format(Locale.US, "%.1f", surfaceFlingerFps) : "--";
+        // Frutiger Aero FPS source: kernel measured_fps node (same method as the original HUD).
+        String realFps = parseMeasuredFpsSafe(batch);
         int realHz = parseDynamicHzSafe(batch, currentRefreshHz);
         double fpsNum = -1.0;
         try { fpsNum = Double.parseDouble(realFps); } catch (Exception ignored) {}
@@ -928,7 +921,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, "👆" + touchLabel, tCol, true);
             appendColored(sb, ")\n", 0xFFE2E8F0, false);
 
-            appendColored(sb, "🎮 APP FPS (SF) : ", 0xFF4ADE80, true);
+            appendColored(sb, $1, 0xFF4ADE80, true);
             appendColored(sb, realFps + " fps", fpsCol, true);
             appendColored(sb, " (" + realHz + "Hz)\n", 0xFFCBD5E1, false);
 
@@ -1991,7 +1984,7 @@ public class SceneOverlayService extends Service {
                      .append("svg{width:100%;height:auto;background:#020617;border-radius:8px;border:1px solid #1e293b}</style></head><body>");
                     h.append("<div class='c'><h2 style='margin:0;color:#38bdf8'>📱 ").append(pkgSafe).append("</h2>")
                      .append("<div class='l'>").append(df.format(new java.util.Date(startMs))).append(" | ").append(String.format(Locale.US, "%.1fs (%d sampel) | %dHz", dur, n, targetHz)).append("</div><br><div class='g'>")
-                     .append(kpi("Avg APP FPS", fpsN > 0 ? String.format(Locale.US, "%.1f", avgFps) : "N/A", "fps"))
+                     .append(kpi("Avg FPS", fpsN > 0 ? String.format(Locale.US, "%.1f", avgFps) : "N/A", "fps"))
                      .append(kpi("1% Low", fpsN > 0 ? String.format(Locale.US, "%.1f", low1) : "N/A", "fps"))
                      .append(kpi("Min/Max", fpsN > 0 ? String.format(Locale.US, "%.0f/%.0f", minFps, maxFps) : "N/A", "fps"))
                      .append(kpi("StdDev σ", fpsN > 0 ? String.format(Locale.US, "±%.2f", std) : "N/A", "fps"))
