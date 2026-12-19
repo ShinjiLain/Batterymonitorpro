@@ -50,7 +50,7 @@ public class TelemetryCollector {
         "for _bl in /sys/class/backlight/*; do " +
         "[ -r \"$_bl/brightness\" ] && { echo \"BL=$(rd $_bl/brightness)|$(rd $_bl/max_brightness)\"; break; }; done; " +
         "while IFS= read -r _l; do case \"$_l\" in MemTotal:*|MemAvailable:*|MemFree:*|Buffers:*|Cached:*|SReclaimable:*|Shmem:*|Dirty:*|Writeback:*|SwapTotal:*|SwapFree:*|SwapCached:*) echo \"MI_$_l\";; esac; done < /proc/meminfo 2>/dev/null; " +
-        "echo \"SW_INFO=$(awk 'NR>1 {printf \"%s|%s|%s|%s;\", $1, $2, $3, $4}' /proc/swaps 2>/dev/null)\"; " +
+        "echo \"SW_INFO=$(awk 'NR>1 {print $1, $2, $3, $4}' /proc/swaps 2>/dev/null)\"; " +
         "if [ -r /sys/block/zram0/mm_stat ]; then echo \"Z_MM=$(rd /sys/block/zram0/mm_stat)\"; echo \"Z_AL=$(rd /sys/block/zram0/comp_algorithm)\"; echo \"Z_DS=$(rd /sys/block/zram0/disksize)\"; fi; " +
         "if [ -r /proc/pressure/memory ]; then while IFS= read -r _l; do echo \"PSI_$_l\"; done < /proc/pressure/memory 2>/dev/null; fi";
 
