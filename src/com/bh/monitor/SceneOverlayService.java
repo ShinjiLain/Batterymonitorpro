@@ -12,6 +12,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -110,12 +111,14 @@ public class SceneOverlayService extends Service {
     }
 
     private void attachOverlay() {
-        tvHud = new TextView(this);
-        tvHud.setTextColor(0xFFE6EDF3);
-        tvHud.setTextSize(11f);
-        tvHud.setBackgroundColor(0xD90A121B);
-        tvHud.setPadding(22, 14, 22, 14);
+        LayoutInflater inflater = LayoutInflater.from(this);
+        View root = inflater.inflate(R.layout.scene_hud_overlay, null);
+
+        hudView = root;
+        tvHud = root.findViewById(R.id.tv_hud_body);
         tvHud.setText("Memuat telemetri Scene...");
+
+        bindHudControls(root);
 
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -133,8 +136,77 @@ public class SceneOverlayService extends Service {
         params.x = 24;
         params.y = 140;
 
-        hudView = tvHud;
-        hudView.setOnTouchListener(new View.OnTouchListener() {
+        attachDragListener(root.findViewById(R.id.scene_hud_root));
+        wm.addView(hudView, params);
+    }
+
+    private void bindHudControls(View root) {
+        View btn60 = root.findViewById(R.id.btn_hud_60);
+        View btn90 = root.findViewById(R.id.btn_hud_90);
+        View btn120 = root.findViewById(R.id.btn_hud_120);
+        View btn500 = root.findViewById(R.id.btn_hud_500hz);
+        View btnMini = root.findViewById(R.id.btn_hud_mini);
+        View btnClose = root.findViewById(R.id.btn_hud_close);
+
+        if (btn60 != null) {
+            btn60.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyRefreshRate(60);
+                }
+            });
+        }
+        if (btn90 != null) {
+            btn90.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyRefreshRate(90);
+                }
+            });
+        }
+        if (btn120 != null) {
+            btn120.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyRefreshRate(120);
+                }
+            });
+        }
+        if (btn500 != null) {
+            btn500.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    boolean nextEnable = !"touch:500Hz*".equals(lastTouchStatus);
+                    applyTouchSampling500(nextEnable);
+                }
+            });
+        }
+        if (btnMini != null) {
+            btnMini.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    miniMode = !miniMode;
+                    if (tvHud != null) {
+                        tvHud.setVisibility(miniMode ? View.GONE : View.VISIBLE);
+                    }
+                }
+            });
+        }
+        if (btnClose != null) {
+            btnClose.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    stopSelf();
+                }
+            });
+        }
+    }
+
+    private void attachDragListener(View dragTarget) {
+        if (dragTarget == null) {
+            return;
+        }
+        dragTarget.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downRawX, downRawY;
             private boolean moved;
@@ -160,13 +232,12 @@ public class SceneOverlayService extends Service {
                         wm.updateViewLayout(hudView, params);
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) {
-                            miniMode = !miniMode;
-                        } else {
+                        if (moved) {
                             int screenW = getResources().getDisplayMetrics().widthPixels;
-                            params.x = (params.x + hudView.getWidth() / 2 < screenW / 2)
+                            int w = hudView.getWidth();
+                            params.x = (params.x + w / 2 < screenW / 2)
                                     ? 12
-                                    : Math.max(12, screenW - hudView.getWidth() - 12);
+                                    : Math.max(12, screenW - w - 12);
                             wm.updateViewLayout(hudView, params);
                         }
                         return true;
@@ -175,8 +246,6 @@ public class SceneOverlayService extends Service {
                 }
             }
         });
-
-        wm.addView(hudView, params);
     }
 
     private String collectHudText() {
