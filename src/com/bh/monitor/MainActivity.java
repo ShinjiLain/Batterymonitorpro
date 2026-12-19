@@ -21,7 +21,6 @@ import android.widget.Toast;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -37,6 +36,7 @@ public class MainActivity extends Activity {
     private volatile boolean paused = false;
     private volatile boolean screenOn = true;
     private volatile boolean forceSlow = false;
+    private volatile boolean sceneHudRunning = false;
     private volatile int intervalMs = 250;
     private volatile boolean pageLoaded = false;
 
@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
+                MainActivitySceneHook.attach(MainActivity.this);
                 pushStatus();
             }
         });
@@ -135,12 +136,9 @@ public class MainActivity extends Activity {
                         if (logManager.isRecording()) {
                             logManager.appendCsvRow(snap);
                         }
-                        if (HudService.isRunning()) {
-                            updateHud(snap);
-                        }
                         try {
                             JSONObject meta = new JSONObject();
-                            meta.put("hud", HudService.isRunning());
+                            meta.put("hud", sceneHudRunning);
                             meta.put("rec", logManager.isRecording());
                             meta.put("recRows", logManager.getRecRows());
                             meta.put("recSec", logManager.getRecElapsedSec());
@@ -169,22 +167,41 @@ public class MainActivity extends Activity {
         pollThread.start();
     }
 
-    private void updateHud(JSONObject snap) {
-        JSONObject el = snap.optJSONObject("electrical");
-        JSONObject ls = snap.optJSONObject("loss");
-        JSONObject cap = snap.optJSONObject("capacity");
-        String st = snap.optString("status", "");
-        double v = el != null ? el.optDouble("v") : 0.0;
-        double iMa = el != null ? el.optDouble("iMa") : 0.0;
-        double pW = el != null ? el.optDouble("pW") : 0.0;
-        double tC = ls != null ? ls.optDouble("tempC") : 0.0;
-        double rMohm = ls != null ? ls.optDouble("rMohmEff") : 0.0;
-        double soc = cap != null ? cap.optDouble("sys") : 0.0;
-        String sign = "Charging".equals(st) ? "+" : ("Discharging".equals(st) ? "-" : "");
-        String l1 = String.format(Locale.US, "BAT  %.2fV  %s%.0fmA  %.1fW", v, sign, iMa, pW);
-        String l2 = String.format(Locale.US, "%.1f°C  R:%.0fmΩ  %.0f%%", tC, rMohm, soc);
-        int color = "Charging".equals(st) ? 0xFF4ADE80 : (tC >= 40.0 ? 0xFFEF4444 : 0xFF22D3EE);
-        HudService.updateTelemetry(l1, l2, color);
+    private void startSceneHud() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            showToast("Aktifkan izin 'Tampil di atas aplikasi lain' untuk Scene HUD");
+            Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())
+            );
+            startActivityForResult(intent, SceneOverlayController.REQ_OVERLAY_PERMISSION);
+            return;
+        }
+        SceneOverlayController.startHud(this);
+        sceneHudRunning = true;
+        showToast("Scene HUD aktif");
+        pushStatus();
+    }
+
+    private void stopSceneHud() {
+        SceneOverlayController.stopHud(this);
+        sceneHudRunning = false;
+        showToast("Scene HUD dimatikan");
+        pushStatus();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SceneOverlayController.REQ_OVERLAY_PERMISSION) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
+                startSceneHud();
+            } else {
+                sceneHudRunning = false;
+                showToast("Izin overlay belum aktif");
+                pushStatus();
+            }
+        }
     }
 
     private void pushStatus() {
@@ -195,7 +212,7 @@ public class MainActivity extends Activity {
             j.put("uid", shell.getUid());
             j.put("intervalMs", intervalMs);
             j.put("paused", paused);
-            j.put("hud", HudService.isRunning());
+            j.put("hud", sceneHudRunning);
             j.put("rec", logManager.isRecording());
             j.put("recRows", logManager.getRecRows());
             j.put("recFile", logManager.getRecFileName());
@@ -255,8 +272,9 @@ public class MainActivity extends Activity {
         if (pollThread != null) {
             pollThread.interrupt();
         }
-        if (HudService.isRunning()) {
-            stopService(new Intent(this, HudService.class));
+        if (sceneHudRunning) {
+            SceneOverlayController.stopHud(this);
+            sceneHudRunning = false;
         }
         if (logManager != null && logManager.isRecording()) {
             logManager.stopCsvRecording();
@@ -333,23 +351,33 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (HudService.isRunning()) {
-                        stopService(new Intent(MainActivity.this, HudService.class));
-                        showToast("Mini-HUD dimatikan");
-                        pushStatus();
-                        return;
+                    if (sceneHudRunning) {
+                        stopSceneHud();
+                    } else {
+                        startSceneHud();
                     }
-                    if (!Settings.canDrawOverlays(MainActivity.this)) {
-                        showToast("Aktifkan izin 'Tampil di atas aplikasi lain' untuk Mini-HUD");
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
-                        return;
-                    }
-                    Intent svc = new Intent(MainActivity.this, HudService.class);
-                    startForegroundService(svc);
-                    showToast("Mini-HUD aktif");
-                    pushStatus();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setRefreshRate(final int hz) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    SceneOverlayController.setRefreshRate(MainActivity.this, hz);
+                    showToast("Refresh rate target: " + hz + " Hz");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setTouch500Hz(final boolean enable) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    SceneOverlayController.setTouch500Hz(MainActivity.this, enable);
+                    showToast(enable ? "500Hz touch sampling diminta" : "500Hz touch sampling dimatikan");
                 }
             });
         }
