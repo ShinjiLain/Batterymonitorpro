@@ -770,20 +770,21 @@ public class SceneOverlayService extends Service {
         if (btn500 != null) {
             if (touch500Enabled) {
                 btn500.setText("480Hz ON");
-                btn500.setTextColor(0xFF6EE7A8);
-                btn500.setBackgroundColor(0xFF133A2A);
+                btn500.setTextColor(0xFF287B48);
+                applyAeroButton(btn500);
             } else {
                 btn500.setText("480Hz OFF");
-                btn500.setTextColor(0xFFFBBF24);
-                btn500.setBackgroundColor(0xFF2A1E10);
+                btn500.setTextColor(0xFF8A641B);
+                applyAeroButton(btn500);
             }
         }
     }
 
     private void styleHz(TextView tv, boolean active) {
         if (tv == null) return;
-        tv.setTextColor(active ? 0xFF6EE7A8 : 0xFFDCE7F3);
-        tv.setBackgroundColor(active ? 0xFF133A2A : 0xFF152638);
+        tv.setTextColor(active ? 0xFF287B48 : 0xFF214D70);
+        applyAeroButton(tv);
+        if (active) tv.setTextColor(0xFF287B48);
     }
 
     private void attachDragListener(View dragTarget) {
@@ -1635,22 +1636,22 @@ public class SceneOverlayService extends Service {
         if (hudView == null) return;
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                cleanTheme ? new int[]{0xF7F5FBFF, 0xF0D8ECF8, 0xF2AFCFE6}
+                cleanTheme ? new int[]{0xF52B3548, 0xF51E293B, 0xF5263449}
                            : new int[]{0xF532709C, 0xF21C4E78, 0xF0326D98});
         int rad = cleanTheme ? dpPx(18) : ((hudMode == MODE_STRIP) ? dpPx(16) : dpPx(13));
         bg.setCornerRadius(rad);
         bg.setStroke(dpPx(1), cleanTheme ? 0xFF9DBED5 : 0xFFE1F4FF);
         hudView.setBackground(bg);
         if (tvTitle != null) {
-            tvTitle.setTextColor(cleanTheme ? 0xFF214D70 : 0xFFF2FAFF);
+            tvTitle.setTextColor(cleanTheme ? materialOnSurface : 0xFFF2FAFF);
             tvTitle.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
             tvTitle.setShadowLayer(dpPx(1), 0, dpPx(1), cleanTheme ? 0xFFFFFFFF : 0xFF17456A);
             if (cleanTheme) {
                 android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0xFFFFFFFF, 0xFFDCEFFC, 0xFFB8D9EF});
+                        new int[]{0xFF3A536B, 0xFF263449, 0xFF1E293B});
                 titleBg.setCornerRadius(dpPx(8));
-                titleBg.setStroke(dpPx(1), 0xFFFFFFFF);
+                titleBg.setStroke(dpPx(1), materialOutline);
                 tvTitle.setBackground(titleBg); tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
             } else {
                 tvTitle.setBackgroundColor(0x0015212F); tvTitle.setPadding(dpPx(8), dpPx(4), dpPx(8), dpPx(4));
