@@ -311,6 +311,7 @@ body{padding-bottom:124px}
 
 </main>
 
+<div id="hzBar" style="display:flex;gap:6px;padding:6px 10px;background:#0f172a;border-top:1px solid #1e293b;align-items:center;justify-content:center"><span style="font-size:11px;color:#94a3b8;margin-right:4px">Display:</span><button class="sbtn" onclick="setHz(60)">60Hz</button><button class="sbtn" onclick="setHz(90)">90Hz</button><button class="sbtn" onclick="setHz(120)">120Hz</button><button class="sbtn" style="opacity:.45" onclick="toast('Poco F6: 500Hz butuh ioctl /dev/xiaomi-touch')">500Hz</button></div>
 <div class="actionbar">
   <button class="abtn snap" onclick="doSnapshot()">Snapshot</button>
   <button id="recBtn" class="abtn rec" onclick="doRec()">Rec CSV</button>
@@ -534,6 +535,15 @@ body{padding-bottom:124px}
       rb.textContent = "Rec CSV";
     }
     $("hudBtn").className = "abtn hud" + (st.hud ? " on" : "");
+  };
+
+    window.setHz = function(hz){
+    if(hasBridge && window.AndroidBridge.setRefreshRate) window.AndroidBridge.setRefreshRate(hz);
+    else toast("Demo mode: target " + hz + "Hz");
+  };
+  window.onHudState = function(running){
+    var b = $("hudBtn"); if(b) b.className = "abtn hud" + (running ? " on" : "");
+    if(typeof state === "object" && state) state.hud = !!running;
   };
 
   window.onSnapshotResult = function(res){

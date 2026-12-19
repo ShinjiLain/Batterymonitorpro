@@ -86,7 +86,7 @@ public class TelemetryCollector {
 
     private static final String SLOW_CMD =
         "echo \"__SEC_WM__\"; wm size 2>/dev/null | tail -n 1; wm density 2>/dev/null | tail -n 1; " +
-        "echo \"PRR=$(settings get system peak_refresh_rate 2>/dev/null)\"; " +
+        "echo \"PRR=$(cat /sys/class/mi_display/disp-DSI-0/dynamic_fps 2>/dev/null || settings get system peak_refresh_rate 2>/dev/null 2>/dev/null)\"; " +
         "echo \"WIFI=$(settings get global wifi_on 2>/dev/null)\"; " +
         "echo \"DATA=$(settings get global mobile_data 2>/dev/null)\"; " +
         "echo \"BT=$(settings get global bluetooth_on 2>/dev/null)\"; " +

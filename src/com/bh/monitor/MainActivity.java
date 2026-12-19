@@ -40,6 +40,20 @@ public class MainActivity extends Activity {
     private volatile int intervalMs = 250;
     private volatile boolean pageLoaded = false;
 
+    private final BroadcastReceiver hudStateReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (intent == null) return;
+            final boolean running = intent.getBooleanExtra(SceneOverlayService.EXTRA_RUNNING, false);
+            sceneHudRunning = running;
+            if (webView != null) webView.post(new Runnable() {
+                @Override public void run() {
+                    if (webView != null)
+                        webView.evaluateJavascript("if (window.onHudState) window.onHudState(" + running + ");", null);
+                }
+            });
+        }
+    };
+
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -272,10 +286,6 @@ public class MainActivity extends Activity {
         if (pollThread != null) {
             pollThread.interrupt();
         }
-        if (sceneHudRunning) {
-            SceneOverlayController.stopHud(this);
-            sceneHudRunning = false;
-        }
         if (logManager != null && logManager.isRecording()) {
             logManager.stopCsvRecording();
         }
@@ -433,5 +443,24 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        android.content.IntentFilter hf = new android.content.IntentFilter(SceneOverlayService.ACTION_HUD_STATE);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(hudStateReceiver, hf, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(hudStateReceiver, hf);
+        sceneHudRunning = SceneOverlayService.isHudRunning;
+        if (webView != null) webView.post(new Runnable() {
+            @Override public void run() {
+                if (webView != null)
+                    webView.evaluateJavascript("if (window.onHudState) window.onHudState(" + sceneHudRunning + ");", null);
+            }
+        });
+    }
+
+    @Override protected void onStop() {
+        try { unregisterReceiver(hudStateReceiver); } catch (Exception ignored) {}
+        super.onStop();
     }
 }

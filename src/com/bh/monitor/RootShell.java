@@ -256,7 +256,7 @@ public class RootShell {
                 p.destroyForcibly();
                 return "__ERR__:timeout";
             }
-            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            String out = new String(readAllCompat(p.getInputStream()), StandardCharsets.UTF_8).trim();
             if (p.exitValue() != 0 && out.isEmpty()) {
                 return "__ERR__:exit=" + p.exitValue();
             }
@@ -300,5 +300,15 @@ public class RootShell {
         } catch (Exception e) {
             return 1;
         }
+    }
+
+    private static byte[] readAllCompat(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            bos.write(buf, 0, n);
+        }
+        return bos.toByteArray();
     }
 }

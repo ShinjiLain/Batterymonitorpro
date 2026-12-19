@@ -16,6 +16,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class LogManager {
+    private final Object csvLock = new Object();
+
 
     public static final String LOG_DIR = "/storage/emulated/0/pengetesan baterai";
     private static final long ROOT_TIMEOUT_MS = 2500L;
@@ -60,143 +62,123 @@ public class LogManager {
         try {
             ensureTargetDir();
             String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
-            String base = "bh_" + ts + "_snap";
+            int tesNo = nextTesNo();
+            String base = "bh_" + ts + "_tes" + tesNo + "_snap";
             JSONObject safeSnap = (snap != null) ? snap : new JSONObject();
             String jsonStr = safeSnap.toString(2);
-
             List<String> existingFiles = queryLogNamesSafe();
             String txtContent = buildTxtReport(base, ts, safeSnap, jsonStr, existingFiles);
             String htmlContent = buildHtmlReport(base, ts, safeSnap, jsonStr, existingFiles);
-
+            String hdr = "Timestamp,status,soc_sys,pct_full,pct_design,soh_pct,deg_pct,voltage_v,ocv_v,current_ma_signed,power_w,temp_c,r_mohm,joule_w,usb_in_w,c_rate,energy_wh,ram_used_gb,gpu_mhz,score,grade";
+            String csvContent = hdr + "\n" + formatCsvRow(safeSnap) + "\n";
             publishFile(base + ".txt", txtContent);
             publishFile(base + ".html", htmlContent);
-
-            JSONObject out = okJson("Saved snapshot (txt + html)", LOG_DIR + "/" + base + ".txt");
+            publishFile(base + ".csv", csvContent);
+            JSONObject out = okJson("Saved snapshot (txt + html + csv)", LOG_DIR + "/" + base + ".txt");
+            out.put("tesNo", tesNo);
             out.put("txt_path", LOG_DIR + "/" + base + ".txt");
             out.put("html_path", LOG_DIR + "/" + base + ".html");
+            out.put("csv_path", LOG_DIR + "/" + base + ".csv");
             return out;
-        } catch (Exception e) {
-            return errJson(formatError(e));
-        }
+        } catch (Exception e) { return errJson(formatError(e)); }
     }
 
     public JSONObject startCsvRecording() {
-        try {
-            ensureTargetDir();
-            pendingCsvBuffer.setLength(0);
-            pendingCsvCount = 0;
-
-            String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
-            recFileName = "bh_" + ts + "_rec.csv";
-            recRows = 0;
-            recStartMs = System.currentTimeMillis();
-            recHeader = "Timestamp,status,soc_sys,pct_full,pct_design,soh_pct,deg_pct,voltage_v,ocv_v,current_ma_signed,power_w,temp_c,r_mohm,joule_w,usb_in_w,c_rate,energy_wh,ram_used_gb,gpu_mhz,score,grade";
-            recording = true;
-
-            File cacheFile = new File(context.getCacheDir(), "hdr_" + recFileName);
-            writeUtf8(cacheFile, recHeader + "\n");
-            File target = new File(LOG_DIR, recFileName);
-
-            String cmd = "mv -f " + shQuote(cacheFile.getAbsolutePath()) + " " + shQuote(target.getAbsolutePath())
-                    + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
-                    + " && chmod 0664 " + shQuote(target.getAbsolutePath());
-            ShellResult res = runRoot(cmd);
-            if (!res.ok) {
-                safeDelete(cacheFile);
-                recording = false;
-                recStartMs = 0L;
-                return errJson("RootShell: " + summarizeOutput(res.output));
+        synchronized (csvLock) {
+            try {
+                ensureTargetDir();
+                pendingCsvBuffer.setLength(0); pendingCsvCount = 0;
+                String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
+                recFileName = "bh_" + ts + "_rec.csv";
+                recRows = 0; recStartMs = System.currentTimeMillis();
+                recHeader = "Timestamp,status,soc_sys,pct_full,pct_design,soh_pct,deg_pct,voltage_v,ocv_v,current_ma_signed,power_w,temp_c,r_mohm,joule_w,usb_in_w,c_rate,energy_wh,ram_used_gb,gpu_mhz,score,grade";
+                recording = true;
+                File cacheFile = new File(context.getCacheDir(), "hdr_" + recFileName);
+                writeUtf8(cacheFile, recHeader + "\n");
+                File target = new File(LOG_DIR, recFileName);
+                String cmd = "mv -f " + shQuote(cacheFile.getAbsolutePath()) + " " + shQuote(target.getAbsolutePath())
+                        + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
+                        + " && chmod 0664 " + shQuote(target.getAbsolutePath());
+                ShellResult res = runRoot(cmd);
+                if (!res.ok) {
+                    safeDelete(cacheFile); recording = false; recStartMs = 0L;
+                    return errJson("RootShell: " + summarizeOutput(res.output));
+                }
+                return okJson("Recording started", target.getAbsolutePath());
+            } catch (Exception e) {
+                recording = false; recStartMs = 0L; return errJson(formatError(e));
             }
-            return okJson("Recording started", target.getAbsolutePath());
-        } catch (Exception e) {
-            recording = false;
-            recStartMs = 0L;
-            return errJson(formatError(e));
         }
     }
 
     public JSONObject stopCsvRecording() {
-        String lastFile = recFileName;
-        int total = recRows;
-        String flushErr = null;
-
-        if (!lastFile.isEmpty() && pendingCsvCount > 0) {
-            flushErr = flushPendingCsvLocked(lastFile);
+        synchronized (csvLock) {
+            String lastFile = recFileName; int total = recRows; String flushErr = null;
+            if (!lastFile.isEmpty() && pendingCsvCount > 0) flushErr = flushPendingCsvLocked(lastFile);
+            recording = false; recStartMs = 0L; recFileName = ""; recRows = 0;
+            pendingCsvBuffer.setLength(0); pendingCsvCount = 0;
+            if (flushErr != null) return errJson("Flush gagal: " + flushErr);
+            JSONObject res = okJson("Recording stopped", LOG_DIR + "/" + lastFile);
+            try { res.put("rows", total); } catch (Exception ignored) {}
+            return res;
         }
-
-        recording = false;
-        recStartMs = 0L;
-        recFileName = "";
-        recRows = 0;
-        pendingCsvBuffer.setLength(0);
-        pendingCsvCount = 0;
-
-        if (flushErr != null) {
-            return errJson("Flush gagal: " + flushErr);
-        }
-
-        JSONObject res = okJson("Recording stopped", LOG_DIR + "/" + lastFile);
-        try {
-            res.put("rows", total);
-        } catch (Exception ignored) {
-        }
-        return res;
     }
 
     public JSONObject appendCsvRow(JSONObject sample) {
-        if (!recording || recFileName.isEmpty()) {
-            return errJson("Not recording");
-        }
-        String rowLine = formatCsvRow(sample);
-        pendingCsvBuffer.append(rowLine).append('\n');
-        pendingCsvCount++;
-        recRows++;
-
-        if (pendingCsvCount >= CSV_FLUSH_THRESHOLD) {
-            String err = flushPendingCsvLocked(recFileName);
-            if (err != null) {
-                return errJson("RootShell: " + err);
+        synchronized (csvLock) {
+            if (!recording || recFileName.isEmpty()) return errJson("Not recording");
+            pendingCsvBuffer.append(formatCsvRow(sample)).append('\n');
+            pendingCsvCount++; recRows++;
+            if (pendingCsvCount >= CSV_FLUSH_THRESHOLD) {
+                String err = flushPendingCsvLocked(recFileName);
+                if (err != null) return errJson("RootShell: " + err);
             }
+            return okJson("Row buffered", LOG_DIR + "/" + recFileName);
         }
-        return okJson("Row buffered", LOG_DIR + "/" + recFileName);
     }
 
     public JSONObject listLogs() {
         try {
-            List<String> files = queryLogNamesSafe();
+            String cmd = "if [ -d " + shQuote(LOG_DIR) + " ]; then cd " + shQuote(LOG_DIR)
+                    + " && for f in *; do [ -f \"$f\" ] || continue; printf '%s\\t%s\\n' \"$f\" "
+                    + "\"$(stat -c '%s' \"$f\" 2>/dev/null || wc -c < \"$f\" 2>/dev/null || echo 0)\"; done | sort -r; true; fi";
+            ShellResult res = runRoot(cmd);
+            if (!res.ok) return errJson("listLogs gagal: " + summarizeOutput(res.output));
             JSONArray arr = new JSONArray();
-            for (String f : files) {
-                arr.put(f);
+            if (res.output != null && !res.output.trim().isEmpty()) {
+                for (String line : res.output.split("\\r?\\n")) {
+                    if (line == null || line.trim().isEmpty()) continue;
+                    String[] parts = line.split("\t", 2);
+                    String fname = parts[0].trim();
+                    if (fname.isEmpty() || fname.startsWith(".")) continue;
+                    long sz = 0L;
+                    if (parts.length > 1) {
+                        try { sz = Long.parseLong(parts[1].trim()); } catch (NumberFormatException ignored) {}
+                    }
+                    JSONObject item = new JSONObject();
+                    item.put("name", fname);
+                    item.put("size", sz);
+                    arr.put(item);
+                }
             }
             JSONObject out = new JSONObject();
-            out.put("ok", true);
-            out.put("dir", LOG_DIR);
-            out.put("files", arr);
+            out.put("ok", true); out.put("dir", LOG_DIR); out.put("files", arr);
             return out;
-        } catch (Exception e) {
-            return errJson(formatError(e));
-        }
+        } catch (Exception e) { return errJson(formatError(e)); }
     }
 
     public JSONObject readLog(String name) {
         try {
             String safeName = new File(name != null ? name : "").getName();
-            if (safeName.isEmpty()) {
-                return errJson("Nama file kosong");
-            }
-            String target = LOG_DIR + "/" + safeName;
-            ShellResult res = runRoot("cat " + shQuote(target) + " 2>&1");
-            if (!res.ok) {
-                return errJson("cat gagal: " + summarizeOutput(res.output));
-            }
+            if (safeName.isEmpty()) return errJson("Nama file kosong");
+            ShellResult res = runRoot("cat " + shQuote(LOG_DIR + "/" + safeName) + " 2>&1");
+            if (!res.ok) return errJson("cat gagal: " + summarizeOutput(res.output));
+            String content = res.output != null ? res.output : "";
             JSONObject out = new JSONObject();
-            out.put("ok", true);
-            out.put("name", safeName);
-            out.put("content", res.output != null ? res.output : "");
+            out.put("ok", true); out.put("name", safeName);
+            out.put("content", content); out.put("metrics", parseLogMetrics(content));
             return out;
-        } catch (Exception e) {
-            return errJson(formatError(e));
-        }
+        } catch (Exception e) { return errJson(formatError(e)); }
     }
 
     public JSONObject deleteLog(String name) {
@@ -278,30 +260,54 @@ public class LogManager {
     }
 
     private String formatCsvRow(JSONObject s) {
-        if (s == null) {
-            return String.valueOf(System.currentTimeMillis());
+        if (s == null) return String.valueOf(System.currentTimeMillis());
+        JSONObject cap = s.optJSONObject("capacity");
+        JSONObject health = s.optJSONObject("healthDetail");
+        JSONObject elec = s.optJSONObject("electrical");
+        JSONObject speed = s.optJSONObject("speed");
+        JSONObject loss = s.optJSONObject("loss");
+        JSONObject energy = s.optJSONObject("energy");
+        JSONObject hardware = s.optJSONObject("hardware");
+        JSONObject scoreObj = s.optJSONObject("score");
+        Object tsVal = pickMetricValue(s, "timestamp", null, null);
+        if (tsVal == null) tsVal = System.currentTimeMillis();
+        Object rMohm = pickMetricValue(s, "r_mohm", null, null);
+        if (rMohm == null && loss != null) {
+            Object rOhm = loss.opt("rOhmSys");
+            if (rOhm != null && !JSONObject.NULL.equals(rOhm)) {
+                try {
+                    double d = Double.parseDouble(String.valueOf(rOhm));
+                    if (!Double.isNaN(d) && !Double.isInfinite(d))
+                        rMohm = String.format(Locale.US, "%.2f", d * 1000.0);
+                } catch (NumberFormatException ignored) {}
+            }
         }
-        String[] keys = {
-            "timestamp", "status", "soc_sys", "pct_full", "pct_design",
-            "soh_pct", "deg_pct", "voltage_v", "ocv_v", "current_ma_signed",
-            "power_w", "temp_c", "r_mohm", "joule_w", "usb_in_w",
-            "c_rate", "energy_wh", "ram_used_gb", "gpu_mhz", "score", "grade"
+        Object[] vals = {
+            tsVal, pickMetricValue(s, "status", null, null),
+            pickMetricValue(s, "soc_sys", cap, "sys"),
+            pickMetricValue(s, "pct_full", cap, "pctFull"),
+            pickMetricValue(s, "pct_design", cap, "pctDesign"),
+            pickMetricValue(s, "soh_pct", health, "soh"),
+            pickMetricValue(s, "deg_pct", health, "degradation"),
+            pickMetricValue(s, "voltage_v", elec, "v"),
+            pickMetricValue(s, "ocv_v", elec, "vOcv"),
+            pickMetricValue(s, "current_ma_signed", elec, "iMaSigned"),
+            pickMetricValue(s, "power_w", elec, "pW"),
+            pickMetricValue(s, "temp_c", loss, "tempC"),
+            rMohm,
+            pickMetricValue(s, "joule_w", loss, "pJouleW"),
+            pickMetricValue(s, "usb_in_w", loss, "usbW"),
+            pickMetricValue(s, "c_rate", speed, "cRate"),
+            pickMetricValue(s, "energy_wh", energy, "eNowWh"),
+            pickMetricValue(s, "ram_used_gb", hardware, "ramUsedGb"),
+            pickMetricValue(s, "gpu_mhz", hardware, "gpuMhz"),
+            pickMetricValue(s, "score", scoreObj, "total"),
+            pickMetricValue(s, "grade", scoreObj, "grade")
         };
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < keys.length; i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            Object v = s.opt(keys[i]);
-            if (i == 0 && (v == null || JSONObject.NULL.equals(v))) {
-                sb.append(System.currentTimeMillis());
-            } else {
-                String text = (v == null || JSONObject.NULL.equals(v)) ? "" : String.valueOf(v);
-                if (text.contains(",") || text.contains("\"") || text.contains("\n")) {
-                    text = "\"" + text.replace("\"", "\"\"") + "\"";
-                }
-                sb.append(text);
-            }
+        for (int i = 0; i < vals.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(csvCell(vals[i]));
         }
         return sb.toString();
     }
@@ -383,7 +389,7 @@ public class LogManager {
 
         sb.append("[2] KAPASITAS\n");
         if (cap != null) {
-            sb.append("  SOC Sys   : ").append(cap.opt("socSys")).append(" %\n");
+            sb.append("  SOC Sys   : ").append(cap.opt("sys")).append(" %\n");
             sb.append("  SOC Dec   : ").append(cap.opt("socDec")).append(" %\n");
             sb.append("  vs Full   : ").append(cap.opt("pctFull")).append(" % (")
               .append(cap.opt("nowMah")).append(" / ").append(cap.opt("fullMah")).append(" mAh)\n");
@@ -401,18 +407,25 @@ public class LogManager {
 
         sb.append("[4] VOLTASE, ARUS & DAYA\n");
         if (elec != null) {
-            sb.append("  Voltase   : ").append(elec.opt("voltage_v")).append(" V (OCV: ")
+            sb.append("  Voltase   : ").append(elec.opt("v")).append(" V (OCV: ")
               .append(elec.opt("vOcv")).append(" V)\n");
             sb.append("  Delta V   : ").append(elec.opt("dV")).append(" V\n");
             sb.append("  Arus      : ").append(elec.opt("iMaSigned")).append(" mA\n");
-            sb.append("  Daya Bat  : ").append(elec.opt("power_w")).append(" W\n\n");
+            sb.append("  Daya Bat  : ").append(elec.opt("pW")).append(" W\n\n");
         }
 
         sb.append("[5] KECEPATAN & ETA\n");
         if (speed != null) {
             sb.append("  Laju      : ").append(speed.opt("mahPerHr")).append(" mAh/j | ")
               .append(speed.opt("pctPerHr")).append(" %/j | ").append(speed.opt("cRate")).append(" C\n");
-            sb.append("  ETA       : ").append(speed.opt("etaStr")).append("\n\n");
+            Object etaVal = speed.opt("etaStr");
+            if (etaVal == null || JSONObject.NULL.equals(etaVal) || String.valueOf(etaVal).trim().isEmpty()) {
+                Object etaH = speed.opt("etaHrs");
+                Object etaM = speed.opt("etaSysMin");
+                etaVal = (etaH != null && !JSONObject.NULL.equals(etaH)) ? (etaH + " jam")
+                        : (etaM != null && !JSONObject.NULL.equals(etaM)) ? (etaM + " mnt") : "-";
+            }
+            sb.append("  ETA       : ").append(etaVal).append("\n\n");
         }
 
         sb.append("[6] SUHU, RESISTANSI & RUGI PANAS\n");
@@ -420,8 +433,8 @@ public class LogManager {
             sb.append("  Suhu      : ").append(loss.opt("tempC")).append(" C (")
               .append(loss.opt("tempLabel")).append(")\n");
             sb.append("  R Int     : ").append(loss.opt("rOhmSys")).append(" Ohm\n");
-            sb.append("  Rugi I2R  : ").append(loss.opt("jouleW")).append(" W\n");
-            sb.append("  USB In    : ").append(loss.opt("usbInW")).append(" W\n\n");
+            sb.append("  Rugi I2R  : ").append(loss.opt("pJouleW")).append(" W\n");
+            sb.append("  USB In    : ").append(loss.opt("usbW")).append(" W\n\n");
         }
 
         sb.append("[7] IDENTITAS BATERAI\n");
@@ -440,11 +453,11 @@ public class LogManager {
 
         sb.append("[9..15] RINGKASAN TAMBAHAN\n");
         if (limits != null) {
-            sb.append("  Limits    : maxChgI=").append(limits.opt("maxChgI")).append(" | maxChgV=")
+            sb.append("  Limits    : maxChgI=").append(limits.opt("maxChgIMa")).append(" | maxChgV=")
               .append(limits.opt("maxChgV")).append('\n');
         }
         if (thermal != null) {
-            sb.append("  Thermal   : hotspot=").append(thermal.opt("hotspot")).append(" C\n");
+            sb.append("  Thermal   : hotspot=").append(thermal.opt("hotspotC")).append(" C\n");
         }
         if (hardware != null) {
             sb.append("  Hardware  : cpu=").append(hardware.opt("cpuOnline")).append(" | display=")
@@ -454,7 +467,7 @@ public class LogManager {
             sb.append("  Network   : ").append(network.opt("wifi")).append('\n');
         }
         if (drain != null) {
-            sb.append("  Drain     : ").append(drain.opt("onBatt")).append('\n');
+            sb.append("  Drain     : ").append(drain.opt("onBattHrs")).append('\n');
         }
 
         if (score != null) {
@@ -554,17 +567,31 @@ public class LogManager {
 
     private ShellResult runRoot(String command) {
         try {
-            if (shell == null) {
-                return new ShellResult(false, "RootShell is null");
+            if (shell == null) return new ShellResult(false, "RootShell is null");
+            String out = shell.exec(command + "\nprintf '\\n__BH_RC__=%d\\n' $?", ROOT_TIMEOUT_MS);
+            if (out == null || out.startsWith("__ERR__"))
+                return new ShellResult(false, out != null ? out : "null output");
+            int rcIdx = out.lastIndexOf("\n__BH_RC__=");
+            int rcStart = 0;
+            if (rcIdx >= 0) rcStart = rcIdx + "\n__BH_RC__=".length();
+            else if (out.startsWith("__BH_RC__=")) { rcIdx = 0; rcStart = "__BH_RC__=".length(); }
+            if (rcIdx >= 0) {
+                String rcLine = out.substring(rcStart).trim();
+                int nl = rcLine.indexOf('\n');
+                if (nl >= 0) rcLine = rcLine.substring(0, nl).trim();
+                String body = out.substring(0, rcIdx);
+                int rc = -1;
+                try { rc = Integer.parseInt(rcLine); } catch (NumberFormatException ignored) {}
+                if (rc != 0) return new ShellResult(false, body.isEmpty() ? ("exit=" + rc) : body);
+                return new ShellResult(true, body);
             }
-            String out = shell.exec(command, ROOT_TIMEOUT_MS);
-            if (out != null && (out.startsWith("__ERR__") || out.contains("Permission denied"))) {
+            String low = out.toLowerCase(Locale.US);
+            if (low.contains("permission denied") || low.contains("no such file or directory")
+                    || low.contains("read-only file system") || low.contains("cannot create")
+                    || low.contains("operation not permitted"))
                 return new ShellResult(false, out);
-            }
             return new ShellResult(true, out);
-        } catch (Throwable t) {
-            return new ShellResult(false, formatError(t));
-        }
+        } catch (Throwable t) { return new ShellResult(false, formatError(t)); }
     }
 
     private static final class ShellResult {
@@ -575,5 +602,57 @@ public class LogManager {
             this.ok = ok;
             this.output = output;
         }
+    }
+
+    private int nextTesNo() {
+        android.content.SharedPreferences sp = context.getSharedPreferences("bh_logs", android.content.Context.MODE_PRIVATE);
+        int n = sp.getInt("last_tes_no", 0) + 1;
+        sp.edit().putInt("last_tes_no", n).apply();
+        return n;
+    }
+
+    private static Object pickMetricValue(JSONObject flat, String flatKey, JSONObject grp, String grpKey) {
+        if (grp != null && grpKey != null && grp.has(grpKey)) {
+            Object v = grp.opt(grpKey);
+            if (v != null && !JSONObject.NULL.equals(v) && !(v instanceof JSONObject) && !(v instanceof JSONArray)) return v;
+        }
+        if (flat != null && flatKey != null && flat.has(flatKey)) {
+            Object v = flat.opt(flatKey);
+            if (v != null && !JSONObject.NULL.equals(v) && !(v instanceof JSONObject) && !(v instanceof JSONArray)) return v;
+        }
+        return null;
+    }
+
+    private static String csvCell(Object v) {
+        if (v == null || JSONObject.NULL.equals(v)) return "";
+        String t = String.valueOf(v);
+        return (t.contains(",") || t.contains("\"") || t.contains("\n")) ? "\"" + t.replace("\"", "\"\"") + "\"" : t;
+    }
+
+    private static JSONObject parseLogMetrics(String content) {
+        JSONObject m = new JSONObject();
+        putNumOrNull(m, "soh",   content, "(?m)^\\s*SOH\\s*:\\s*([^\\s%]+)");
+        putNumOrNull(m, "deg",   content, "(?m)^\\s*Degradasi\\s*:\\s*([^\\s%]+)");
+        putNumOrNull(m, "volt",  content, "(?m)^\\s*Voltase\\s*:\\s*([^\\s]+)");
+        putNumOrNull(m, "temp",  content, "(?m)^\\s*Suhu\\s*:\\s*([^\\s]+)");
+        putNumOrNull(m, "rint",  content, "(?m)^\\s*R\\s*Int\\s*:\\s*([^\\s]+)");
+        putNumOrNull(m, "soc",   content, "(?m)^\\s*SOC\\s*Sys\\s*:\\s*([^\\s%]+)");
+        putNumOrNull(m, "cycle", content, "(?m)^\\s*Cycle\\s*:\\s*([^\\s]+)");
+        putNumOrNull(m, "skor",  content, "(?m)^\\s*SkorTot\\s*:\\s*([^\\s/]+)");
+        return m;
+    }
+
+    private static void putNumOrNull(JSONObject m, String key, String text, String regex) {
+        try {
+            if (text == null || text.isEmpty()) { m.put(key, JSONObject.NULL); return; }
+            java.util.regex.Matcher mt = java.util.regex.Pattern.compile(regex).matcher(text);
+            if (!mt.find()) { m.put(key, JSONObject.NULL); return; }
+            String raw = mt.group(1).trim();
+            if (raw.isEmpty() || "-".equals(raw) || "null".equalsIgnoreCase(raw)) m.put(key, JSONObject.NULL);
+            else {
+                try { m.put(key, Double.parseDouble(raw)); }
+                catch (NumberFormatException e) { m.put(key, raw); }
+            }
+        } catch (Exception ignored) {}
     }
 }

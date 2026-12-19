@@ -34,7 +34,7 @@ echo "[2/6] Link resources & assets (aapt2)..."
 "$BT/aapt2" link   -o build/unsigned.apk   -I "$PLAT/android.jar"   --manifest AndroidManifest.xml   --java build/gen   -A assets   build/res.zip
 
 echo "[3/6] Compile Java sources (javac)..."
-find build/gen src -name "*.java" > build/sources.txt
+find build/gen src -name "*.java" ! -name "HudService.java" ! -name "SceneRealtimeMonitor.java" ! -name "MainActivitySceneHook.java" > build/sources.txt
 javac -encoding UTF-8 -source 1.8 -target 1.8   -bootclasspath "$PLAT/android.jar"   -d build/classes   @build/sources.txt
 
 echo "[4/6] Convert bytecode to DEX (d8)..."

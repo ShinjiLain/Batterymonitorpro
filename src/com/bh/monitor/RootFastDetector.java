@@ -103,9 +103,19 @@ public final class RootFastDetector {
             return "";
         }
         try {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return new String(readAllCompat(in), StandardCharsets.UTF_8);
         } catch (Exception e) {
             return "";
         }
+    }
+
+    private static byte[] readAllCompat(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            bos.write(buf, 0, n);
+        }
+        return bos.toByteArray();
     }
 }
