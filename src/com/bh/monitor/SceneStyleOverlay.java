@@ -1,0 +1,213 @@
+package com.bh.monitor;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.view.GestureDetector;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import java.util.Locale;
+
+/** Tiga gaya HUD ala Scene: BAR, CARD, DOCK. HUD lama (FULL/MINI/STRIP/BULAT + Classic/Clean) tidak diubah. */
+final class SceneStyleOverlay {
+    interface Host { void onNext(); void onClassic(); }
+    static final int BAR = 1, CARD = 2, DOCK = 3;
+    private static final int C_BG = 0xE60B1120, C_LINE = 0x6638BDF8, C_TXT = 0xFFE2E8F0, C_MUT = 0xFF94A3B8,
+            C_CPU = 0xFF38BDF8, C_GPU = 0xFFC084FC, C_PWR = 0xFFFB923C, C_OK = 0xFF4ADE80, C_WARN = 0xFFFBBF24, C_BAD = 0xFFF87171;
+
+    private final Context ctx; private final WindowManager wm; private final Host host;
+    private final SharedPreferences prefs; private final float dp;
+    private StyleView view; private WindowManager.LayoutParams lp;
+    private int style; private boolean dockOpen;
+    private double fps = -1, cpu, gpu, watt, temp; private int hz, soc;
+    private float[] hc = new float[0], hg = new float[0], hw = new float[0]; private int hn;
+
+    SceneStyleOverlay(Context c, WindowManager w, Host h) {
+        ctx = c; wm = w; host = h;
+        dp = c.getResources().getDisplayMetrics().density;
+        prefs = c.getSharedPreferences("scene_style_pos", Context.MODE_PRIVATE);
+    }
+
+    private int px(float v) { return Math.round(v * dp); }
+    private int sw() { return ctx.getResources().getDisplayMetrics().widthPixels; }
+    private int sh() { return ctx.getResources().getDisplayMetrics().heightPixels; }
+
+    void show(int s) {
+        hide();
+        style = s; dockOpen = false;
+        view = new StyleView(ctx);
+        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+        lp = new WindowManager.LayoutParams(px(10), px(10), type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.width = s == BAR ? sw() : (s == CARD ? px(164) : px(48));
+        lp.height = s == BAR ? px(28) : (s == CARD ? px(98) : px(64));
+        lp.x = s == BAR ? 0 : prefs.getInt("x" + s, px(12));
+        lp.y = prefs.getInt("y" + s, s == BAR ? px(24) : px(120));
+        clamp();
+        try { wm.addView(view, lp); } catch (Exception e) { view = null; }
+    }
+
+    void hide() {
+        if (view != null) { try { wm.removeView(view); } catch (Exception ignored) {} view = null; }
+    }
+
+    void update(double fpsNum, int hz, double cpu, double gpu, double watt, double temp, int soc,
+                float[] hc, float[] hg, float[] hw, int hn) {
+        this.fps = fpsNum; this.hz = hz; this.cpu = cpu; this.gpu = gpu; this.watt = watt;
+        this.temp = temp; this.soc = soc; this.hc = hc; this.hg = hg; this.hw = hw; this.hn = hn;
+        if (view != null) view.invalidate();
+    }
+
+    private void clamp() {
+        lp.x = Math.max(0, Math.min(sw() - lp.width, lp.x));
+        lp.y = Math.max(0, Math.min(sh() - lp.height, lp.y));
+    }
+    private void apply() { try { if (view != null) wm.updateViewLayout(view, lp); } catch (Exception ignored) {} }
+    private void save() { prefs.edit().putInt("x" + style, lp.x).putInt("y" + style, lp.y).apply(); }
+    private int fpsCol() { return fps >= 55 ? C_OK : (fps >= 30 ? C_WARN : (fps >= 0 ? C_BAD : C_MUT)); }
+    private String fpsStr() { return fps >= 0 ? String.format(Locale.US, "%.0f", fps) : "--"; }
+    private static String pct(double v) { return String.format(Locale.US, "%.0f%%", v); }
+
+    private void toggleDock() {
+        boolean right = lp.x + lp.width / 2 >= sw() / 2;
+        dockOpen = !dockOpen;
+        lp.width = dockOpen ? px(172) : px(48);
+        lp.x = right ? sw() - lp.width : 0;
+        apply();
+        if (view != null) view.invalidate();
+    }
+
+    private void release() {
+        if (style == DOCK) { lp.x = (lp.x + lp.width / 2 < sw() / 2) ? 0 : sw() - lp.width; apply(); }
+        save();
+    }
+
+    private final class StyleView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final RectF r = new RectF();
+        private final Typeface mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
+        private float lx, ly;
+        private final GestureDetector gd = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { lx = e.getRawX(); ly = e.getRawY(); return true; }
+            @Override public boolean onSingleTapUp(MotionEvent e) {
+                if (style == DOCK) toggleDock(); else host.onNext();
+                return true;
+            }
+            @Override public void onLongPress(MotionEvent e) { host.onClassic(); }
+            @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
+                if (style != BAR) lp.x += Math.round(b.getRawX() - lx);
+                lp.y += Math.round(b.getRawY() - ly);
+                lx = b.getRawX(); ly = b.getRawY();
+                clamp(); apply();
+                return true;
+            }
+        });
+
+        StyleView(Context c) { super(c); }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            gd.onTouchEvent(e);
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) release();
+            return true;
+        }
+
+        private float tx(Canvas c, String s, float x, float y, int col, float sp) {
+            p.setStyle(Paint.Style.FILL); p.setColor(col); p.setTextSize(sp * dp); p.setTypeface(mono);
+            c.drawText(s, x, y, p);
+            return x + p.measureText(s);
+        }
+
+        private void txc(Canvas c, String s, float cx, float y, int col, float sp) {
+            p.setTextSize(sp * dp); p.setTypeface(mono);
+            tx(c, s, cx - p.measureText(s) / 2f, y, col, sp);
+        }
+
+        private void spark(Canvas c, float[] a, double max, float l, float t, float rt, float b, int col) {
+            if (a == null || hn < 2) return;
+            path.reset();
+            float step = (rt - l) / (hn - 1);
+            for (int i = 0; i < hn; i++) {
+                float y = b - (float) Math.max(0, Math.min(1, a[i] / max)) * (b - t);
+                if (i == 0) path.moveTo(l, y); else path.lineTo(l + i * step, y);
+            }
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * dp); p.setColor(col);
+            c.drawPath(path, p);
+        }
+
+        private double maxW() {
+            double m = 8;
+            for (int i = 0; i < hn && i < hw.length; i++) m = Math.max(m, hw[i] * 1.15);
+            return m;
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float rad = style == BAR ? px(8) : (style == CARD ? px(14) : h / 2f);
+            r.set(0, 0, w, h);
+            p.setStyle(Paint.Style.FILL); p.setColor(C_BG); c.drawRoundRect(r, rad, rad, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp); p.setColor(C_LINE); c.drawRoundRect(r, rad, rad, p);
+            if (style == BAR) bar(c, w, h); else if (style == CARD) card(c, w); else dock(c, w);
+        }
+
+        private void bar(Canvas c, float w, float h) {
+            float y = h / 2f + px(4), x = px(10), g = px(10);
+            p.setStyle(Paint.Style.FILL); p.setColor(fpsCol());
+            c.drawCircle(x + px(3), h / 2f, px(3), p);
+            x = tx(c, fpsStr() + " fps", x + px(11), y, fpsCol(), 10.5f) + g;
+            x = tx(c, "CPU " + pct(cpu), x, y, C_CPU, 10.5f) + g;
+            x = tx(c, "GPU " + pct(gpu), x, y, C_GPU, 10.5f) + g;
+            x = tx(c, String.format(Locale.US, "%.1fW", watt), x, y, C_PWR, 10.5f) + g;
+            x = tx(c, String.format(Locale.US, "%.0f\u00B0C", temp), x, y, temp >= 42 ? C_BAD : C_WARN, 10.5f) + g;
+            tx(c, soc + "%", x, y, C_TXT, 10.5f);
+            p.setStyle(Paint.Style.FILL); p.setColor(C_CPU);
+            c.drawRect(px(8), h - px(2), px(8) + (w - px(16)) * (float) Math.min(100, cpu) / 100f, h - px(1), p);
+        }
+
+        private void card(Canvas c, float w) {
+            float m = px(10);
+            float x = tx(c, fpsStr(), m, px(30), fpsCol(), 24f);
+            tx(c, " fps", x, px(30), C_MUT, 10f);
+            String hzs = hz + "Hz";
+            p.setTextSize(10 * dp);
+            tx(c, hzs, w - m - p.measureText(hzs), px(30), C_MUT, 10f);
+            spark(c, hg, 100, m, px(38), w - m, px(70), C_GPU);
+            spark(c, hc, 100, m, px(38), w - m, px(70), C_CPU);
+            spark(c, hw, maxW(), m, px(38), w - m, px(70), C_PWR);
+            float y = px(88), g = px(6);
+            x = tx(c, "C " + pct(cpu), m, y, C_CPU, 9.5f) + g;
+            x = tx(c, "G " + pct(gpu), x, y, C_GPU, 9.5f) + g;
+            x = tx(c, String.format(Locale.US, "%.1fW", watt), x, y, C_PWR, 9.5f) + g;
+            tx(c, String.format(Locale.US, "%.0f\u00B0", temp), x, y, temp >= 42 ? C_BAD : C_WARN, 9.5f);
+        }
+
+        private void dock(Canvas c, float w) {
+            float cx = dockOpen ? px(24) : w / 2f;
+            txc(c, fpsStr(), cx, px(28), fpsCol(), 15f);
+            txc(c, "FPS", cx, px(40), C_MUT, 8f);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF1E293B);
+            c.drawRect(cx - px(14), px(47), cx + px(14), px(51), p);
+            p.setColor(C_CPU);
+            c.drawRect(cx - px(14), px(47), cx - px(14) + px(28) * (float) Math.min(100, cpu) / 100f, px(51), p);
+            if (!dockOpen) return;
+            float x0 = px(52), g = px(8);
+            float x = tx(c, "CPU " + pct(cpu), x0, px(26), C_CPU, 10f) + g;
+            tx(c, "GPU " + pct(gpu), x, px(26), C_GPU, 10f);
+            x = tx(c, String.format(Locale.US, "%.1fW", watt), x0, px(46), C_PWR, 10f) + g;
+            x = tx(c, String.format(Locale.US, "%.0f\u00B0C", temp), x, px(46), temp >= 42 ? C_BAD : C_WARN, 10f) + g;
+            tx(c, soc + "%", x, px(46), C_TXT, 10f);
+        }
+    }
+}
