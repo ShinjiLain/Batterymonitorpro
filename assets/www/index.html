@@ -354,6 +354,19 @@ body{padding-bottom:124px}
       </div>
     </div>
 
+    <div class="card c-purple">
+      <div class="card-h"><span>Data Vault · Backup / Restore</span><span class="pill ok">LOCAL</span></div>
+      <div class="card-b">
+        <div id="dataVaultStats" style="font-size:11px;color:var(--mut);margin-bottom:9px">Menghitung riwayat lokal...</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="sbtn cyan" onclick="exportDataBackup()">Backup JSON</button>
+          <button class="sbtn" onclick="document.getElementById('dataVaultFile').click()">Restore JSON</button>
+        </div>
+        <input id="dataVaultFile" type="file" accept=".json,application/json" style="display:none" onchange="importDataBackup(this)">
+        <div style="font-size:10px;color:var(--mut);margin-top:8px">Mencadangkan riwayat baterai, sesi performa, dan sesi charge/discharge. Restore akan mengganti ketiga riwayat lokal saat ini. Simpan file backup di tempat aman; file berisi data telemetri perangkat. Tidak ada data yang dikirim ke server.</div>
+      </div>
+    </div>
+
     <div class="card c-blue">
       <div class="card-h">
         <span>[RAW] Node Inspector</span>
@@ -430,6 +443,64 @@ body{padding-bottom:124px}
   var demoTimer = null;
   var demoTick = 0;
 
+  function renderDataVaultStats(){
+    var el=$("dataVaultStats");if(!el)return;
+    var perfCount=perfSessions.reduce(function(n,s){return n+(s.samples?s.samples.length:0);},0);
+    var chargeCount=chargeSessions.reduce(function(n,s){return n+(s.samples?s.samples.length:0);},0);
+    var payload={batteryHistory:batteryHistory,perfSessions:perfSessions,chargeSessions:chargeSessions};
+    var bytes=0;try{bytes=new Blob([JSON.stringify(payload)]).size;}catch(e){}
+    el.innerHTML="<div>Battery history: <b>"+batteryHistory.length+"</b> sampel</div>"+
+      "<div>Performance: <b>"+perfSessions.length+"</b> sesi / "+perfCount+" sampel</div>"+
+      "<div>Charge / discharge: <b>"+chargeSessions.length+"</b> sesi / "+chargeCount+" sampel</div>"+
+      "<div>Estimasi ukuran backup: <b>"+(bytes/1024).toFixed(1)+" KB</b></div>";
+  }
+  window.exportDataBackup=function(){
+    var backup={format:"BatteryMonitorProDataBackup",schemaVersion:1,appVersion:"2.3.0",exportedAt:new Date().toISOString(),batteryHistory:batteryHistory,perfSessions:perfSessions,chargeSessions:chargeSessions};
+    var blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+    var url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download="BatteryMonitorPro_Backup_"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url);},1500);
+    toast("Backup JSON berhasil disiapkan.");
+  };
+  window.importDataBackup=function(input){
+    var file=input&&input.files?input.files[0]:null;if(!file)return;
+    if(file.size>10*1024*1024){toast("File backup melebihi batas 10 MB.");input.value="";return;}
+    var reader=new FileReader();
+    reader.onload=function(){
+      try{
+        var data=JSON.parse(String(reader.result||""));
+        if(!data||data.format!=="BatteryMonitorProDataBackup"||data.schemaVersion!==1||
+          !Array.isArray(data.batteryHistory)||!Array.isArray(data.perfSessions)||!Array.isArray(data.chargeSessions)){
+          throw new Error("Format backup tidak dikenal atau tidak lengkap.");
+        }
+        if(data.batteryHistory.length>8640||data.perfSessions.length>12||data.chargeSessions.length>24)throw new Error("Jumlah data di backup melewati batas retensi.");
+        for(var i=0;i<data.perfSessions.length;i++)if(!data.perfSessions[i]||!Array.isArray(data.perfSessions[i].samples)||data.perfSessions[i].samples.length>5000)throw new Error("Struktur sesi performa tidak valid.");
+        for(var j=0;j<data.chargeSessions.length;j++)if(!data.chargeSessions[j]||!Array.isArray(data.chargeSessions[j].samples)||data.chargeSessions[j].samples.length>300)throw new Error("Struktur sesi charging tidak valid.");
+        if(!confirm("Pulihkan backup dari "+(data.exportedAt||"tanggal tidak diketahui")+"? Semua riwayat lokal saat ini akan diganti.")){input.value="";return;}
+        var old={battery:localStorage.getItem("bmp_battery_history_v1"),perf:localStorage.getItem("bmp_perf_sessions_v1"),charge:localStorage.getItem("bmp_charge_sessions_v1")};
+        var nextBattery=data.batteryHistory.slice(-8640),nextPerf=data.perfSessions.slice(-12),nextCharge=data.chargeSessions.slice(-24);
+        try{
+          localStorage.setItem("bmp_battery_history_v1",JSON.stringify(nextBattery));
+          localStorage.setItem("bmp_perf_sessions_v1",JSON.stringify(nextPerf));
+          localStorage.setItem("bmp_charge_sessions_v1",JSON.stringify(nextCharge));
+        }catch(storageError){
+          try{if(old.battery===null)localStorage.removeItem("bmp_battery_history_v1");else localStorage.setItem("bmp_battery_history_v1",old.battery);}catch(e){}
+          try{if(old.perf===null)localStorage.removeItem("bmp_perf_sessions_v1");else localStorage.setItem("bmp_perf_sessions_v1",old.perf);}catch(e){}
+          try{if(old.charge===null)localStorage.removeItem("bmp_charge_sessions_v1");else localStorage.setItem("bmp_charge_sessions_v1",old.charge);}catch(e){}
+          throw new Error("Ruang penyimpanan tidak cukup untuk memulihkan backup.");
+        }
+        batteryHistory=nextBattery;perfSessions=nextPerf;chargeSessions=nextCharge;
+        lastHistoryWrite=batteryHistory.length?Number(batteryHistory[batteryHistory.length-1].ts)||0:0;
+        perfLastWrite=0;chargeLastWrite=0;perfSelectedIndex=-1;chargeSelectedIndex=-1;
+        renderBatteryHistory();renderPerfSessionLab();renderChargeSessionLab();renderDataVaultStats();
+        toast("Backup berhasil dipulihkan.");
+      }catch(e){toast("Restore gagal: "+(e.message||"file tidak valid"));}
+      input.value="";
+    };
+    reader.onerror=function(){toast("Tidak dapat membaca file backup.");input.value="";};
+    reader.readAsText(file);
+  };
   function $(id){ return document.getElementById(id); }
   function esc(s){
     if(s === null || s === undefined) return "";
@@ -1136,6 +1207,7 @@ body{padding-bottom:124px}
 
     recordBatteryPoint(d, cap, hl, el, ls);
     recordChargeSession(d, cap, hl, el, ls, usb);
+    renderDataVaultStats();
     recordPerfSample(d, hw, th, ls, el, cap);
     renderBatteryGuard(d, cap, hl, ls, th);
 
