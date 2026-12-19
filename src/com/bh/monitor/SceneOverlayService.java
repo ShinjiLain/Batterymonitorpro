@@ -527,7 +527,7 @@ public class SceneOverlayService extends Service {
             appendColored(b, String.format(Locale.US, "BAT %d%%", s.socPct), cleanTheme ? 0xFFFBBF24 : 0xFF805000, true);
             return b;
         }
-        appendColored(b, String.format(Locale.US, "FPS %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
+        appendColored(b, String.format(Locale.US, "FPS (SF) %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
         appendColored(b, String.format(Locale.US, "CPU %5.1f%% @ %.0f MHz", s.cpuPct, s.cpuFreqMhz), cleanTheme ? materialPrimary : 0xFF075B78, true);
         appendColored(b, "   │   ", cleanTheme ? 0xFF64748B : 0xFF426B65, false);
         appendColored(b, String.format(Locale.US, "GPU %5.1f%% @ %.0f MHz\n", s.gpuPct, s.gpuFreqMhz), cleanTheme ? materialSecondary : 0xFF5C3B91, true);
@@ -869,7 +869,9 @@ public class SceneOverlayService extends Service {
             realFps = surfaceFlingerFps >= 0.0
                     ? String.format(Locale.US, "%.1f", surfaceFlingerFps) : "--";
         } else {
-            realFps = parseMeasuredFpsSafe(batch);
+            // Do not relabel display-controller FPS as game FPS if SurfaceFlinger
+            // per-layer statistics are unavailable on this firmware.
+            realFps = "--";
         }
         int realHz = parseDynamicHzSafe(batch, currentRefreshHz);
         double fpsNum = -1.0;
