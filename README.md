@@ -1,3 +1,12 @@
+
+## Fitur 1.7.0 — UFS Health & Storage I/O Laboratory
+
+* Daftar block device non-virtual, kapasitas, ukuran blok, serta indikator rotational.
+* Counter baca/tulis kumulatif dan operasi I/O dari `/sys/block/*/stat`.
+* Kapasitas partisi `/data` melalui `df`.
+* Probe descriptor UFS lifetime / pre-EOL standar jika diekspos driver kernel.
+
+Semua pengukuran read-only. Counter I/O bersifat kumulatif sejak boot; hasil descriptor bergantung pada dukungan kernel/vendor. Aplikasi tidak menjalankan benchmark tulis atau mengubah partisi.
 # Battery Monitor Pro (Root APK Project)
 
 Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + Android SDK API 26–34 + WebView Dark AMOLED) yang mem-porting seluruh klasifikasi `[1]`–`[16]` + `[RAW]` dari skrip Termux `bh` menjadi aplikasi pemantau *real-time* (3-tier polling) lengkap dengan:
