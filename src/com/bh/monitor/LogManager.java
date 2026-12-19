@@ -30,6 +30,9 @@ public class RootShell {
     private BufferedReader shellOut = null;
     private volatile boolean rootAvailable = false;
     private volatile String lastError = "";
+    private volatile String cachedUid = null;
+    private volatile String cachedUserName = null;
+    private volatile String cachedSelinux = null;
 
     public boolean isRootAvailable() {
         return rootAvailable;
@@ -37,6 +40,42 @@ public class RootShell {
 
     public String getLastError() {
         return lastError;
+    }
+
+    public String getUid() {
+        if (!rootAvailable) {
+            return "";
+        }
+        if (cachedUid == null || cachedUid.isEmpty()) {
+            String out = exec("id -u 2>/dev/null", 1500L);
+            if (out != null && !out.startsWith("__ERR__")) {
+                cachedUid = out.trim();
+            }
+        }
+        return cachedUid != null ? cachedUid : "0";
+    }
+
+    public String getUserName() {
+        if (!rootAvailable) {
+            return "";
+        }
+        if (cachedUserName == null || cachedUserName.isEmpty()) {
+            String out = exec("id -un 2>/dev/null", 1500L);
+            if (out != null && !out.startsWith("__ERR__")) {
+                cachedUserName = out.trim();
+            }
+        }
+        return cachedUserName != null ? cachedUserName : "root";
+    }
+
+    public String getSelinux() {
+        if (cachedSelinux == null || cachedSelinux.isEmpty()) {
+            String out = exec("getenforce 2>/dev/null", 1500L);
+            if (out != null && !out.startsWith("__ERR__")) {
+                cachedSelinux = out.trim();
+            }
+        }
+        return cachedSelinux != null ? cachedSelinux : "Unknown";
     }
 
     public boolean checkRoot(boolean forceRefresh) {
@@ -217,6 +256,9 @@ public class RootShell {
     }
 
     private void closeSessionLocked() {
+        cachedUid = null;
+        cachedUserName = null;
+        cachedSelinux = null;
         try {
             if (shellIn != null) {
                 shellIn.close();
