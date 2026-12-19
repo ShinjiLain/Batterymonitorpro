@@ -374,7 +374,7 @@ public class SceneOverlayService extends Service {
         appendColored(b, "CPU  ", 0xFF38BDF8, true);
         appendColored(b, String.format(Locale.US, "%.0f%%   ", s.cpuPct), 0xFFE0F2FE, false);
         appendColored(b, "GPU  ", 0xFFC084FC, true);
-        appendColored(b, String.format(Locale.US, "%.0f%%\\n", s.gpuPct), 0xFFF3E8FF, false);
+        appendColored(b, String.format(Locale.US, "%.0f%%\n", s.gpuPct), 0xFFF3E8FF, false);
         appendColored(b, "RAM  ", 0xFF93C5FD, true);
         appendColored(b, String.format(Locale.US, "%.0f%%   ", s.ramPct), 0xFFDBEAFE, false);
         appendColored(b, "POWER  ", 0xFFFB923C, true);
