@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private RootShell shell;
     private RootTuningController tuning;
     private ZramController zramController;
+    private ChargingPowerController chargingController;
     private TelemetryCollector collector;
     private LogManager logManager;
     private ExecutorService worker;
@@ -76,6 +77,7 @@ public class MainActivity extends Activity {
         shell = new RootShell();
         tuning = new RootTuningController(shell);
         zramController = new ZramController(shell);
+        chargingController = new ChargingPowerController(shell);
         collector = new TelemetryCollector(shell);
         logManager = new LogManager(this, shell);
         worker = Executors.newSingleThreadExecutor();
@@ -398,6 +400,36 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     String result = shell.connect() ? tuning.scan() : "__ERR__:root permission unavailable";
                     sendToJs("onTuningScan", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void scanChargingPower() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = shell.connect() ? chargingController.scan() : "{\"error\":\"ROOT_PERMISSION_UNAVAILABLE\"}";
+                    sendToJs("onChargingPowerScan", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void applyChargingCurrent(final String path, final int milliAmps) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = shell.connect() ? chargingController.apply(path, milliAmps) : "{\"ok\":false,\"error\":\"ROOT_PERMISSION_UNAVAILABLE\"}";
+                    sendToJs("onChargingPowerApply", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void restoreChargingCurrent() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = shell.connect() ? chargingController.restore() : "ROOT_PERMISSION_UNAVAILABLE";
+                    sendToJs("onChargingPowerRestore", JSONObject.quote(result));
                 }
             });
         }
