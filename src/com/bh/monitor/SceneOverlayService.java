@@ -68,7 +68,7 @@ public class SceneOverlayService extends Service {
     private long[] prevCpuTotal = null;
     private final java.util.ArrayDeque<FpsWindowPoint> frameTimeWindow = new java.util.ArrayDeque<>();
     private static final long FPS_WINDOW_MS = 60000L;
-    private static final int MAX_FRAME_SAMPLES = 12000;
+    private static final int MAX_FRAME_SAMPLES = 20000;
     private static final long FRAME_STATS_POLL_MS = 2500L;
     private long[] prevCpuIdle = null;
     private int currentRefreshHz = 120;
@@ -956,6 +956,12 @@ public class SceneOverlayService extends Service {
         double fpsNum = -1.0;
         try { fpsNum = Double.parseDouble(realFps); } catch (Exception ignored) {}
 
+        if (!lastPkg.equals(lastFpsPackage)) {
+            frameTimeWindow.clear();
+            hasPreviousFpsHistogram = false;
+            surfaceFlingerFps = -1.0;
+            lastFpsPackage = lastPkg;
+        }
         if (sfTimestatsEnabled && now - lastFpsDumpMs >= FRAME_STATS_POLL_MS) {
             lastFpsDumpMs = now;
             String frameDump = shell.exec("dumpsys SurfaceFlinger --timestats -dump 2>/dev/null", 3000L);
@@ -1404,7 +1410,11 @@ public class SceneOverlayService extends Service {
     }
 
     private FrameStats parseSurfaceFlingerFrameStats(String dump, String pkg, long nowMs) {
-        if (dump == null || dump.startsWith("__ERR__") || pkg == null || pkg.isEmpty()) return null;
+        if (dump == null || dump.startsWith("__ERR__")) {
+            surfaceFlingerFps = -1.0;
+            return null;
+        }
+        if (pkg == null || pkg.isEmpty()) return null;
         String[] lines = dump.split("\\r?\\n");
         long[] bestBins = null;
         long bestFrames = -1L;
@@ -1454,11 +1464,14 @@ public class SceneOverlayService extends Service {
         if (bestBins == null || bestFrames <= 0L) {
             hasPreviousFpsHistogram = false;
             lastFpsPackage = pkg;
+            frameTimeWindow.clear();
             surfaceFlingerFps = -1.0;
             return null;
         }
 
         if (!pkg.equals(lastFpsPackage) || !hasPreviousFpsHistogram || nowMs <= lastFpsHistogramMs) {
+            if (!pkg.equals(lastFpsPackage)) frameTimeWindow.clear();
+            surfaceFlingerFps = -1.0;
             System.arraycopy(bestBins, 0, previousFpsHistogram, 0, previousFpsHistogram.length);
             hasPreviousFpsHistogram = true;
             lastFpsPackage = pkg;
