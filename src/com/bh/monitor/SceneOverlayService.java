@@ -29,6 +29,8 @@ public class SceneOverlayService extends Service {
     public static final String ACTION_SET_TOUCH_500 = "com.bh.monitor.v140.SET_TOUCH_500";
     public static final String EXTRA_FPS = "fps";
     public static final String EXTRA_ENABLE = "enable";
+    public static final String ACTION_SET_STYLE = "com.bh.monitor.v140.SET_STYLE";
+    public static final String EXTRA_STYLE = "style";
 
     private static final String CHANNEL_ID = "bh_scene_hud_140";
     private static final long POLL_MS = 500L;
@@ -116,6 +118,13 @@ public class SceneOverlayService extends Service {
     private android.widget.TextView btnModeRef;
     private android.widget.TextView btnThemeRef;
     private boolean cleanTheme = false;
+    private SceneStyleOverlay styleOverlay;
+    private int hudStyle = 0;
+    private TextView btnStyleRef;
+    private final SceneStyleOverlay.Host styleHost = new SceneStyleOverlay.Host() {
+        @Override public void onNext() { setHudStyle(hudStyle % 3 + 1); }
+        @Override public void onClassic() { setHudStyle(0); }
+    };
     private android.widget.TextView btnGraphRef, btnAlphaRef;
     private android.widget.SeekBar alphaSliderRef;
     private android.widget.TextView btnResizeRef, btnLockRef, btnRebootRef, btnShutdownRef;
@@ -152,6 +161,8 @@ public class SceneOverlayService extends Service {
                                             miniBarView.setValues(sample.cpuPct, sample.gpuPct, sample.ramPct);
                                         }
                                         updateBubbleUi(sample);
+                                        pushStyleSample(sample);
+                                        ensureStyleButton();
                                         updateControlsUi();
                                         refreshAudioControls();
                                         if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
@@ -191,6 +202,7 @@ public class SceneOverlayService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
         cleanTheme = hudLayoutPrefs.getBoolean("clean_theme", false);
+        hudStyle = hudLayoutPrefs.getInt("hud_style", 0);
         resolveMaterialYouColors();
         createChannel();
         startForeground(4043, buildNotification("Scene HUD v1.4.0 aktif"));
@@ -201,6 +213,12 @@ public class SceneOverlayService extends Service {
         if (intent != null) {
             String act = intent.getAction();
             if (ACTION_STOP.equals(act)) { stopSelf(); return START_NOT_STICKY; }
+            if (ACTION_SET_STYLE.equals(act)) {
+                int st = intent.getIntExtra(EXTRA_STYLE, 0);
+                if (overlayAttached) { setHudStyle(st); return START_STICKY; }
+                if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", st).apply();
+                stopForeground(true); stopSelfResult(startId); return START_NOT_STICKY;
+            }
             if (ACTION_SET_FPS.equals(act)) {
                 applyRefreshRate(intent.getIntExtra(EXTRA_FPS, 120));
                 if (!overlayAttached) {
@@ -302,6 +320,7 @@ public class SceneOverlayService extends Service {
                 try { if (wm != null && hudView != null && params != null) wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
             }
         });
+        if (hudStyle != 0) setHudStyle(hudStyle);
     }
 
     private void bindHudControls(View root) {
@@ -1025,6 +1044,42 @@ public class SceneOverlayService extends Service {
                 .build();
     }
 
+    private void setHudStyle(int s) {
+        hudStyle = (s < 0 || s > 3) ? 0 : s;
+        if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", hudStyle).apply();
+        if (hudStyle == 0) {
+            if (styleOverlay != null) styleOverlay.hide();
+            if (hudMode == MODE_BUBBLE) showBubble();
+            else if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            return;
+        }
+        removeBubbleSafe();
+        if (hudView != null) hudView.setVisibility(View.GONE);
+        if (styleOverlay == null) styleOverlay = new SceneStyleOverlay(this, wm, styleHost);
+        styleOverlay.show(hudStyle);
+    }
+
+    private void pushStyleSample(HudSample s) {
+        if (styleOverlay != null && hudStyle != 0)
+            styleOverlay.update(s.fpsNum, s.hz, s.cpuPct, s.gpuPct, s.powerWMag, s.tempC, s.socPct,
+                    cpuHist, gpuHist, wattHist, histCount);
+    }
+
+    private void ensureStyleButton() {
+        if (btnStyleRef != null || btnModeRef == null || !(btnModeRef.getParent() instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
+        btnStyleRef = new TextView(this);
+        btnStyleRef.setText("STYLE");
+        btnStyleRef.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+        btnStyleRef.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        btnStyleRef.setTextColor(0xFF7DD3FC);
+        btnStyleRef.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
+        btnStyleRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setHudStyle(1); }
+        });
+        bar.addView(btnStyleRef, Math.max(0, bar.indexOfChild(btnModeRef)));
+    }
+
     private void removeOverlaySafe() {
         if (hudView != null && wm != null) {
             try { wm.removeView(hudView); } catch (Exception ignored) {}
@@ -1035,6 +1090,7 @@ public class SceneOverlayService extends Service {
     @Override
     public void onDestroy() {
         destroyed = true;
+        if (styleOverlay != null) styleOverlay.hide();
         handler.removeCallbacks(pollRunnable);
         final boolean restoreTouch = touch500Enabled && !cachedTouchNode.isEmpty() && shell != null;
         final String nodeCopy = cachedTouchNode;
