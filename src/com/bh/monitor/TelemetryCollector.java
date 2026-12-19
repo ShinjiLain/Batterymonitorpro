@@ -105,6 +105,7 @@ public class TelemetryCollector {
         "echo \"DOZED=$(dumpsys deviceidle get deep 2>/dev/null)\"; " +
         "echo \"DOZEL=$(dumpsys deviceidle get light 2>/dev/null)\"; " +
         "echo \"THRM=$(dumpsys thermalservice 2>/dev/null | grep -m1 'Thermal Status:')\"; " +
+        "echo \"GAME=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity')\"; " +
         "echo \"__SEC_DBAT__\"; dumpsys battery 2>/dev/null; " +
         "echo \"__SEC_BSTAT__\"; dumpsys batterystats --charged 2>/dev/null | head -n 450";
 
