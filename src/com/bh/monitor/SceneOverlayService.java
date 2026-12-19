@@ -36,10 +36,12 @@ public class SceneOverlayService extends Service {
     private View hudView;
     private TextView tvHud;
     private TextView tvTitle;
+    private TextView btn500;
     private WindowManager.LayoutParams params;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean pollingBusy = new AtomicBoolean(false);
+    private final AtomicBoolean touchBusy = new AtomicBoolean(false);
     private RootShell shell;
 
     private boolean miniMode = false;
@@ -48,8 +50,12 @@ public class SceneOverlayService extends Service {
 
     private long[] prevCpuTotal = null;
     private long[] prevCpuIdle = null;
-    private String lastTouchStatus = "touch:default";
     private int currentRefreshHz = 120;
+
+    private boolean touch500Enabled = false;
+    private String cachedTouchNode = "";
+    private String savedTouchOrigVal = "";
+    private String lastTouchStatus = "touch:OFF";
 
     private final Runnable pollRunnable = new Runnable() {
         @Override
@@ -69,6 +75,7 @@ public class SceneOverlayService extends Service {
                                     if (tvTitle != null) {
                                         tvTitle.setText("SCENE v1.3");
                                     }
+                                    updateTouchButtonUi();
                                 }
                             });
                         } finally {
@@ -118,6 +125,8 @@ public class SceneOverlayService extends Service {
         hudView = root;
         tvTitle = root.findViewById(R.id.tv_hud_title);
         tvHud = root.findViewById(R.id.tv_hud_body);
+        btn500 = root.findViewById(R.id.btn_hud_500hz);
+
         if (tvTitle != null) {
             tvTitle.setText("SCENE v1.3");
         }
@@ -125,6 +134,7 @@ public class SceneOverlayService extends Service {
             tvHud.setText("Memuat telemetri v1.3.0...");
         }
         bindHudControls(root);
+        updateTouchButtonUi();
 
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -151,12 +161,11 @@ public class SceneOverlayService extends Service {
         bindHz(root, R.id.btn_hud_90, 90);
         bindHz(root, R.id.btn_hud_120, 120);
 
-        View btn500 = root.findViewById(R.id.btn_hud_500hz);
         if (btn500 != null) {
             btn500.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    applyTouchSampling500(!"touch:500Hz*".equals(lastTouchStatus));
+                    applyTouchSampling500(!touch500Enabled);
                 }
             });
         }
@@ -192,6 +201,21 @@ public class SceneOverlayService extends Service {
                     applyRefreshRate(hz);
                 }
             });
+        }
+    }
+
+    private void updateTouchButtonUi() {
+        if (btn500 == null) {
+            return;
+        }
+        if (touch500Enabled) {
+            btn500.setText("500Hz ON");
+            btn500.setTextColor(0xFF6EE7A8);
+            btn500.setBackgroundColor(0xFF133A2A);
+        } else {
+            btn500.setText("500Hz OFF");
+            btn500.setTextColor(0xFFFBBF24);
+            btn500.setBackgroundColor(0xFF2A1E10);
         }
     }
 
@@ -265,8 +289,9 @@ public class SceneOverlayService extends Service {
         if (miniMode) {
             return String.format(
                     Locale.US,
-                    "%s | %dHz | CPU %.0f%% | GPU %.0f%% | %.1fW %.1f°C",
-                    shortPkg(lastPkg), currentRefreshHz, cpu.avgPct, gpu.busyPct, bat.powerW, bat.tempC
+                    "%s | %dHz | %s | CPU %.0f%% | GPU %.0f%% | %.1fW %.1f°C",
+                    shortPkg(lastPkg), currentRefreshHz, touch500Enabled ? "500Hz" : "STD",
+                    cpu.avgPct, gpu.busyPct, bat.powerW, bat.tempC
             );
         }
 
@@ -301,20 +326,103 @@ public class SceneOverlayService extends Service {
     }
 
     private void applyTouchSampling500(final boolean enable) {
+        if (!touchBusy.compareAndSet(false, true)) {
+            return;
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String val = enable ? "1" : "0";
-                String out = shell.exec(
-                        "for p in /sys/class/touch/touch_dev/bump_sample_rate /proc/touchpanel/game_switch_enable; do "
-                                + "[ -w \"$p\" ] && echo " + val + " > \"$p\" 2>/dev/null && echo \"OK:$p\"; done",
-                        2000L
-                );
-                lastTouchStatus = enable
-                        ? ((out != null && out.contains("OK:")) ? "touch:500Hz*" : "touch:500Hz(sysfs-n/a)")
-                        : "touch:default";
+                try {
+                    String cmd;
+                    if (enable) {
+                        cmd = "CANDS='"
+                                + "/sys/class/touch/touch_dev/bump_sample_rate "
+                                + "/sys/class/touch/touch_dev/touch_game_mode "
+                                + "/sys/devices/virtual/touch/tp_dev/fod_status "
+                                + "/proc/touchpanel/game_switch_enable "
+                                + "/proc/touchpanel/oplus_tp_direction'; "
+                                + "FOUND=''; "
+                                + "if [ -n '" + shQuote(cachedTouchNode) + "' ]; then FOUND='" + shQuote(cachedTouchNode) + "'; fi; "
+                                + "if [ -z \"$FOUND\" ]; then "
+                                + "  FOUND=$(find /sys/devices/virtual /sys/class /proc/touchpanel -maxdepth 4 -type f "
+                                + "    \\( -iname '*sample*' -o -iname '*report*' -o -iname '*touch_game*' -o -iname '*bump*' \\) 2>/dev/null | head -n 5); "
+                                + "fi; "
+                                + "APPLIED=''; "
+                                + "for p in $FOUND $CANDS; do "
+                                + "  [ -w \"$p\" ] || continue; "
+                                + "  ORIG=$(cat \"$p\" 2>/dev/null | head -n 1 | tr -d '\\n'); "
+                                + "  for VAL in 500 1 2; do "
+                                + "    echo \"$VAL\" > \"$p\" 2>/dev/null || continue; "
+                                + "    READBACK=$(cat \"$p\" 2>/dev/null | head -n 1 | tr -d '\\n'); "
+                                + "    if [ \"$READBACK\" = \"$VAL\" ] || [ -n \"$READBACK\" ]; then "
+                                + "      APPLIED=\"$p|$ORIG|$READBACK\"; break; "
+                                + "    fi; "
+                                + "  done; "
+                                + "  [ -n \"$APPLIED\" ] && break; "
+                                + "done; "
+                                + "echo \"TOUCH_RES:$APPLIED\"";
+                    } else {
+                        String restoreVal = savedTouchOrigVal.isEmpty() ? "0" : savedTouchOrigVal;
+                        cmd = "P=" + shQuote(cachedTouchNode) + "; "
+                                + "R=" + shQuote(restoreVal) + "; "
+                                + "if [ -n \"$P\" ] && [ -w \"$P\" ]; then "
+                                + "  echo \"$R\" > \"$P\" 2>/dev/null || echo 0 > \"$P\" 2>/dev/null; "
+                                + "  echo \"TOUCH_OFF:$P:$(cat \"$P\" 2>/dev/null | head -n 1)\"; "
+                                + "else "
+                                + "  for p in /sys/class/touch/touch_dev/bump_sample_rate /proc/touchpanel/game_switch_enable; do "
+                                + "    [ -w \"$p\" ] && echo 0 > \"$p\" 2>/dev/null; "
+                                + "  done; "
+                                + "  echo \"TOUCH_OFF:default\"; "
+                                + "fi";
+                    }
+
+                    String out = shell.exec(cmd, 2500L);
+                    if (enable) {
+                        String parsed = extractAfterPrefix(out, "TOUCH_RES:");
+                        if (!parsed.isEmpty()) {
+                            String[] parts = parsed.split("\\|", -1);
+                            cachedTouchNode = parts[0];
+                            if (parts.length > 1 && !parts[1].isEmpty()) {
+                                savedTouchOrigVal = parts[1];
+                            }
+                            String rb = parts.length > 2 ? parts[2] : "500";
+                            touch500Enabled = true;
+                            lastTouchStatus = "touch:500Hz(" + rb + ")";
+                        } else {
+                            touch500Enabled = false;
+                            lastTouchStatus = "touch:NO-NODE";
+                        }
+                    } else {
+                        touch500Enabled = false;
+                        lastTouchStatus = "touch:OFF";
+                    }
+
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            updateTouchButtonUi();
+                        }
+                    });
+                } finally {
+                    touchBusy.set(false);
+                }
             }
-        }).start();
+        }, "bh-touch-500").start();
+    }
+
+    private static String extractAfterPrefix(String out, String prefix) {
+        if (out == null) return "";
+        for (String line : out.split("\\r?\\n")) {
+            String t = line.trim();
+            if (t.startsWith(prefix)) {
+                return t.substring(prefix.length()).trim();
+            }
+        }
+        return "";
+    }
+
+    private static String shQuote(String s) {
+        return s == null ? "" : s.replace("'", "");
     }
 
     private static String extractPackage(String line) {
@@ -452,6 +560,12 @@ public class SceneOverlayService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(pollRunnable);
+        if (touch500Enabled && !cachedTouchNode.isEmpty() && shell != null) {
+            try {
+                String restoreVal = savedTouchOrigVal.isEmpty() ? "0" : savedTouchOrigVal;
+                shell.exec("echo '" + restoreVal.replace("'", "") + "' > '" + cachedTouchNode.replace("'", "") + "' 2>/dev/null", 1000L);
+            } catch (Exception ignored) {}
+        }
         removeOverlaySafe();
         if (shell != null) shell.disconnect();
         super.onDestroy();
