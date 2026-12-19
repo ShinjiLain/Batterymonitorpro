@@ -124,6 +124,7 @@ public class SceneOverlayService extends Service {
                                         ensureVisualWidgets();
                                         applyCardPolish();
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
+                                        pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
                                         if (tvHud != null) tvHud.setText(sample.hudText);
                                         if (tvTitle != null) {
                                             tvTitle.setText(
@@ -477,7 +478,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, String.format(Locale.US, "%.1f°C", bat.tempC), tempCol, true);
             appendColored(sb, String.format(Locale.US, " | %d%%%s", bat.socPct, isChg ? " CHG" : ""), 0xFFFEF3C7, false);
         }
-        return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, ram.usedPct, pwrMag, dCpu, dGpu, dW);
+        return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, ram.usedPct, pwrMag, dCpu, dGpu, dW, bat.tempC, bat.socPct);
     }
 
     private void applyRefreshRate(final int hz) {
@@ -1027,12 +1028,13 @@ public class SceneOverlayService extends Service {
         final String fpsStr;
         final double fpsNum;
         final int hz;
-        final double cpuPct, gpuPct, ramPct, powerWMag, dCpu, dGpu, dW;
+        final double cpuPct, gpuPct, ramPct, powerWMag, dCpu, dGpu, dW, tempC;
+        final int socPct;
         HudSample(CharSequence hudText, String fpsStr, double fpsNum, int hz,
-                  double cpuPct, double gpuPct, double ramPct, double powerWMag, double dCpu, double dGpu, double dW) {
+                  double cpuPct, double gpuPct, double ramPct, double powerWMag, double dCpu, double dGpu, double dW, double tempC, int socPct) {
             this.hudText = hudText; this.fpsStr = fpsStr; this.fpsNum = fpsNum; this.hz = hz;
             this.cpuPct = cpuPct; this.gpuPct = gpuPct; this.ramPct = ramPct; this.powerWMag = powerWMag;
-            this.dCpu = dCpu; this.dGpu = dGpu; this.dW = dW;
+            this.dCpu = dCpu; this.dGpu = dGpu; this.dW = dW; this.tempC = tempC; this.socPct = socPct;
         }
     }
 
@@ -1281,12 +1283,17 @@ public class SceneOverlayService extends Service {
                     h.append("</table></div></body></html>");
                     StringBuilder csv = new StringBuilder("sec,app,fps,hz,cpu,gpu,watt,temp_c,mah\n");
                     for (RecPoint rp : snap) csv.append(String.format(Locale.US, "%.2f,%s,%.2f,%d,%.1f,%.1f,%.3f,%.1f,%.4f\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
-                    String dir = "/sdcard/Download/BatteryHealthLogs";
-                    java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv");
-                    writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString());
-                    if (shell != null) shell.exec("mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && chmod 0664 '" + dir + "/" + base + ".'*", 3000L);
-                    final String out = dir + "/" + base + ".html";
-                    handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, "Tersimpan: " + out, android.widget.Toast.LENGTH_LONG).show(); } });
+                    String dir = "/storage/emulated/0/pengetesan baterai";
+                    StringBuilder txt = new StringBuilder();
+                    txt.append("BATTERY MONITOR PRO - SESSION RECORD\\nApp: ").append(pkgSafe).append("\\nMulai: ").append(df.format(new java.util.Date(startMs))).append("\\nDurasi: ").append(String.format(Locale.US, "%.1f detik", dur)).append("\\nSampel: ").append(n).append("\\nAvg FPS: ").append(String.format(Locale.US, "%.1f", avgFps)).append("\\n1% Low: ").append(String.format(Locale.US, "%.1f", low1)).append("\\nCPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aCpu, mCpu)).append("\\nGPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aGpu, mGpu)).append("\\nPower avg/max: ").append(String.format(Locale.US, "%.2f/%.2f W", aW, mWatt)).append("\\nBattery used: ").append(String.format(Locale.US, "%.2f mAh (%.3f Wh)", totalMah, totalWh)).append("\\nTemperature: ").append(String.format(Locale.US, "%.1f -> %.1f C", tStart, tMax)).append("\\n\\nsec\\tapp\\tfps\\thz\\tcpu\\tgpu\\twatt\\ttemp_c\\tmah\\n");
+                    for (RecPoint rp : snap) txt.append(String.format(Locale.US, "%.2f\\t%s\\t%.2f\\t%d\\t%.1f\\t%.1f\\t%.3f\\t%.1f\\t%.4f\\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
+                    java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv"), tt = new java.io.File(getCacheDir(), base + ".txt");
+                    writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString()); writeUtf8File(tt, txt.toString());
+                    String cmd = "mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && cp -f '" + tt.getAbsolutePath() + "' '" + dir + "/" + base + ".txt' && chmod 0664 '" + dir + "/" + base + ".*' && test -s '" + dir + "/" + base + ".html' && test -s '" + dir + "/" + base + ".txt' && echo BH_SAVE_OK || echo BH_SAVE_FAIL";
+                    String saveResult = shell == null ? "BH_SAVE_FAIL" : shell.exec(cmd, 5000L);
+                    final String out = dir + "/" + base;
+                    final boolean saved = saveResult != null && saveResult.contains("BH_SAVE_OK");
+                    handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, saved ? "Tersimpan HTML/TXT/CSV: " + out : "Gagal menyimpan laporan. Periksa akses root/storage.", android.widget.Toast.LENGTH_LONG).show(); } });
                 } catch (Exception e) {
                     final String m = e.getMessage();
                     handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, "REC err: " + m, android.widget.Toast.LENGTH_LONG).show(); } });
