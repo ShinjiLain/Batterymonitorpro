@@ -894,6 +894,9 @@ public class SceneOverlayService extends Service {
         tvGraphLegend.setPadding(dpPx(2), 0, dpPx(2), dpPx(2));
         miniGraphView = new MiniTrendView(this);
         miniGraphView.setSeries(cpuHist, gpuHist, wattHist, histCount);
+        miniGraphView.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
+        });
         miniBarView = new MiniBarView(this);
         miniBarView.setVisibility(hudMode == MODE_STRIP ? View.GONE : View.VISIBLE);
         graphContainer.addView(miniBarView, new android.widget.LinearLayout.LayoutParams(
