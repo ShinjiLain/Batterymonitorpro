@@ -201,3 +201,11 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Storage writes are limited to temporary app-private cache files and deleted after test.
 * Root writes are explicit, constrained to documented sysfs nodes, and require user confirmation.
 * CI build does not replace real-device validation. Validate on the target device before relying on results or tuning.
+
+
+## BatteryMonitorPro 3.1.0 — Device Health & Reliability Center
+* Read-only device snapshot: Android/build/kernel/ABI, uptime, MemTotal/MemAvailable, memory PSI, app data storage capacity, battery sysfs indicators, thermal zones, and root connection state.
+* Conservative findings explain low available memory/storage and elevated reported battery temperature; unavailable nodes remain unavailable.
+* Shareable plain-text report via Android Sharesheet; no automatic upload.
+* Memory Test Lab is redesigned as an 8 MiB maximum integrity scan using a reusable 64 KiB buffer, with no forced GC and a dedicated benchmark executor.
+* No thermal, charging, CPU/GPU, ZRAM, swap, or partition configuration is modified.
