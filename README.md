@@ -17,6 +17,15 @@ Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + And
 
 Riwayat tren memerlukan aplikasi aktif dan izin penyimpanan WebView lokal; sampel tidak dikumpulkan saat mode demo atau root tidak tersedia. Estimasi SOH mengikuti data node yang tersedia dan bukan pengukuran laboratorium.
 
+## Fitur 1.6.0 — RAM, ZRAM & Swap Laboratory
+
+* **RAM fisik**: total, terpakai, available, free, cached, buffers, reclaimable, shared, dirty, dan writeback.
+* **ZRAM**: algoritma kompresi, ukuran disk, data asli, compressed size, RAM yang dialokasikan, rasio kompresi, same pages, dan estimasi selisih alokasi.
+* **Swap**: total/terpakai, cached, serta daftar perangkat swap dan prioritas dari `/proc/swaps`.
+* **Memory PSI**: indikator pressure `some` dan `full` dari `/proc/pressure/memory` jika kernel menyediakannya.
+
+Semua data dibaca secara **read-only** melalui root shell. Tidak ada pengubahan ukuran ZRAM, swapfile, swappiness, atau parameter kernel.
+
 ## Cara Compile Jadi `.apk` (±2 Menit, Tanpa Android Studio)
 
 1. Ekstrak folder `BatteryMonitorPro` dari `.zip` ini.
