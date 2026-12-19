@@ -149,6 +149,7 @@ public class SceneOverlayService extends Service {
                                         }
                                         updateBubbleUi(sample);
                                         updateControlsUi();
+                                        refreshAudioControls();
                                         if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
             android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
             int pos = bar.indexOfChild(btnModeRef);
@@ -324,9 +325,12 @@ public class SceneOverlayService extends Service {
         btnDndRef = root.findViewById(R.id.btn_hud_dnd);
         View leftEdge = root.findViewById(R.id.hud_resize_left);
         View rightEdge = root.findViewById(R.id.hud_resize_right);
-        // Pinch gesture replaces the old visible edge-drag handles.
+        View topEdge = root.findViewById(R.id.hud_resize_top);
+        View bottomEdge = root.findViewById(R.id.hud_resize_bottom);
         if (leftEdge != null) leftEdge.setVisibility(View.GONE);
         if (rightEdge != null) rightEdge.setVisibility(View.GONE);
+        if (topEdge != null) topEdge.setVisibility(View.GONE);
+        if (bottomEdge != null) bottomEdge.setVisibility(View.GONE);
         refreshAudioControls();
         if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
@@ -341,12 +345,16 @@ public class SceneOverlayService extends Service {
                     boolean show = leftEdge != null && leftEdge.getVisibility() != View.VISIBLE;
                     if (leftEdge != null) leftEdge.setVisibility(show ? View.VISIBLE : View.GONE);
                     if (rightEdge != null) rightEdge.setVisibility(show ? View.VISIBLE : View.GONE);
+                    if (topEdge != null) topEdge.setVisibility(show ? View.VISIBLE : View.GONE);
+                    if (bottomEdge != null) bottomEdge.setVisibility(show ? View.VISIBLE : View.GONE);
                     btnResizeRef.setText(show ? "DONE" : "RESIZE");
                 }
             });
         }
         if (leftEdge != null) attachEdgeResizeListener(leftEdge, true);
         if (rightEdge != null) attachEdgeResizeListener(rightEdge, false);
+        if (topEdge != null) attachVerticalResizeListener(topEdge, true);
+        if (bottomEdge != null) attachVerticalResizeListener(bottomEdge, false);
         if (btnSilentRef != null) btnSilentRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleSilentMode(); }});
         if (btnDndRef != null) btnDndRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleDndMode(); }});
         if (btnLockRef != null) btnLockRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ if(shell!=null) shell.exec("input keyevent 26",2000L); }});
@@ -406,14 +414,13 @@ public class SceneOverlayService extends Service {
     private CharSequence buildCleanHudText(HudSample s) {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
-        appendColored(b, s.fpsStr + " FPS", fpsColor, true);
-        appendColored(b, "   " + s.hz + " Hz\n", 0xFF94A3B8, false);
-        appendColored(b, String.format(Locale.US, "CPU  %5.1f%%   ", s.cpuPct), 0xFF38BDF8, true);
-        appendColored(b, String.format(Locale.US, "GPU  %5.1f%%\\n", s.gpuPct), 0xFFC084FC, true);
-        appendColored(b, String.format(Locale.US, "RAM  %5.1f%%   ", s.ramPct), 0xFF93C5FD, true);
-        appendColored(b, String.format(Locale.US, "POWER %5.2f W\\n", s.powerWMag), 0xFFFB923C, true);
-        appendColored(b, "BATTERY  ", 0xFFFBBF24, true);
-        appendColored(b, String.format(Locale.US, "%.1f °C   %d%%", s.tempC, s.socPct), 0xFFFEF3C7, false);
+        appendColored(b, String.format(Locale.US, "FPS   %6s   %3d Hz\n", s.fpsStr, s.hz), fpsColor, true);
+        appendColored(b, String.format(Locale.US, "CPU   %5.1f%%   ", s.cpuPct), 0xFF38BDF8, true);
+        appendColored(b, String.format(Locale.US, "GPU   %5.1f%%\n", s.gpuPct), 0xFFC084FC, true);
+        appendColored(b, String.format(Locale.US, "RAM   %5.1f%%   ", s.ramPct), 0xFF93C5FD, true);
+        appendColored(b, String.format(Locale.US, "PWR   %6.2f W\n", s.powerWMag), 0xFFFB923C, true);
+        appendColored(b, String.format(Locale.US, "TEMP  %5.1f C   ", s.tempC), s.tempC >= 42.0 ? 0xFFF87171 : 0xFFFEF3C7, true);
+        appendColored(b, String.format(Locale.US, "BAT   %3d%%", s.socPct), 0xFFFBBF24, true);
         return b;
     }
 
@@ -431,10 +438,6 @@ public class SceneOverlayService extends Service {
         if (btnSilentRef != null) btnSilentRef.setVisibility(visibility);
         if (btnDndRef != null) btnDndRef.setVisibility(visibility);
         if (alphaSliderRef != null) alphaSliderRef.setVisibility(visibility);
-        View left = hudView == null ? null : hudView.findViewById(R.id.hud_resize_left);
-        View right = hudView == null ? null : hudView.findViewById(R.id.hud_resize_right);
-        if (left != null) left.setVisibility(View.GONE);
-        if (right != null) right.setVisibility(View.GONE);
         if (btnGraphRef != null) btnGraphRef.setText(cleanTheme ? "GRAPH" : (graphVisible ? "GRAPH ON" : "GRAPH OFF"));
         if (tvHud != null) tvHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, cleanTheme ? 12f : 10f);
         applyCardPolish();
@@ -460,23 +463,86 @@ public class SceneOverlayService extends Service {
             }
         });
     }
+    private boolean hasNotificationPolicyAccess() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        return nm != null && nm.isNotificationPolicyAccessGranted();
+    }
+
+    private void requestNotificationPolicyAccess() {
+        try {
+            Intent i=new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            android.widget.Toast.makeText(this,"Izinkan akses Jangan Ganggu agar tombol Silent dan DND dapat bekerja langsung.",android.widget.Toast.LENGTH_LONG).show();
+        } catch(Exception ex) {
+            android.widget.Toast.makeText(this,"Pengaturan akses senyap/DND tidak tersedia di perangkat ini.",android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void attachVerticalResizeListener(View handle, final boolean fromTop) {
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float downY; private int startHeight, startY;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (params == null || wm == null || hudView == null) return false;
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    downY=e.getRawY(); startHeight=Math.max(dpPx(64),hudView.getHeight()); startY=params.y; return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    int dy=Math.round(e.getRawY()-downY);
+                    int maxH=Math.max(dpPx(64),(int)(getResources().getDisplayMetrics().heightPixels*0.65f));
+                    int height=fromTop?startHeight-dy:startHeight+dy;
+                    height=Math.max(dpPx(64),Math.min(maxH,height));
+                    params.height=height;
+                    if(fromTop) params.y=Math.max(0,startY+startHeight-height);
+                    try { wm.updateViewLayout(hudView,params); } catch(Exception ignored) {}
+                    return true;
+                }
+                return true;
+            }
+        });
+    }
+
     private void refreshAudioControls() {
         AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
-        if(am!=null){ silentEnabled=am.getRingerMode()==AudioManager.RINGER_MODE_SILENT; if(btnSilentRef!=null) btnSilentRef.setText(silentEnabled?"SILENT ON":"SILENT OFF"); }
+        if(am!=null) {
+            silentEnabled=am.getRingerMode()==AudioManager.RINGER_MODE_SILENT;
+            if(btnSilentRef!=null) btnSilentRef.setText(hasNotificationPolicyAccess()?(silentEnabled?"SILENT ON":"SILENT OFF"):"SILENT SETUP");
+        }
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        if(nm!=null && Build.VERSION.SDK_INT>=23 && nm.isNotificationPolicyAccessGranted()){ dndEnabled=nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL; if(btnDndRef!=null) btnDndRef.setText(dndEnabled?"DND ON":"DND OFF"); }
-        else if(btnDndRef!=null) btnDndRef.setText("DND SETUP");
+        if(nm!=null && Build.VERSION.SDK_INT>=23 && nm.isNotificationPolicyAccessGranted()) {
+            dndEnabled=nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL;
+            if(btnDndRef!=null) btnDndRef.setText(dndEnabled?"DND ON":"DND OFF");
+        } else if(btnDndRef!=null) btnDndRef.setText("DND SETUP");
     }
+
     private void toggleSilentMode() {
-        AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE); if(am==null)return;
-        try { am.setRingerMode(am.getRingerMode()==AudioManager.RINGER_MODE_SILENT?AudioManager.RINGER_MODE_NORMAL:AudioManager.RINGER_MODE_SILENT); refreshAudioControls(); }
-        catch(SecurityException ex){ android.widget.Toast.makeText(this,"Izin mode senyap dibatasi sistem",android.widget.Toast.LENGTH_LONG).show(); }
+        if(Build.VERSION.SDK_INT>=23 && !hasNotificationPolicyAccess()) { requestNotificationPolicyAccess(); return; }
+        AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
+        if(am==null)return;
+        try {
+            am.setRingerMode(am.getRingerMode()==AudioManager.RINGER_MODE_SILENT?AudioManager.RINGER_MODE_NORMAL:AudioManager.RINGER_MODE_SILENT);
+            refreshAudioControls();
+        } catch(SecurityException ex) {
+            android.widget.Toast.makeText(this,"Akses mode senyap ditolak. Aktifkan Notification Policy Access.",android.widget.Toast.LENGTH_LONG).show();
+            requestNotificationPolicyAccess();
+        }
     }
+
     private void toggleDndMode() {
-        if(Build.VERSION.SDK_INT<23)return; NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE); if(nm==null)return;
-        if(!nm.isNotificationPolicyAccessGranted()){ try { Intent i=new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); } catch(Exception ex){ android.widget.Toast.makeText(this,"Pengaturan DND tidak tersedia",android.widget.Toast.LENGTH_LONG).show(); } return; }
-        dndEnabled=nm.getCurrentInterruptionFilter()==NotificationManager.INTERRUPTION_FILTER_ALL;
-        nm.setInterruptionFilter(dndEnabled?NotificationManager.INTERRUPTION_FILTER_PRIORITY:NotificationManager.INTERRUPTION_FILTER_ALL); refreshAudioControls();
+        if(Build.VERSION.SDK_INT<23)return;
+        NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(nm==null)return;
+        if(!nm.isNotificationPolicyAccessGranted()){ requestNotificationPolicyAccess(); return; }
+        try {
+            int current=nm.getCurrentInterruptionFilter();
+            nm.setInterruptionFilter(current==NotificationManager.INTERRUPTION_FILTER_ALL
+                    ? NotificationManager.INTERRUPTION_FILTER_NONE
+                    : NotificationManager.INTERRUPTION_FILTER_ALL);
+            refreshAudioControls();
+        } catch(SecurityException ex) {
+            android.widget.Toast.makeText(this,"Sistem menolak perubahan DND. Periksa akses khusus aplikasi.",android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void updateGraphVisibility() {

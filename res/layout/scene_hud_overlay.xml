@@ -159,6 +159,10 @@
         <TextView android:id="@+id/hud_resize_left" android:layout_width="0dp" android:layout_height="24dp" android:layout_weight="1" android:gravity="center" android:background="#172B3D" android:text="◀ TARIK TEPI" android:textColor="#7DD3FC" android:textSize="8sp"/>
         <TextView android:id="@+id/hud_resize_right" android:layout_width="0dp" android:layout_height="24dp" android:layout_weight="1" android:layout_marginStart="4dp" android:gravity="center" android:background="#172B3D" android:text="TARIK TEPI ▶" android:textColor="#7DD3FC" android:textSize="8sp"/>
     </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="24dp" android:orientation="horizontal" android:layout_marginTop="3dp">
+        <TextView android:id="@+id/hud_resize_top" android:layout_width="0dp" android:layout_height="24dp" android:layout_weight="1" android:gravity="center" android:background="#172B3D" android:text="▲ TARIK ATAS" android:textColor="#7DD3FC" android:textSize="8sp"/>
+        <TextView android:id="@+id/hud_resize_bottom" android:layout_width="0dp" android:layout_height="24dp" android:layout_weight="1" android:layout_marginStart="4dp" android:gravity="center" android:background="#172B3D" android:text="TARIK BAWAH ▼" android:textColor="#7DD3FC" android:textSize="8sp"/>
+    </LinearLayout>
     <TextView
         android:id="@+id/tv_hud_body"
         android:layout_width="wrap_content"
