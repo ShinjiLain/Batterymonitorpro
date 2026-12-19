@@ -1961,19 +1961,23 @@ public class SceneOverlayService extends Service {
                     java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale.US);
                     String base = "bh_" + ts + "_" + pkgSafe + "_rec";
                     int n = snap.size(), targetHz = snap.get(n - 1).hz > 0 ? snap.get(n - 1).hz : 60, stutters = 0;
-                    double dur = Math.max(0.1, (endMs - startMs) / 1000.0), sumFps = 0, minFps = 999, maxFps = 0;
+                    double dur = Math.max(0.1, (endMs - startMs) / 1000.0), sumFps = 0, minFps = Double.POSITIVE_INFINITY, maxFps = 0;
                     double[] fa = new double[n];
+                    int fpsN = 0;
                     for (int i = 0; i < n; i++) {
-                        double f = snap.get(i).fps; fa[i] = f; sumFps += f;
+                        double f = snap.get(i).fps;
+                        if (f < 0.0 || Double.isNaN(f) || Double.isInfinite(f)) continue;
+                        fa[fpsN++] = f; sumFps += f;
                         if (f < minFps) minFps = f; if (f > maxFps) maxFps = f;
                         if (f > 0 && f < targetHz * 0.8) stutters++;
                     }
-                    java.util.Arrays.sort(fa);
-                    double avgFps = sumFps / n, lowSum = 0, var = 0;
-                    int lc = Math.max(1, (int) Math.ceil(n * 0.01));
+                    java.util.Arrays.sort(fa, 0, fpsN);
+                    double avgFps = fpsN > 0 ? sumFps / fpsN : 0.0, lowSum = 0, var = 0;
+                    int lc = fpsN > 0 ? Math.max(1, (int) Math.ceil(fpsN * 0.01)) : 0;
                     for (int i = 0; i < lc; i++) lowSum += fa[i];
-                    for (double f : fa) var += (f - avgFps) * (f - avgFps);
-                    double low1 = lowSum / lc, std = Math.sqrt(var / n);
+                    for (int i = 0; i < fpsN; i++) var += (fa[i] - avgFps) * (fa[i] - avgFps);
+                    double low1 = lc > 0 ? lowSum / lc : 0.0, std = fpsN > 0 ? Math.sqrt(var / fpsN) : 0.0;
+                    if (fpsN == 0) { minFps = 0.0; maxFps = 0.0; }
                     double aCpu = sCpu / n, aGpu = sGpu / n, aW = sWatt / n;
                     StringBuilder h = new StringBuilder();
                     h.append("<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
@@ -1987,15 +1991,15 @@ public class SceneOverlayService extends Service {
                      .append("svg{width:100%;height:auto;background:#020617;border-radius:8px;border:1px solid #1e293b}</style></head><body>");
                     h.append("<div class='c'><h2 style='margin:0;color:#38bdf8'>📱 ").append(pkgSafe).append("</h2>")
                      .append("<div class='l'>").append(df.format(new java.util.Date(startMs))).append(" | ").append(String.format(Locale.US, "%.1fs (%d sampel) | %dHz", dur, n, targetHz)).append("</div><br><div class='g'>")
-                     .append(kpi("Avg FPS", String.format(Locale.US, "%.1f", avgFps), "fps"))
-                     .append(kpi("1% Low", String.format(Locale.US, "%.1f", low1), "fps"))
-                     .append(kpi("Min/Max", String.format(Locale.US, "%.0f/%.0f", minFps, maxFps), "fps"))
-                     .append(kpi("StdDev σ", String.format(Locale.US, "±%.2f", std), "fps"))
+                     .append(kpi("Avg APP FPS", fpsN > 0 ? String.format(Locale.US, "%.1f", avgFps) : "N/A", "fps"))
+                     .append(kpi("1% Low", fpsN > 0 ? String.format(Locale.US, "%.1f", low1) : "N/A", "fps"))
+                     .append(kpi("Min/Max", fpsN > 0 ? String.format(Locale.US, "%.0f/%.0f", minFps, maxFps) : "N/A", "fps"))
+                     .append(kpi("StdDev σ", fpsN > 0 ? String.format(Locale.US, "±%.2f", std) : "N/A", "fps"))
                      .append(kpi("Stutter", stutters + "x", "tmp"))
                      .append(kpi("Δ mAh", String.format(Locale.US, "%.2f", totalMah), "bat"))
                      .append(kpi("mAh/min", String.format(Locale.US, "%.1f", (totalMah/dur)*60.0), "bat"))
                      .append(kpi("Avg/Pk W", String.format(Locale.US, "%.2f/%.2f", aW, mWatt), "bat"))
-                     .append(kpi("FPS/Watt", String.format(Locale.US, "%.2f", aW>0.05?avgFps/aW:0), "fps"))
+                     .append(kpi("FPS/Watt", fpsN > 0 && aW > 0.05 ? String.format(Locale.US, "%.2f", avgFps/aW) : "N/A", "fps"))
                      .append(kpi("CPU Avg/Pk", String.format(Locale.US, "%.0f/%.0f%%", aCpu, mCpu), "cpu"))
                      .append(kpi("GPU Avg/Pk", String.format(Locale.US, "%.0f/%.0f%%", aGpu, mGpu), "gpu"))
                      .append(kpi("Temp", String.format(Locale.US, "%.1f→%.1f°C", tStart, tMax), "tmp"))
