@@ -109,3 +109,13 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Restore mencoba mengembalikan nilai lama jika penulisan salah satu dataset gagal karena kuota penyimpanan.
 * Ringkasan jumlah sampel dan estimasi ukuran backup ditampilkan di tab Logs.
 * Seluruh backup dibuat lokal di perangkat; tidak ada upload atau sinkronisasi server.
+
+
+## Fitur 2.4.0 — Mini HUD Material You Layout & Controls
+
+* HUD Clean mendapat surface bergaya Material You dengan sudut membulat, kontras pastel, dan kartu metrik yang lebih rapi.
+* Mode MINI menyajikan metrik dalam dua kolom dan dua baris; mode FULL memakai pasangan kolom CPU/GPU, RAM/Power, dan Temperature/Battery; mode STRIP menjadi satu baris ringkas.
+* Area judul diperlebar menjadi drag handle yang lebih mudah disentuh. Area data tetap mendukung drag satu jari dan pinch dua jari untuk resize.
+* Posisi dan ukuran HUD disimpan lokal dan dipulihkan saat service dimulai lagi.
+* Drag/resize selalu dibatasi ke area layar yang tersedia sehingga HUD tidak mudah terseret keluar layar; perubahan ukuran juga mengoreksi posisi.
+* Perubahan hanya memengaruhi tampilan overlay, tidak mengubah kebijakan CPU/GPU/thermal atau charging.
