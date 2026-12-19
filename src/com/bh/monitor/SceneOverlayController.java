@@ -3,8 +3,8 @@ package com.bh.monitor;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
-import androidx.core.content.ContextCompat;
 
 public final class SceneOverlayController {
 
@@ -17,7 +17,7 @@ public final class SceneOverlayController {
         if (activity == null) {
             return false;
         }
-        if (Settings.canDrawOverlays(activity)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(activity)) {
             return true;
         }
         Intent intent = new Intent(
@@ -34,7 +34,7 @@ public final class SceneOverlayController {
         }
         Intent intent = new Intent(activity, SceneOverlayService.class);
         intent.setAction(SceneOverlayService.ACTION_START);
-        ContextCompat.startForegroundService(activity, intent);
+        startServiceCompat(activity, intent);
     }
 
     public static void stopHud(Activity activity) {
@@ -53,7 +53,7 @@ public final class SceneOverlayController {
         Intent intent = new Intent(activity, SceneOverlayService.class);
         intent.setAction(SceneOverlayService.ACTION_SET_FPS);
         intent.putExtra(SceneOverlayService.EXTRA_FPS, hz);
-        ContextCompat.startForegroundService(activity, intent);
+        startServiceCompat(activity, intent);
     }
 
     public static void setTouch500Hz(Activity activity, boolean enable) {
@@ -63,6 +63,14 @@ public final class SceneOverlayController {
         Intent intent = new Intent(activity, SceneOverlayService.class);
         intent.setAction(SceneOverlayService.ACTION_SET_TOUCH_500);
         intent.putExtra(SceneOverlayService.EXTRA_ENABLE, enable);
-        ContextCompat.startForegroundService(activity, intent);
+        startServiceCompat(activity, intent);
+    }
+
+    private static void startServiceCompat(Activity activity, Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            activity.startForegroundService(intent);
+        } else {
+            activity.startService(intent);
+        }
     }
 }
