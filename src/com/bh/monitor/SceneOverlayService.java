@@ -42,6 +42,7 @@ public class SceneOverlayService extends Service {
     private TextView btn90;
     private TextView btn120;
     private WindowManager.LayoutParams params;
+    private android.content.SharedPreferences hudLayoutPrefs;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean pollingBusy = new AtomicBoolean(false);
@@ -185,6 +186,7 @@ public class SceneOverlayService extends Service {
         overlayAttached = false;
         shell = new RootShell();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
         createChannel();
         startForeground(4043, buildNotification("Scene HUD v1.4.0 aktif"));
     }
@@ -277,12 +279,24 @@ public class SceneOverlayService extends Service {
                 PixelFormat.TRANSLUCENT
         );
         params.gravity = Gravity.TOP | Gravity.START;
-        params.x = 24;
-        params.y = 140;
+        params.x = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("x", 24) : 24;
+        params.y = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("y", 140) : 140;
+        if (hudLayoutPrefs != null) {
+            int savedWidth = hudLayoutPrefs.getInt("width", WindowManager.LayoutParams.WRAP_CONTENT);
+            int savedHeight = hudLayoutPrefs.getInt("height", WindowManager.LayoutParams.WRAP_CONTENT);
+            if (savedWidth > 0) params.width = savedWidth;
+            if (savedHeight > 0) params.height = savedHeight;
+        }
 
         attachDragListener(root.findViewById(R.id.tv_hud_title));
         attachPinchResizeListener(root.findViewById(R.id.tv_hud_body));
         wm.addView(hudView, params);
+        hudView.post(new Runnable() {
+            @Override public void run() {
+                clampHudPosition();
+                try { if (wm != null && hudView != null && params != null) wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+            }
+        });
     }
 
     private void bindHudControls(View root) {
@@ -362,6 +376,26 @@ public class SceneOverlayService extends Service {
         if (btnShutdownRef != null) btnShutdownRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-shutdownConfirmAt<5000L){ shutdownConfirmAt=0L; if(shell!=null) shell.exec("reboot -p",3000L); } else { shutdownConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk POWER OFF sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
     }
 
+    private void clampHudPosition() {
+        if (params == null || hudView == null) return;
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int width = params.width > 0 ? params.width : hudView.getWidth();
+        int height = params.height > 0 ? params.height : hudView.getHeight();
+        int maxX = Math.max(0, sw - Math.max(0, width));
+        int maxY = Math.max(0, sh - Math.max(0, height));
+        params.x = Math.max(0, Math.min(maxX, params.x));
+        params.y = Math.max(0, Math.min(maxY, params.y));
+    }
+
+    private void saveHudLayout() {
+        if (params == null || hudLayoutPrefs == null) return;
+        int width = params.width > 0 ? params.width : (hudView != null ? hudView.getWidth() : 0);
+        int height = params.height > 0 ? params.height : (hudView != null ? hudView.getHeight() : 0);
+        hudLayoutPrefs.edit().putInt("x", params.x).putInt("y", params.y)
+                .putInt("width", width).putInt("height", height).apply();
+    }
+
     private void attachPinchResizeListener(View target) {
         if (target == null) return;
         final android.view.ScaleGestureDetector detector = new android.view.ScaleGestureDetector(this,
@@ -376,6 +410,7 @@ public class SceneOverlayService extends Service {
                         int minH = dpPx(64), maxH = Math.max(minH, (int)(sh * 0.65f));
                         params.width = Math.max(minW, Math.min(maxW, Math.round(baseW * d.getScaleFactor())));
                         params.height = Math.max(minH, Math.min(maxH, Math.round(baseH * d.getScaleFactor())));
+                        clampHudPosition();
                         try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
                         return true;
                     }
@@ -395,8 +430,9 @@ public class SceneOverlayService extends Service {
                         if (event.getPointerCount() == 1 && !detector.isInProgress()) {
                             float x = event.getRawX(), y = event.getRawY();
                             float dx = x - lastX, dy = y - lastY;
-                            params.x = Math.max(0, Math.min(getResources().getDisplayMetrics().widthPixels - hudView.getWidth(), params.x + Math.round(dx)));
-                            params.y = Math.max(0, Math.min(getResources().getDisplayMetrics().heightPixels - hudView.getHeight(), params.y + Math.round(dy)));
+                            params.x += Math.round(dx);
+                            params.y += Math.round(dy);
+                            clampHudPosition();
                             lastX = x; lastY = y;
                             try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
                         }
@@ -404,6 +440,7 @@ public class SceneOverlayService extends Service {
                     case MotionEvent.ACTION_POINTER_UP:
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        saveHudLayout();
                         return true;
                 }
                 return true;
@@ -414,12 +451,32 @@ public class SceneOverlayService extends Service {
     private CharSequence buildCleanHudText(HudSample s) {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
-        appendColored(b, String.format(Locale.US, "FPS   %6s   %3d Hz\n", s.fpsStr, s.hz), fpsColor, true);
-        appendColored(b, String.format(Locale.US, "CPU %5.1f%%   ", s.cpuPct), 0xFF38BDF8, true);
-        appendColored(b, String.format(Locale.US, "GPU %5.1f%%\n", s.gpuPct), 0xFFC084FC, true);
-        appendColored(b, String.format(Locale.US, "RAM %5.1f%%   ", s.ramPct), 0xFF93C5FD, true);
-        appendColored(b, String.format(Locale.US, "PWR %6.2fW\n", s.powerWMag), 0xFFFB923C, true);
-        appendColored(b, String.format(Locale.US, "TEMP %4.1fC   ", s.tempC), s.tempC >= 42.0 ? 0xFFF87171 : 0xFFFEF3C7, true);
+        if (hudMode == MODE_STRIP) {
+            appendColored(b, String.format(Locale.US, "FPS %s", s.fpsStr), fpsColor, true);
+            appendColored(b, "  │  ", 0xFF94A3B8, false);
+            appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), 0xFF7DD3FC, true);
+            appendColored(b, "  │  ", 0xFF94A3B8, false);
+            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), 0xFFD8B4FE, true);
+            return b;
+        }
+        if (hudMode == MODE_MINI) {
+            appendColored(b, String.format(Locale.US, "FPS %s / %dHz", s.fpsStr, s.hz), fpsColor, true);
+            appendColored(b, "  │  ", 0xFF94A3B8, false);
+            appendColored(b, String.format(Locale.US, "CPU %.0f%%\n", s.cpuPct), 0xFF7DD3FC, true);
+            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), 0xFFD8B4FE, true);
+            appendColored(b, "  │  ", 0xFF94A3B8, false);
+            appendColored(b, String.format(Locale.US, "BAT %d%%", s.socPct), 0xFFFBBF24, true);
+            return b;
+        }
+        appendColored(b, String.format(Locale.US, "FPS %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
+        appendColored(b, String.format(Locale.US, "CPU %5.1f%%", s.cpuPct), 0xFF7DD3FC, true);
+        appendColored(b, "   │   ", 0xFF64748B, false);
+        appendColored(b, String.format(Locale.US, "GPU %5.1f%%\n", s.gpuPct), 0xFFD8B4FE, true);
+        appendColored(b, String.format(Locale.US, "RAM %5.1f%%", s.ramPct), 0xFFBFDBFE, true);
+        appendColored(b, "   │   ", 0xFF64748B, false);
+        appendColored(b, String.format(Locale.US, "PWR %6.2fW\n", s.powerWMag), 0xFFFED7AA, true);
+        appendColored(b, String.format(Locale.US, "TEMP %4.1fC", s.tempC), s.tempC >= 42.0 ? 0xFFFCA5A5 : 0xFFFDE68A, true);
+        appendColored(b, "   │   ", 0xFF64748B, false);
         appendColored(b, String.format(Locale.US, "BAT %3d%%", s.socPct), 0xFFFBBF24, true);
         return b;
     }
@@ -457,9 +514,12 @@ public class SceneOverlayService extends Service {
                 if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
                     int dx=Math.round(e.getRawX()-downX); int maxW=Math.max(dpPx(180),getResources().getDisplayMetrics().widthPixels-24);
                     int width=fromLeft?startWidth-dx:startWidth+dx; width=Math.max(dpPx(180),Math.min(maxW,width)); params.width=width;
-                    if(fromLeft) params.x=Math.max(0,startX+startWidth-width);
+                    if(fromLeft) params.x=startX+startWidth-width;
+                    clampHudPosition();
                     try { wm.updateViewLayout(hudView,params); } catch(Exception ignored) {} return true;
-                } return true;
+                }
+                if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){saveHudLayout();return true;}
+                return true;
             }
         });
     }
@@ -494,10 +554,12 @@ public class SceneOverlayService extends Service {
                     int height=fromTop?startHeight-dy:startHeight+dy;
                     height=Math.max(dpPx(64),Math.min(maxH,height));
                     params.height=height;
-                    if(fromTop) params.y=Math.max(0,startY+startHeight-height);
+                    if(fromTop) params.y=startY+startHeight-height;
+                    clampHudPosition();
                     try { wm.updateViewLayout(hudView,params); } catch(Exception ignored) {}
                     return true;
                 }
+                if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){saveHudLayout();return true;}
                 return true;
             }
         });
@@ -602,11 +664,14 @@ public class SceneOverlayService extends Service {
                         if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
                         int sw = getResources().getDisplayMetrics().widthPixels;
                         int sh = getResources().getDisplayMetrics().heightPixels;
-                        params.x = Math.max(0, Math.min(sw - hudView.getWidth(), startX + dx));
-                        params.y = Math.max(0, Math.min(sh - hudView.getHeight(), startY + dy));
+                        params.x = startX + dx;
+                        params.y = startY + dy;
+                        clampHudPosition();
                         try { wm.updateViewLayout(hudView, params); } catch (IllegalArgumentException | IllegalStateException ignored) {}
                         return true;
                     case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        saveHudLayout();
                         return true;
                     default: return false;
                 }
@@ -955,6 +1020,7 @@ public class SceneOverlayService extends Service {
         shell = null;
         hudExecutor.shutdownNow();
         overlayAttached = false;
+        saveHudLayout();
         removeOverlaySafe();
         notifyHudState(false);
         if (shellRef != null) {
@@ -1056,8 +1122,7 @@ public class SceneOverlayService extends Service {
                 hudView.setVisibility(View.VISIBLE);
                 applyCardPolish();
                 if (params != null && wm != null) {
-                    int sw = getResources().getDisplayMetrics().widthPixels;
-                    params.x = Math.min(params.x, Math.max(12, sw - dpPx(240)));
+                    clampHudPosition();
                     try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
                 }
             }
@@ -1363,11 +1428,31 @@ public class SceneOverlayService extends Service {
     private void applyCardPolish() {
         if (hudView == null) return;
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        int rad = (hudMode == MODE_STRIP) ? dpPx(20) : dpPx(14);
+        int rad = cleanTheme ? dpPx(22) : ((hudMode == MODE_STRIP) ? dpPx(20) : dpPx(14));
         bg.setCornerRadius(rad);
-        bg.setColor(hudMode == MODE_STRIP ? 0xE60B1120 : 0xE80F172A);
-        bg.setStroke(dpPx(1), hudMode == MODE_STRIP ? 0x8038BDF8 : 0x66475569);
+        bg.setColor(cleanTheme ? 0xF21E293B : (hudMode == MODE_STRIP ? 0xE60B1120 : 0xE80F172A));
+        bg.setStroke(dpPx(1), cleanTheme ? 0xCC64748B : (hudMode == MODE_STRIP ? 0x8038BDF8 : 0x66475569));
         hudView.setBackground(bg);
+        if (tvTitle != null) {
+            tvTitle.setTextColor(cleanTheme ? 0xFFE0E7FF : 0xFF48B5FF);
+            if (cleanTheme) {
+                android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable();
+                titleBg.setColor(0xFF334155); titleBg.setCornerRadius(dpPx(12));
+                tvTitle.setBackground(titleBg); tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
+            } else {
+                tvTitle.setBackgroundColor(0x0015212F); tvTitle.setPadding(dpPx(8), dpPx(4), dpPx(8), dpPx(4));
+            }
+        }
+        if (tvHud != null) {
+            if (cleanTheme) {
+                android.graphics.drawable.GradientDrawable bodyBg = new android.graphics.drawable.GradientDrawable();
+                bodyBg.setColor(0xFF263449); bodyBg.setCornerRadius(dpPx(16));
+                bodyBg.setStroke(dpPx(1), 0x664B607A);
+                tvHud.setBackground(bodyBg); tvHud.setPadding(dpPx(10), dpPx(8), dpPx(10), dpPx(8));
+            } else {
+                tvHud.setBackground(null); tvHud.setPadding(dpPx(2), dpPx(2), dpPx(2), dpPx(2));
+            }
+        }
         hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
         if (btnAlphaRef != null) btnAlphaRef.setText(String.format(Locale.US, "ALPHA %.0f%%", hudAlpha * 100f));
         if (android.os.Build.VERSION.SDK_INT >= 21) hudView.setElevation(dpPx(8));
