@@ -288,6 +288,25 @@ body{padding-bottom:124px}
     <div id="card4" class="card c-blue"></div>
     <div id="card5" class="card c-mag"></div>
     <div id="card8" class="card c-teal"></div>
+    <div class="card c-blue">
+      <div class="card-h"><span>Battery Health Timeline</span><span id="historyCount" class="mono" style="font-size:10px">0 samples</span></div>
+      <div class="card-b">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+          <button id="hist24" class="sbtn cyan" onclick="setHistoryRange(24)">24 jam</button>
+          <button id="hist7" class="sbtn" onclick="setHistoryRange(168)">7 hari</button>
+          <button id="hist30" class="sbtn" onclick="setHistoryRange(720)">30 hari</button>
+          <button class="sbtn" onclick="exportBatteryHistory()">Export CSV</button>
+          <button class="sbtn red" onclick="clearBatteryHistory()">Hapus</button>
+        </div>
+        <canvas id="batteryHistoryChart" style="display:block;width:100%;height:176px;background:#070d16;border:1px solid #26364a;border-radius:8px"></canvas>
+        <div id="batteryHistoryStats" class="scope-stats"><span>SOH: --</span><span>Suhu: --</span><span>Sampel: --</span></div>
+        <div id="batteryHistoryNote" style="font-size:10px;color:var(--mut);margin-top:6px">Riwayat lokal disimpan setiap 5 menit saat aplikasi aktif. Retensi maksimal 30 hari.</div>
+      </div>
+    </div>
+    <div class="card c-orange">
+      <div class="card-h"><span>Smart Battery Guard</span><span id="guardBadge" class="pill ok">NORMAL</span></div>
+      <div id="batteryGuardBody" class="card-b" style="font-size:12px;color:var(--mut)">Menunggu data baterai...</div>
+    </div>
   </section>
 
   <!-- TAB 2: POWER & THERMAL -->
@@ -386,6 +405,10 @@ body{padding-bottom:124px}
     cmpCache: {},
     logs: []
   };
+  var batteryHistory = [];
+  var historyRangeHours = 24;
+  var lastHistoryWrite = 0;
+  try { batteryHistory = JSON.parse(localStorage.getItem("bmp_battery_history_v1") || "[]"); if (!Array.isArray(batteryHistory)) batteryHistory=[]; } catch(e) { batteryHistory=[]; }
   var demoTimer = null;
   var demoTick = 0;
 
@@ -721,6 +744,65 @@ body{padding-bottom:124px}
     $("rawBox").textContent = out.length ? out.join("\n") : "(tidak ada baris yang cocok)";
   };
 
+  function persistBatteryHistory(){
+    try {
+      var cutoff=Date.now()-30*24*60*60*1000;
+      batteryHistory=batteryHistory.filter(function(p){return p&&p.ts>=cutoff;}).slice(-8640);
+      localStorage.setItem("bmp_battery_history_v1",JSON.stringify(batteryHistory));
+    } catch(e) { var note=$("batteryHistoryNote"); if(note)note.textContent="Penyimpanan lokal tidak tersedia; riwayat hanya tersimpan selama aplikasi terbuka."; }
+  }
+  function recordBatteryPoint(d,cap,hl,el,ls){
+    if(!d||d.mode==="DEMO"||d.mode==="NOROOT")return;
+    var now=Date.now(); if(lastHistoryWrite&&now-lastHistoryWrite<300000)return;
+    batteryHistory.push({ts:now,soc:Number(cap.sys)||0,soh:Number(hl.soh)||0,temp:Number(ls.tempC)||0,volt:Number(el.v)||0,current:Number(el.iMaSigned)||0,power:Number(el.pW)||0,cycle:String(hl.cycle||""),fullMah:Number(cap.fullMah)||0});
+    lastHistoryWrite=now; persistBatteryHistory(); renderBatteryHistory();
+  }
+  window.setHistoryRange=function(hours){
+    historyRangeHours=Math.max(1,Number(hours)||24);
+    ["hist24","hist7","hist30"].forEach(function(id,idx){var b=$(id);if(b)b.className="sbtn"+([24,168,720][idx]===historyRangeHours?" cyan":"");});
+    renderBatteryHistory();
+  };
+  function renderBatteryHistory(){
+    var cv=$("batteryHistoryChart");if(!cv)return;
+    var rect=cv.getBoundingClientRect(),w=Math.max(240,rect.width||320),h=176,dpr=window.devicePixelRatio||1;
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+    var ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#070d16";ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle="rgba(148,163,184,.16)";ctx.lineWidth=1;
+    for(var gy=1;gy<4;gy++){var yy=gy*h/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();}
+    var cutoff=Date.now()-historyRangeHours*3600000,pts=batteryHistory.filter(function(p){return p.ts>=cutoff;});
+    $("historyCount").textContent=batteryHistory.length+" samples";
+    if(pts.length<2){ctx.fillStyle="#94a3b8";ctx.font="12px sans-serif";ctx.fillText("Menunggu minimal 2 sampel dalam rentang ini...",12,88);$("batteryHistoryStats").innerHTML="<span>SOH: --</span><span>Suhu: --</span><span>Sampel: "+pts.length+"</span>";return;}
+    function series(key,lo,hi,color){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();for(var i=0;i<pts.length;i++){var x=8+(i/(pts.length-1))*(w-16),v=Math.max(lo,Math.min(hi,Number(pts[i][key])||0)),y=h-12-((v-lo)/(hi-lo))*(h-24);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();}
+    series("soh",60,100,"#4ade80");series("temp",20,60,"#fb923c");
+    ctx.font="10px sans-serif";ctx.fillStyle="#4ade80";ctx.fillText("SOH %",10,13);ctx.fillStyle="#fb923c";ctx.fillText("TEMP °C",65,13);
+    var first=pts[0],last=pts[pts.length-1],minT=100,maxT=-100;pts.forEach(function(p){minT=Math.min(minT,p.temp);maxT=Math.max(maxT,p.temp);});
+    var delta=last.soh-first.soh;$("batteryHistoryStats").innerHTML="<span>SOH "+f(first.soh,1)+" → "+f(last.soh,1)+"% ("+(delta>=0?"+":"")+f(delta,2)+")</span><span>Suhu "+f(minT,1)+"–"+f(maxT,1)+"°C</span><span>"+pts.length+" sampel</span>";
+  }
+  window.exportBatteryHistory=function(){
+    if(!batteryHistory.length){toast("Belum ada riwayat baterai.");return;}
+    var rows=["timestamp,soc_pct,soh_pct,temp_c,voltage_v,current_ma,power_w,cycle_count,full_capacity_mah"];
+    batteryHistory.forEach(function(p){rows.push([new Date(p.ts).toISOString(),p.soc,p.soh,p.temp,p.volt,p.current,p.power,p.cycle,p.fullMah].join(","));});
+    var csv=rows.join("\n");
+    if(hasBridge)AndroidBridge.copyText(csv);else{var blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="BatteryMonitorPro-history.csv";a.click();URL.revokeObjectURL(url);}
+    toast("CSV riwayat siap diekspor.");
+  };
+  window.clearBatteryHistory=function(){
+    if(!batteryHistory.length){toast("Riwayat sudah kosong.");return;}if(!confirm("Hapus seluruh riwayat baterai lokal?"))return;
+    batteryHistory=[];lastHistoryWrite=0;try{localStorage.removeItem("bmp_battery_history_v1");}catch(e){}renderBatteryHistory();toast("Riwayat baterai dihapus.");
+  };
+  function renderBatteryGuard(d,cap,hl,ls,th){
+    var warnings=[];
+    if(Number(ls.tempC)>=43)warnings.push("Suhu baterai tinggi ("+f(ls.tempC,1)+" °C). Kurangi beban dan biarkan perangkat mendingin.");
+    else if(Number(ls.tempC)>=40&&d.status==="Charging")warnings.push("Baterai hangat saat mengisi ("+f(ls.tempC,1)+" °C). Pantau suhu dan kurangi beban.");
+    if(Number(th.hotspotC)>=75)warnings.push("Hotspot termal mencapai "+f(th.hotspotC,1)+" °C.");
+    if(Number(cap.sys)<=15)warnings.push("SOC rendah ("+f(cap.sys,0)+"%). Pertimbangkan mengisi daya.");
+    if(Number(hl.soh)>0&&Number(hl.soh)<80)warnings.push("Estimasi SOH di bawah 80%; periksa tren kapasitas.");
+    if(Number((d.usb||{}).connTemp)>=500)warnings.push("Suhu konektor USB terdeteksi tinggi; periksa port dan hentikan pengisian bila terasa panas.");
+    var badge=$("guardBadge"),body=$("batteryGuardBody");if(!badge||!body)return;
+    badge.className="pill "+(warnings.length?"err":"ok");badge.textContent=warnings.length?(warnings.length+" PERINGATAN"):"NORMAL";
+    body.innerHTML=warnings.length?warnings.map(function(w){return "<div style='padding:6px 0;border-bottom:1px solid #263244;color:#fbbf24'>⚠ "+esc(w)+"</div>";}).join("")+"<div style='margin-top:7px'>Peringatan bersifat informatif; aplikasi tidak memutus pengisian atau mengubah batas daya otomatis.</div>":"<div style='color:#4ade80;font-weight:700'>✓ Tidak ada kondisi yang melewati ambang peringatan.</div><div style='margin-top:5px'>Ambang: baterai 40–43°C, hotspot 75°C, SOC 15%, SOH 80%.</div>";
+  }
+
   window.onTelemetry = function(d){
     if(!d) return;
     state.last = d;
@@ -769,6 +851,9 @@ body{padding-bottom:124px}
         sp = d.speed || {}, ls = d.loss || {}, id = d.identity || {}, en = d.energy || {},
         usb = d.usb || {}, lim = d.limits || {}, th = d.thermal || {}, hw = d.hardware || {},
         net = d.network || {}, dr = d.drain || {}, sc = d.score || {};
+
+    recordBatteryPoint(d, cap, hl, el, ls);
+    renderBatteryGuard(d, cap, hl, ls, th);
 
     var gCol = sc.total >= 85 ? "#4ade80" : (sc.total >= 70 ? "#facc15" : "#f87171");
     $("gradeChip").textContent = f(sc.total, 1) + " [" + (sc.grade || "?") + "]";
@@ -1172,6 +1257,7 @@ body{padding-bottom:124px}
       if(!state.paused) window.onTelemetry(makeDemo());
     }, Math.max(100, state.intervalMs));
   }
+  renderBatteryHistory();
   if(demoMode){
     window.onTelemetry(makeDemo());
     restartDemoTimer();
