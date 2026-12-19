@@ -9,6 +9,14 @@ Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + And
 * **Live CSV Session Recorder**, **Raw Node Inspector** (bisa dicari/filter), serta **Compare 2 Log** (mendukung log `.txt` lama dari skrip Termux `bh`).
 * **Mode Preview Browser**: buka `assets/www/index.html` di Chrome untuk melihat UI/UX lengkap dengan data demo sebelum di-compile.
 
+## Fitur 1.5.0 — Battery Intelligence
+
+* **Battery Health Timeline**: menyimpan sampel SOC, estimasi SOH, suhu, voltase, arus, daya, cycle count, dan kapasitas full setiap 5 menit saat aplikasi aktif. Riwayat lokal retensi maksimal 30 hari dan dapat diekspor sebagai CSV.
+* **Smart Battery Guard**: peringatan informatif untuk suhu baterai, hotspot termal, SOC rendah, SOH rendah, dan suhu konektor USB jika sensor tersedia. Fitur ini tidak mengubah batas pengisian atau mematikan pengisian otomatis.
+* **HUD stabil**: lebar panel dan tinggi area telemetri tetap, dengan baris baterai yang lebih ringkas untuk mencegah layout meloncat.
+
+Riwayat tren memerlukan aplikasi aktif dan izin penyimpanan WebView lokal; sampel tidak dikumpulkan saat mode demo atau root tidak tersedia. Estimasi SOH mengikuti data node yang tersedia dan bukan pengukuran laboratorium.
+
 ## Cara Compile Jadi `.apk` (±2 Menit, Tanpa Android Studio)
 
 1. Ekstrak folder `BatteryMonitorPro` dari `.zip` ini.
