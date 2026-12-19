@@ -109,6 +109,9 @@ public class SceneOverlayService extends Service {
     private android.widget.TextView tvBubbleSub;
     private android.view.WindowManager.LayoutParams bubbleParams;
     private android.widget.TextView btnModeRef;
+    private android.widget.TextView btnGraphRef, btnSizeDownRef, btnSizeUpRef, btnAlphaRef;
+    private boolean graphVisible = true;
+    private float hudScale = 1.0f, hudAlpha = 0.90f;
 
     private final Runnable pollRunnable = new Runnable() {
         @Override public void run() {
@@ -124,6 +127,7 @@ public class SceneOverlayService extends Service {
                                         ensureVisualWidgets();
                                         applyCardPolish();
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
+                                        pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
                                         if (tvHud != null) tvHud.setText(sample.hudText);
                                         if (tvTitle != null) {
                                             tvTitle.setText(
@@ -296,6 +300,27 @@ public class SceneOverlayService extends Service {
             });
         }
         syncModeButtonLabel();
+        btnGraphRef = root.findViewById(R.id.btn_hud_graph);
+        btnSizeDownRef = root.findViewById(R.id.btn_hud_size_down);
+        btnSizeUpRef = root.findViewById(R.id.btn_hud_size_up);
+        btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
+        if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
+        });
+        if (btnSizeDownRef != null) btnSizeDownRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { hudScale = Math.max(0.70f, hudScale - 0.10f); applyCardPolish(); }
+        });
+        if (btnSizeUpRef != null) btnSizeUpRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { hudScale = Math.min(1.50f, hudScale + 0.10f); applyCardPolish(); }
+        });
+        if (btnAlphaRef != null) btnAlphaRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { hudAlpha = hudAlpha >= 0.90f ? 0.65f : (hudAlpha >= 0.65f ? 0.40f : 0.90f); applyCardPolish(); }
+        });
+    }
+
+    private void updateGraphVisibility() {
+        if (graphContainer != null) graphContainer.setVisibility(graphVisible && (hudMode == MODE_FULL || hudMode == MODE_MINI) ? View.VISIBLE : View.GONE);
+        if (btnGraphRef != null) btnGraphRef.setText(graphVisible ? "GRAPH ON" : "GRAPH OFF");
     }
 
     private View.OnClickListener hzListener(final int hz) {
@@ -477,7 +502,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, String.format(Locale.US, "%.1f°C", bat.tempC), tempCol, true);
             appendColored(sb, String.format(Locale.US, " | %d%%%s", bat.socPct, isChg ? " CHG" : ""), 0xFFFEF3C7, false);
         }
-        return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, ram.usedPct, pwrMag, dCpu, dGpu, dW);
+        return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, ram.usedPct, pwrMag, dCpu, dGpu, dW, bat.tempC, bat.socPct);
     }
 
     private void applyRefreshRate(final int hz) {
@@ -835,7 +860,7 @@ public class SceneOverlayService extends Service {
             }
             ensureVisualWidgets();
             if (graphContainer != null) {
-                graphContainer.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
+                updateGraphVisibility();
             }
             if (miniBarView != null) {
                 miniBarView.setVisibility(hudMode == MODE_STRIP ? View.GONE : View.VISIBLE);
@@ -869,6 +894,9 @@ public class SceneOverlayService extends Service {
         tvGraphLegend.setPadding(dpPx(2), 0, dpPx(2), dpPx(2));
         miniGraphView = new MiniTrendView(this);
         miniGraphView.setSeries(cpuHist, gpuHist, wattHist, histCount);
+        miniGraphView.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
+        });
         miniBarView = new MiniBarView(this);
         miniBarView.setVisibility(hudMode == MODE_STRIP ? View.GONE : View.VISIBLE);
         graphContainer.addView(miniBarView, new android.widget.LinearLayout.LayoutParams(
@@ -877,7 +905,7 @@ public class SceneOverlayService extends Service {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
         graphContainer.addView(miniGraphView, new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpPx(56)));
-        graphContainer.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
+        updateGraphVisibility();
         host.addView(graphContainer, idx, new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
     }
@@ -1027,12 +1055,13 @@ public class SceneOverlayService extends Service {
         final String fpsStr;
         final double fpsNum;
         final int hz;
-        final double cpuPct, gpuPct, ramPct, powerWMag, dCpu, dGpu, dW;
+        final double cpuPct, gpuPct, ramPct, powerWMag, dCpu, dGpu, dW, tempC;
+        final int socPct;
         HudSample(CharSequence hudText, String fpsStr, double fpsNum, int hz,
-                  double cpuPct, double gpuPct, double ramPct, double powerWMag, double dCpu, double dGpu, double dW) {
+                  double cpuPct, double gpuPct, double ramPct, double powerWMag, double dCpu, double dGpu, double dW, double tempC, int socPct) {
             this.hudText = hudText; this.fpsStr = fpsStr; this.fpsNum = fpsNum; this.hz = hz;
             this.cpuPct = cpuPct; this.gpuPct = gpuPct; this.ramPct = ramPct; this.powerWMag = powerWMag;
-            this.dCpu = dCpu; this.dGpu = dGpu; this.dW = dW;
+            this.dCpu = dCpu; this.dGpu = dGpu; this.dW = dW; this.tempC = tempC; this.socPct = socPct;
         }
     }
 
@@ -1120,6 +1149,8 @@ public class SceneOverlayService extends Service {
         bg.setColor(hudMode == MODE_STRIP ? 0xE60B1120 : 0xE80F172A);
         bg.setStroke(dpPx(1), hudMode == MODE_STRIP ? 0x8038BDF8 : 0x66475569);
         hudView.setBackground(bg);
+        hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
+        if (btnAlphaRef != null) btnAlphaRef.setText(String.format(Locale.US, "ALPHA %.0f%%", hudAlpha * 100f));
         if (android.os.Build.VERSION.SDK_INT >= 21) hudView.setElevation(dpPx(8));
     }
 
@@ -1281,12 +1312,17 @@ public class SceneOverlayService extends Service {
                     h.append("</table></div></body></html>");
                     StringBuilder csv = new StringBuilder("sec,app,fps,hz,cpu,gpu,watt,temp_c,mah\n");
                     for (RecPoint rp : snap) csv.append(String.format(Locale.US, "%.2f,%s,%.2f,%d,%.1f,%.1f,%.3f,%.1f,%.4f\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
-                    String dir = "/sdcard/Download/BatteryHealthLogs";
-                    java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv");
-                    writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString());
-                    if (shell != null) shell.exec("mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && chmod 0664 '" + dir + "/" + base + ".'*", 3000L);
-                    final String out = dir + "/" + base + ".html";
-                    handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, "Tersimpan: " + out, android.widget.Toast.LENGTH_LONG).show(); } });
+                    String dir = "/storage/emulated/0/pengetesan baterai";
+                    StringBuilder txt = new StringBuilder();
+                    txt.append("BATTERY MONITOR PRO - SESSION RECORD\\nApp: ").append(pkgSafe).append("\\nMulai: ").append(df.format(new java.util.Date(startMs))).append("\\nDurasi: ").append(String.format(Locale.US, "%.1f detik", dur)).append("\\nSampel: ").append(n).append("\\nAvg FPS: ").append(String.format(Locale.US, "%.1f", avgFps)).append("\\n1% Low: ").append(String.format(Locale.US, "%.1f", low1)).append("\\nCPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aCpu, mCpu)).append("\\nGPU avg/max: ").append(String.format(Locale.US, "%.1f/%.1f%%", aGpu, mGpu)).append("\\nPower avg/max: ").append(String.format(Locale.US, "%.2f/%.2f W", aW, mWatt)).append("\\nBattery used: ").append(String.format(Locale.US, "%.2f mAh (%.3f Wh)", totalMah, totalWh)).append("\\nTemperature: ").append(String.format(Locale.US, "%.1f -> %.1f C", tStart, tMax)).append("\\n\\nsec\\tapp\\tfps\\thz\\tcpu\\tgpu\\twatt\\ttemp_c\\tmah\\n");
+                    for (RecPoint rp : snap) txt.append(String.format(Locale.US, "%.2f\\t%s\\t%.2f\\t%d\\t%.1f\\t%.1f\\t%.3f\\t%.1f\\t%.4f\\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
+                    java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv"), tt = new java.io.File(getCacheDir(), base + ".txt");
+                    writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString()); writeUtf8File(tt, txt.toString());
+                    String cmd = "mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && cp -f '" + tt.getAbsolutePath() + "' '" + dir + "/" + base + ".txt' && chmod 0664 '" + dir + "/" + base + ".*' && test -s '" + dir + "/" + base + ".html' && test -s '" + dir + "/" + base + ".txt' && echo BH_SAVE_OK || echo BH_SAVE_FAIL";
+                    String saveResult = shell == null ? "BH_SAVE_FAIL" : shell.exec(cmd, 5000L);
+                    final String out = dir + "/" + base;
+                    final boolean saved = saveResult != null && saveResult.contains("BH_SAVE_OK");
+                    handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, saved ? "Tersimpan HTML/TXT/CSV: " + out : "Gagal menyimpan laporan. Periksa akses root/storage.", android.widget.Toast.LENGTH_LONG).show(); } });
                 } catch (Exception e) {
                     final String m = e.getMessage();
                     handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, "REC err: " + m, android.widget.Toast.LENGTH_LONG).show(); } });
