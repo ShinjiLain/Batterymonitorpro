@@ -74,6 +74,27 @@ public class SceneOverlayService extends Service {
                 }
             });
 
+    private static final int MODE_FULL = 0;
+    private static final int MODE_MINI = 1;
+    private static final int MODE_BUBBLE = 2;
+    private static final int HIST_MAX = 40;
+    private int hudMode = MODE_FULL;
+    private final float[] cpuHist = new float[HIST_MAX];
+    private final float[] gpuHist = new float[HIST_MAX];
+    private final float[] wattHist = new float[HIST_MAX];
+    private int histCount = 0;
+    private boolean hasPrevSample = false;
+    private double prevCpuPct = 0.0, prevGpuPct = 0.0, prevPowerW = 0.0;
+    private android.widget.LinearLayout graphContainer;
+    private android.widget.TextView tvGraphLegend;
+    private MiniTrendView miniGraphView;
+    private android.widget.FrameLayout bubbleView;
+    private android.graphics.drawable.GradientDrawable bubbleBg;
+    private android.widget.TextView tvBubbleFps;
+    private android.widget.TextView tvBubbleSub;
+    private android.view.WindowManager.LayoutParams bubbleParams;
+    private android.widget.TextView btnModeRef;
+
     private final Runnable pollRunnable = new Runnable() {
         @Override public void run() {
             if (!destroyed && overlayAttached && pollingBusy.compareAndSet(false, true)) {
@@ -81,13 +102,18 @@ public class SceneOverlayService extends Service {
                     hudExecutor.execute(new Runnable() {
                         @Override public void run() {
                             try {
-                                final String text = collectHudText();
+                                final HudSample sample = collectHudSample();
                                 handler.post(new Runnable() {
                                     @Override public void run() {
                                         if (destroyed) return;
-                                        if (tvHud != null) tvHud.setText(text);
-                                        if (tvTitle != null) tvTitle.setText("SCENE v1.4");
+                                        ensureVisualWidgets();
+                                        recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
+                                        if (tvHud != null) tvHud.setText(sample.hudText);
+                                        if (tvTitle != null) tvTitle.setText(hudMode == MODE_MINI ? "v1.4" : "SCENE v1.4");
+                                        if (tvGraphLegend != null) tvGraphLegend.setText(buildLegendText(sample));
+                                        updateBubbleUi(sample);
                                         updateControlsUi();
+                                        syncModeButtonLabel();
                                     }
                                 });
                             } finally { pollingBusy.set(false); }
@@ -139,7 +165,22 @@ public class SceneOverlayService extends Service {
             }
             if (ACTION_SET_TOUCH_500.equals(act)) {
                 applyTouchSampling500(intent.getBooleanExtra(EXTRA_ENABLE, true));
-                if (!overlayAttached) { stopForeground(true); stopSelfResult(startId); return START_NOT_STICKY; }
+                if (!overlayAttached) {
+                    try {
+                        hudExecutor.execute(new Runnable() {
+                            @Override public void run() {
+                                handler.post(new Runnable() {
+                                    @Override public void run() {
+                                        if (!overlayAttached) { stopForeground(true); stopSelfResult(startId); }
+                                    }
+                                });
+                            }
+                        });
+                    } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                        stopForeground(true); stopSelfResult(startId);
+                    }
+                    return START_NOT_STICKY;
+                }
                 return START_STICKY;
             }
         }
@@ -155,6 +196,7 @@ public class SceneOverlayService extends Service {
     }
 
     private void attachOverlay() {
+        removeBubbleSafe();
         removeOverlaySafe();
         View root = LayoutInflater.from(this).inflate(R.layout.scene_hud_overlay, null);
         hudView = root;
@@ -200,18 +242,12 @@ public class SceneOverlayService extends Service {
             });
         }
         View btnMini = root.findViewById(R.id.btn_hud_mini);
+        if (btnMini instanceof android.widget.TextView) {
+            btnModeRef = (android.widget.TextView) btnMini;
+        }
         if (btnMini != null) {
             btnMini.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    miniMode = !miniMode;
-                    if (tvHud != null) {
-                        tvHud.setVisibility(View.VISIBLE);
-                        tvHud.setSingleLine(miniMode);
-                        tvHud.setMaxLines(miniMode ? 1 : 20);
-                    }
-                    handler.removeCallbacks(pollRunnable);
-                    handler.post(pollRunnable);
-                }
+                @Override public void onClick(View v) { cycleHudMode(); }
             });
         }
         View btnClose = root.findViewById(R.id.btn_hud_close);
@@ -220,6 +256,7 @@ public class SceneOverlayService extends Service {
                 @Override public void onClick(View v) { stopSelf(); }
             });
         }
+        syncModeButtonLabel();
     }
 
     private View.OnClickListener hzListener(final int hz) {
@@ -238,11 +275,11 @@ public class SceneOverlayService extends Service {
 
         if (btn500 != null) {
             if (touch500Enabled) {
-                btn500.setText("500Hz ON");
+                btn500.setText("480Hz ON");
                 btn500.setTextColor(0xFF6EE7A8);
                 btn500.setBackgroundColor(0xFF133A2A);
             } else {
-                btn500.setText("500Hz OFF");
+                btn500.setText("480Hz OFF");
                 btn500.setTextColor(0xFFFBBF24);
                 btn500.setBackgroundColor(0xFF2A1E10);
             }
@@ -291,6 +328,10 @@ public class SceneOverlayService extends Service {
     }
 
     private String collectHudText() {
+        return collectHudSample().hudText.toString();
+    }
+
+    private HudSample collectHudSample() {
         long now = System.currentTimeMillis();
         if (now - lastPkgCheckMs > 1500L) {
             lastPkgCheckMs = now;
@@ -308,7 +349,8 @@ public class SceneOverlayService extends Service {
                         + "echo '---FPS---'; cat /sys/class/drm/sde-crtc-0/measured_fps 2>/dev/null; "
                         + "echo '---HZ---'; cat /sys/class/mi_display/disp-DSI-0/dynamic_fps 2>/dev/null; "
                         + "echo '---BAT---'; p=/sys/class/power_supply/battery; "
-                        + "printf '%s|%s|%s|%s\\n' \"$(cat $p/voltage_now 2>/dev/null)\" \"$(cat $p/current_now 2>/dev/null)\" \"$(cat $p/temp 2>/dev/null)\" \"$(cat $p/capacity 2>/dev/null)\"",
+                        + "printf '%s|%s|%s|%s\\n' \"$(cat $p/voltage_now 2>/dev/null)\" \"$(cat $p/current_now 2>/dev/null)\" \"$(cat $p/temp 2>/dev/null)\" \"$(cat $p/capacity 2>/dev/null)\"; "
+                        + "echo '---BATST---'; cat $p/status 2>/dev/null",
                 1800L);
         RamInfo ram = parseRam(batch);
         CpuSummary cpu = parseCpu(batch);
@@ -316,18 +358,71 @@ public class SceneOverlayService extends Service {
         BatInfo bat = parseBat(batch);
         String realFps = parseMeasuredFpsSafe(batch);
         int realHz = parseDynamicHzSafe(batch, currentRefreshHz);
-        if (miniMode) {
-            return String.format(Locale.US,
-                    "%s | %s fps %dHz | %s | CPU %.0f%% | GPU %.0f%% | %.1fW %.1f°C",
-                    shortPkg(lastPkg), realFps, realHz, touch500Enabled ? "500Hz" : "STD",
-                    cpu.avgPct, gpu.busyPct, bat.powerW, bat.tempC);
+        double fpsNum = -1.0;
+        try { fpsNum = Double.parseDouble(realFps); } catch (Exception ignored) {}
+
+        String stLow = parseSectionFirstLine(batch, "---BATST---").toLowerCase(Locale.US);
+        boolean isChg = "charging".equals(stLow);
+        boolean isDis = "discharging".equals(stLow);
+        double showMa = isChg ? Math.abs(bat.currentMa) : (isDis ? -Math.abs(bat.currentMa) : bat.currentMa);
+        double showW = isChg ? Math.abs(bat.powerW) : (isDis ? -Math.abs(bat.powerW) : bat.powerW);
+        double pwrMag = Math.abs(bat.powerW);
+
+        double dCpu = hasPrevSample ? (cpu.avgPct - prevCpuPct) : 0.0;
+        double dGpu = hasPrevSample ? (gpu.busyPct - prevGpuPct) : 0.0;
+        double dW = hasPrevSample ? (pwrMag - prevPowerW) : 0.0;
+        hasPrevSample = true;
+        prevCpuPct = cpu.avgPct;
+        prevGpuPct = gpu.busyPct;
+        prevPowerW = pwrMag;
+
+        int fpsCol = fpsNum >= 55.0 ? 0xFF4ADE80 : (fpsNum >= 30.0 ? 0xFFFBBF24 : (fpsNum >= 0.0 ? 0xFFF87171 : 0xFF94A3B8));
+        int tCol = touch500Enabled ? 0xFF34D399 : (lastTouchStatus.contains("NO-") || lastTouchStatus.contains("FAIL") ? 0xFFF87171 : 0xFF94A3B8);
+        int tempCol = bat.tempC >= 43.0 ? 0xFFF87171 : (bat.tempC >= 39.0 ? 0xFFFBBF24 : 0xFFFDE68A);
+        String touchLabel = touch500Enabled ? "480Hz" : lastTouchStatus.replace("touch:", "");
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+
+        if (hudMode == MODE_MINI) {
+            appendColored(sb, "🎮", fpsCol, true);
+            appendColored(sb, realFps + "fps", fpsCol, true);
+            appendColored(sb, " " + realHz + "Hz · ", 0xFF94A3B8, false);
+            appendColored(sb, "👆" + touchLabel, tCol, false);
+            appendColored(sb, " · ⚡", 0xFF38BDF8, true);
+            appendColored(sb, String.format(Locale.US, "%.0f%%", cpu.avgPct), 0xFFE0F2FE, false);
+            appendColored(sb, " · 🎨", 0xFFC084FC, true);
+            appendColored(sb, String.format(Locale.US, "%.0f%%", gpu.busyPct), 0xFFF3E8FF, false);
+            appendColored(sb, isChg ? " · 🔌" : " · 🔋", 0xFFFBBF24, true);
+            appendColored(sb, String.format(Locale.US, "%.1fW ", pwrMag), 0xFFFED7AA, false);
+            appendColored(sb, String.format(Locale.US, "%.1f°C", bat.tempC), tempCol, false);
+        } else {
+            appendColored(sb, "📱 App: ", 0xFF67E8F9, true);
+            appendColored(sb, shortPkg(lastPkg) + " (" + realHz + "Hz | ", 0xFFE2E8F0, false);
+            appendColored(sb, "👆" + touchLabel, tCol, true);
+            appendColored(sb, ")\n", 0xFFE2E8F0, false);
+
+            appendColored(sb, "🎮 FPS: ", 0xFF4ADE80, true);
+            appendColored(sb, realFps + " fps", fpsCol, true);
+            appendColored(sb, " (" + realHz + "Hz)\n", 0xFFCBD5E1, false);
+
+            appendColored(sb, "🧠 RAM: ", 0xFF93C5FD, true);
+            appendColored(sb, String.format(Locale.US, "%.0f / %.0f MB (%.1f%%)\n", ram.usedMb, ram.totalMb, ram.usedPct), 0xFFDBEAFE, false);
+
+            appendColored(sb, "🎨 GPU: ", 0xFFC084FC, true);
+            appendColored(sb, String.format(Locale.US, "%.1f%% @ %.0f MHz ", gpu.busyPct, gpu.freqMhz), 0xFFF3E8FF, false);
+            appendColored(sb, "(" + fmtDelta(dGpu, "%") + ")\n", deltaColor(dGpu, 0.5), true);
+
+            appendColored(sb, "⚡ CPU: ", 0xFF38BDF8, true);
+            appendColored(sb, String.format(Locale.US, "%.1f%% ", cpu.avgPct), 0xFFE0F2FE, false);
+            appendColored(sb, "(" + fmtDelta(dCpu, "%") + ") ", deltaColor(dCpu, 0.5), true);
+            appendColored(sb, "[" + cpu.perCoreSummary + "]\n", 0xFFBAE6FD, false);
+
+            appendColored(sb, isChg ? "🔌 BAT: " : "🔋 BAT: ", 0xFFFBBF24, true);
+            appendColored(sb, String.format(Locale.US, "%.2fV | %+.0fmA | %+.2fW ", bat.voltageV, showMa, showW), 0xFFFEF3C7, false);
+            appendColored(sb, "(" + fmtDeltaW(dW) + ") | ", deltaColor(dW, 0.05), true);
+            appendColored(sb, String.format(Locale.US, "%.1f°C", bat.tempC), tempCol, true);
+            appendColored(sb, String.format(Locale.US, " | %d%%%s", bat.socPct, isChg ? " CHG" : ""), 0xFFFEF3C7, false);
         }
-        return String.format(Locale.US,
-                "App: %s (%dHz | %s)\nFPS: %s fps (%dHz)\nRAM: %.0f / %.0f MB (%.1f%%)\n"
-                        + "GPU: %.1f%% @ %.0f MHz\nCPU: %.1f%% [%s]\nBAT: %.2f V | %+.0f mA | %+.2f W | %.1f °C | %d%%",
-                shortPkg(lastPkg), realHz, lastTouchStatus, realFps, realHz,
-                ram.usedMb, ram.totalMb, ram.usedPct, gpu.busyPct, gpu.freqMhz,
-                cpu.avgPct, cpu.perCoreSummary, bat.voltageV, bat.currentMa, bat.powerW, bat.tempC, bat.socPct);
+        return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, pwrMag, dCpu, dGpu, dW);
     }
 
     private void applyRefreshRate(final int hz) {
@@ -353,7 +448,38 @@ public class SceneOverlayService extends Service {
     }
 
     private void applyTouchSampling500(final boolean enable) {
-        android.util.Log.w("SceneOverlay", "Touch 500Hz dinonaktifkan sementara: node /sys/class/touch/touch_dev/ belum terverifikasi.");
+        final boolean target = enable;
+        final String node = "/sys/devices/platform/goodix_ts.0/switch_report_rate";
+        try {
+            hudExecutor.execute(new Runnable() {
+                @Override public void run() {
+                    if (destroyed || shell == null) return;
+                    String val = target ? "1" : "0";
+                    String cmd = "if [ -e " + node + " ]; then "
+                            + "echo " + val + " > " + node + " 2>/dev/null; "
+                            + "printf 'RC=%d|VAL=%s\\n' $? \"$(cat " + node + " 2>/dev/null)\"; "
+                            + "else echo 'RC=2|VAL=MISSING'; fi";
+                    String out = shell.exec(cmd, 1500L);
+                    String t = (out == null) ? "" : out.trim();
+                    if (t.contains("RC=0|VAL=" + val)) {
+                        cachedTouchNode = node;
+                        savedTouchOrigVal = "0";
+                        touch500Enabled = target;
+                        lastTouchStatus = target ? "touch:480Hz" : "touch:OFF";
+                    } else if (t.contains("VAL=MISSING")) {
+                        touch500Enabled = false;
+                        lastTouchStatus = "touch:NO-NODE";
+                    } else {
+                        lastTouchStatus = "touch:FAIL";
+                        if (t.contains("VAL=1")) touch500Enabled = true;
+                        else if (t.contains("VAL=0")) touch500Enabled = false;
+                    }
+                    handler.post(new Runnable() {
+                        @Override public void run() { if (!destroyed) updateControlsUi(); }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
     }
 
     private static String cleanPath(String s) {
@@ -589,5 +715,308 @@ public class SceneOverlayService extends Service {
             }
         }
         return fallback;
+    }
+
+    private int dpPx(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private void syncModeButtonLabel() {
+        if (btnModeRef == null) return;
+        btnModeRef.setText(hudMode == MODE_MINI ? "BULAT" : "MINI");
+    }
+
+    private void cycleHudMode() {
+        hudMode = (hudMode + 1) % 3;
+        miniMode = (hudMode == MODE_MINI);
+        if (hudMode == MODE_BUBBLE) {
+            if (hudView != null) hudView.setVisibility(View.GONE);
+            showBubble();
+        } else {
+            removeBubbleSafe();
+            if (hudView != null) {
+                hudView.setVisibility(View.VISIBLE);
+                if (params != null && wm != null) {
+                    int sw = getResources().getDisplayMetrics().widthPixels;
+                    params.x = Math.min(params.x, Math.max(12, sw - dpPx(220)));
+                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                }
+            }
+            if (tvHud != null) {
+                tvHud.setVisibility(View.VISIBLE);
+                tvHud.setSingleLine(hudMode == MODE_MINI);
+                tvHud.setMaxLines(hudMode == MODE_MINI ? 1 : 20);
+                tvHud.setEllipsize(hudMode == MODE_MINI ? android.text.TextUtils.TruncateAt.END : null);
+            }
+            ensureVisualWidgets();
+            if (graphContainer != null) {
+                graphContainer.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
+            }
+        }
+        syncModeButtonLabel();
+        handler.removeCallbacks(pollRunnable);
+        handler.post(pollRunnable);
+    }
+
+    private void ensureVisualWidgets() {
+        if (hudView == null) return;
+        if (graphContainer != null && tvHud != null && graphContainer.getParent() == tvHud.getParent()) return;
+        android.view.ViewGroup host = null;
+        int idx = -1;
+        if (tvHud != null && tvHud.getParent() instanceof android.widget.LinearLayout) {
+            android.widget.LinearLayout p = (android.widget.LinearLayout) tvHud.getParent();
+            if (p.getOrientation() == android.widget.LinearLayout.VERTICAL) { host = p; idx = p.indexOfChild(tvHud) + 1; }
+        }
+        if (host == null && hudView instanceof android.widget.LinearLayout) {
+            android.widget.LinearLayout r = (android.widget.LinearLayout) hudView;
+            if (r.getOrientation() == android.widget.LinearLayout.VERTICAL) { host = r; idx = r.getChildCount(); }
+        }
+        if (host == null) return;
+        graphContainer = new android.widget.LinearLayout(this);
+        graphContainer.setOrientation(android.widget.LinearLayout.VERTICAL);
+        graphContainer.setPadding(0, dpPx(4), 0, 0);
+        tvGraphLegend = new android.widget.TextView(this);
+        tvGraphLegend.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        tvGraphLegend.setTextColor(0xFFCBD5E1);
+        tvGraphLegend.setPadding(dpPx(2), 0, dpPx(2), dpPx(2));
+        miniGraphView = new MiniTrendView(this);
+        miniGraphView.setSeries(cpuHist, gpuHist, wattHist, histCount);
+        graphContainer.addView(tvGraphLegend, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        graphContainer.addView(miniGraphView, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpPx(56)));
+        graphContainer.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
+        host.addView(graphContainer, idx, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void showBubble() {
+        if (bubbleView != null || wm == null || params == null) return;
+        int sz = dpPx(62);
+        bubbleBg = new android.graphics.drawable.GradientDrawable();
+        bubbleBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        bubbleBg.setColor(0xE60F172A);
+        bubbleBg.setStroke(dpPx(2), 0xFF4ADE80);
+        bubbleView = new android.widget.FrameLayout(this);
+        bubbleView.setBackground(bubbleBg);
+        if (android.os.Build.VERSION.SDK_INT >= 21) bubbleView.setElevation(dpPx(6));
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        col.setGravity(android.view.Gravity.CENTER);
+        tvBubbleFps = new android.widget.TextView(this);
+        tvBubbleFps.setText("--");
+        tvBubbleFps.setTextColor(0xFFFFFFFF);
+        tvBubbleFps.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f);
+        tvBubbleFps.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tvBubbleFps.setGravity(android.view.Gravity.CENTER);
+        tvBubbleFps.setIncludeFontPadding(false);
+        tvBubbleSub = new android.widget.TextView(this);
+        tvBubbleSub.setText("FPS");
+        tvBubbleSub.setTextColor(0xFF94A3B8);
+        tvBubbleSub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        tvBubbleSub.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tvBubbleSub.setGravity(android.view.Gravity.CENTER);
+        tvBubbleSub.setIncludeFontPadding(false);
+        col.addView(tvBubbleFps);
+        col.addView(tvBubbleSub);
+        bubbleView.addView(col, new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        bubbleParams = new WindowManager.LayoutParams(sz, sz, params.type, params.flags, params.format);
+        bubbleParams.gravity = params.gravity;
+        bubbleParams.x = params.x;
+        bubbleParams.y = params.y;
+        bubbleView.setOnTouchListener(new View.OnTouchListener() {
+            private int sx, sy; private float dx0, dy0; private boolean mv;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (bubbleView == null || wm == null || bubbleParams == null) return false;
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        sx = bubbleParams.x; sy = bubbleParams.y;
+                        dx0 = e.getRawX(); dy0 = e.getRawY(); mv = false; return true;
+                    case MotionEvent.ACTION_MOVE:
+                        int dx = Math.round(e.getRawX() - dx0);
+                        int dy = Math.round(e.getRawY() - dy0);
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) mv = true;
+                        bubbleParams.x = Math.max(0, sx + dx);
+                        bubbleParams.y = Math.max(0, sy + dy);
+                        try { wm.updateViewLayout(bubbleView, bubbleParams); } catch (Exception ignored) {}
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!mv) { cycleHudMode(); return true; }
+                        int sw = getResources().getDisplayMetrics().widthPixels;
+                        int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpPx(62);
+                        bubbleParams.x = (bubbleParams.x + bw / 2 < sw / 2) ? 12 : Math.max(12, sw - bw - 12);
+                        if (params != null) { params.x = bubbleParams.x; params.y = bubbleParams.y; }
+                        try { wm.updateViewLayout(bubbleView, bubbleParams); } catch (Exception ignored) {}
+                        return true;
+                    default: return false;
+                }
+            }
+        });
+        try { wm.addView(bubbleView, bubbleParams); } catch (Exception ignored) { removeBubbleSafe(); }
+    }
+
+    private void updateBubbleUi(HudSample s) {
+        if (bubbleView == null || tvBubbleFps == null || tvBubbleSub == null) return;
+        tvBubbleFps.setText(s.fpsNum >= 0.0 ? String.format(Locale.US, "%.0f", s.fpsNum) : "--");
+        tvBubbleSub.setText("FPS " + s.hz);
+        int ring = s.fpsNum >= 55.0 ? 0xFF4ADE80 : (s.fpsNum >= 30.0 ? 0xFFFBBF24 : (s.fpsNum >= 0.0 ? 0xFFF87171 : 0xFF64748B));
+        if (bubbleBg != null) bubbleBg.setStroke(dpPx(2), ring);
+        tvBubbleFps.setTextColor(s.fpsNum >= 0.0 ? ring : 0xFFE2E8F0);
+    }
+
+    private void removeBubbleSafe() {
+        if (bubbleView != null && wm != null) {
+            try { wm.removeView(bubbleView); } catch (Exception ignored) {}
+        }
+        bubbleView = null; tvBubbleFps = null; tvBubbleSub = null; bubbleBg = null; bubbleParams = null;
+    }
+
+    private void recordHist(double cpu, double gpu, double watt) {
+        float c = (float) Math.max(0.0, Math.min(100.0, cpu));
+        float g = (float) Math.max(0.0, Math.min(100.0, gpu));
+        float w = (float) Math.max(0.0, watt);
+        if (histCount < HIST_MAX) {
+            cpuHist[histCount] = c; gpuHist[histCount] = g; wattHist[histCount] = w; histCount++;
+        } else {
+            System.arraycopy(cpuHist, 1, cpuHist, 0, HIST_MAX - 1);
+            System.arraycopy(gpuHist, 1, gpuHist, 0, HIST_MAX - 1);
+            System.arraycopy(wattHist, 1, wattHist, 0, HIST_MAX - 1);
+            cpuHist[HIST_MAX - 1] = c; gpuHist[HIST_MAX - 1] = g; wattHist[HIST_MAX - 1] = w;
+        }
+        if (miniGraphView != null) miniGraphView.setSeries(cpuHist, gpuHist, wattHist, histCount);
+    }
+
+    private CharSequence buildLegendText(HudSample s) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        appendColored(sb, "⚡CPU ", 0xFF38BDF8, true);
+        appendColored(sb, String.format(Locale.US, "%.0f%% %s  ", s.cpuPct, fmtDelta(s.dCpu, "%")), deltaColor(s.dCpu, 0.5), false);
+        appendColored(sb, "🎨GPU ", 0xFFC084FC, true);
+        appendColored(sb, String.format(Locale.US, "%.0f%% %s  ", s.gpuPct, fmtDelta(s.dGpu, "%")), deltaColor(s.dGpu, 0.5), false);
+        appendColored(sb, "🔋", 0xFFFB923C, true);
+        appendColored(sb, String.format(Locale.US, "%.2fW %s", s.powerWMag, fmtDeltaW(s.dW)), deltaColor(s.dW, 0.05), false);
+        return sb;
+    }
+
+    private static void appendColored(android.text.SpannableStringBuilder sb, String txt, int col, boolean bold) {
+        int st = sb.length(); sb.append(txt); int en = sb.length();
+        sb.setSpan(new android.text.style.ForegroundColorSpan(col), st, en, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (bold) sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, en, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    private static String fmtDelta(double d, String u) {
+        if (Math.abs(d) < 0.05) return "•0.0" + u;
+        return String.format(Locale.US, "%s%+.1f%s", d > 0 ? "▲" : "▼", d, u);
+    }
+
+    private static String fmtDeltaW(double d) {
+        if (Math.abs(d) < 0.01) return "•0.00W";
+        return String.format(Locale.US, "%s%+.2fW", d > 0 ? "▲" : "▼", d);
+    }
+
+    private static int deltaColor(double d, double eps) {
+        return d > eps ? 0xFFFB7185 : (d < -eps ? 0xFF4ADE80 : 0xFFCBD5E1);
+    }
+
+    private static String parseSectionFirstLine(String batch, String marker) {
+        if (batch == null) return "";
+        boolean hit = false;
+        for (String line : batch.split("\\r?\\n")) {
+            String t = line.trim();
+            if (marker.equals(t)) { hit = true; continue; }
+            if (hit && t.startsWith("---")) break;
+            if (hit && !t.isEmpty()) return t;
+        }
+        return "";
+    }
+
+    private static final class HudSample {
+        final CharSequence hudText;
+        final String fpsStr;
+        final double fpsNum;
+        final int hz;
+        final double cpuPct, gpuPct, powerWMag, dCpu, dGpu, dW;
+        HudSample(CharSequence hudText, String fpsStr, double fpsNum, int hz,
+                  double cpuPct, double gpuPct, double powerWMag, double dCpu, double dGpu, double dW) {
+            this.hudText = hudText; this.fpsStr = fpsStr; this.fpsNum = fpsNum; this.hz = hz;
+            this.cpuPct = cpuPct; this.gpuPct = gpuPct; this.powerWMag = powerWMag;
+            this.dCpu = dCpu; this.dGpu = dGpu; this.dW = dW;
+        }
+    }
+
+    private static final class MiniTrendView extends android.view.View {
+        private final float dp;
+        private final android.graphics.Paint bgP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint bdP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint grP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint lnP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint flP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint dtP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint txP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint wxP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rc = new android.graphics.RectF();
+        private final android.graphics.Path lp = new android.graphics.Path();
+        private final android.graphics.Path fp = new android.graphics.Path();
+        private float[] cpu, gpu, watt;
+        private int count = 0;
+
+        MiniTrendView(android.content.Context ctx) {
+            super(ctx);
+            dp = ctx.getResources().getDisplayMetrics().density;
+            bgP.setColor(0xB3020617);
+            bdP.setStyle(android.graphics.Paint.Style.STROKE); bdP.setStrokeWidth(dp); bdP.setColor(0xFF334155);
+            grP.setStyle(android.graphics.Paint.Style.STROKE); grP.setStrokeWidth(dp * 0.7f); grP.setColor(0xFF1E293B);
+            lnP.setStyle(android.graphics.Paint.Style.STROKE); lnP.setStrokeWidth(dp * 1.6f); lnP.setStrokeJoin(android.graphics.Paint.Join.ROUND); lnP.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            flP.setStyle(android.graphics.Paint.Style.FILL);
+            dtP.setStyle(android.graphics.Paint.Style.FILL);
+            txP.setColor(0x9994A3B8); txP.setTextSize(dp * 7.5f);
+            wxP.setColor(0xCCFB923C); wxP.setTextSize(dp * 7.5f); wxP.setTextAlign(android.graphics.Paint.Align.RIGHT);
+        }
+
+        void setSeries(float[] c, float[] g, float[] w, int n) {
+            cpu = c; gpu = g; watt = w; count = n; invalidate();
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            if (w < 8f || h < 8f) return;
+            float l = dp, t = dp, r = w - dp, b = h - dp, cw = r - l, ch = b - t;
+            rc.set(l, t, r, b);
+            cv.drawRoundRect(rc, dp * 6f, dp * 6f, bgP);
+            cv.drawRoundRect(rc, dp * 6f, dp * 6f, bdP);
+            for (int i = 1; i <= 3; i++) {
+                float gy = t + ch * (i / 4f);
+                cv.drawLine(l, gy, r, gy, grP);
+            }
+            float maxW = 8f;
+            if (watt != null) {
+                for (int i = 0; i < count; i++) if (watt[i] * 1.15f > maxW) maxW = watt[i] * 1.15f;
+            }
+            if (count >= 2 && cpu != null && gpu != null && watt != null) {
+                drawLine(cv, cpu, 100f, l, t, cw, ch, b, 0xFF38BDF8, 0x2638BDF8);
+                drawLine(cv, gpu, 100f, l, t, cw, ch, b, 0xFFC084FC, 0x26C084FC);
+                drawLine(cv, watt, maxW, l, t, cw, ch, b, 0xFFFB923C, 0x26FB923C);
+            }
+            cv.drawText("100%", l + dp * 3f, t + dp * 9f, txP);
+            cv.drawText(String.format(Locale.US, "%.0fW", maxW), r - dp * 3f, t + dp * 9f, wxP);
+        }
+
+        private void drawLine(android.graphics.Canvas cv, float[] d, float mx,
+                              float l, float t, float cw, float ch, float b, int sc, int fc) {
+            float step = cw / Math.max(1, count - 1), lx = l, ly = b;
+            lp.reset(); fp.reset();
+            for (int i = 0; i < count; i++) {
+                float x = l + i * step;
+                float n = Math.max(0f, Math.min(1f, d[i] / Math.max(1f, mx)));
+                float y = b - n * (ch - dp * 4f) - dp * 2f;
+                if (i == 0) { lp.moveTo(x, y); fp.moveTo(x, b); fp.lineTo(x, y); }
+                else { lp.lineTo(x, y); fp.lineTo(x, y); }
+                lx = x; ly = y;
+            }
+            fp.lineTo(lx, b); fp.close();
+            flP.setColor(fc); cv.drawPath(fp, flP);
+            lnP.setColor(sc); cv.drawPath(lp, lnP);
+            dtP.setColor(sc); cv.drawCircle(lx, ly, dp * 2.3f, dtP);
+        }
     }
 }
