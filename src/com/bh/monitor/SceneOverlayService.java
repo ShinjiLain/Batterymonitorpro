@@ -529,7 +529,6 @@ public class SceneOverlayService extends Service {
             appendColored(b, String.format(Locale.US, "BAT %d%%", s.socPct), cleanTheme ? 0xFFFBBF24 : 0xFF805000, true);
             return b;
         }
-        b.append(buildPerformanceMetricsLine(s.fpsNum, s.hz, System.currentTimeMillis())).append("\n");
         appendColored(b, String.format(Locale.US, "FPS %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
         appendColored(b, String.format(Locale.US, "CPU %5.1f%% @ %.0f MHz", s.cpuPct, s.cpuFreqMhz), cleanTheme ? materialPrimary : 0xFF075B78, true);
         appendColored(b, "   │   ", cleanTheme ? 0xFF64748B : 0xFF426B65, false);
