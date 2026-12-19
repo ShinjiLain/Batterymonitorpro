@@ -511,7 +511,7 @@ public class SceneOverlayService extends Service {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = cleanTheme ? (s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171)) : (s.fpsNum >= 55 ? 0xFF087A43 : (s.fpsNum >= 30 ? 0xFF9A5B00 : 0xFFB42335));
         if (hudMode == MODE_STRIP) {
-            appendColored(b, String.format(Locale.US, "FPS (SF) %s", s.fpsStr), fpsColor, true);
+            appendColored(b, String.format(Locale.US, "FPS (SF/Display) %s", s.fpsStr), fpsColor, true);
             appendColored(b, "  │  ", cleanTheme ? 0xFF94A3B8 : 0xFF426B65, false);
             appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), cleanTheme ? materialPrimary : 0xFF075B78, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
@@ -519,7 +519,7 @@ public class SceneOverlayService extends Service {
             return b;
         }
         if (hudMode == MODE_MINI) {
-            appendColored(b, String.format(Locale.US, "FPS (SF) %s / %dHz", s.fpsStr, s.hz), fpsColor, true);
+            appendColored(b, String.format(Locale.US, "FPS (SF/Display) %s / %dHz", s.fpsStr, s.hz), fpsColor, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
             appendColored(b, String.format(Locale.US, "CPU %.0f%%\n", s.cpuPct), cleanTheme ? 0xFF7DD3FC : 0xFF075B78, true);
             appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), cleanTheme ? 0xFFD8B4FE : 0xFF5C3B91, true);
@@ -527,7 +527,7 @@ public class SceneOverlayService extends Service {
             appendColored(b, String.format(Locale.US, "BAT %d%%", s.socPct), cleanTheme ? 0xFFFBBF24 : 0xFF805000, true);
             return b;
         }
-        appendColored(b, String.format(Locale.US, "FPS (SF) %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
+        appendColored(b, String.format(Locale.US, "FPS (SF/Display) %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
         appendColored(b, String.format(Locale.US, "CPU %5.1f%% @ %.0f MHz", s.cpuPct, s.cpuFreqMhz), cleanTheme ? materialPrimary : 0xFF075B78, true);
         appendColored(b, "   │   ", cleanTheme ? 0xFF64748B : 0xFF426B65, false);
         appendColored(b, String.format(Locale.US, "GPU %5.1f%% @ %.0f MHz\n", s.gpuPct, s.gpuFreqMhz), cleanTheme ? materialSecondary : 0xFF5C3B91, true);
@@ -860,18 +860,18 @@ public class SceneOverlayService extends Service {
         GpuInfo gpu = parseGpu(batch);
         BatInfo bat = parseBat(batch);
         String realFps;
-        if (sfTimestatsEnabled) {
-            if (now - lastFpsDumpMs >= 2000L) {
-                lastFpsDumpMs = now;
-                String sfDump = shell.exec("dumpsys SurfaceFlinger --timestats -dump 2>/dev/null", 3500L);
-                surfaceFlingerFps = parseSurfaceFlingerFps(sfDump, lastPkg, now);
-            }
-            realFps = surfaceFlingerFps >= 0.0
-                    ? String.format(Locale.US, "%.1f", surfaceFlingerFps) : "--";
+        if (sfTimestatsEnabled && now - lastFpsDumpMs >= 2000L) {
+            lastFpsDumpMs = now;
+            String sfDump = shell.exec("dumpsys SurfaceFlinger --timestats -dump 2>/dev/null", 3500L);
+            surfaceFlingerFps = parseSurfaceFlingerFps(sfDump, lastPkg, now);
+        }
+        if (sfTimestatsEnabled && surfaceFlingerFps >= 0.0) {
+            realFps = String.format(Locale.US, "%.1f", surfaceFlingerFps);
         } else {
-            // Do not relabel display-controller FPS as game FPS if SurfaceFlinger
-            // per-layer statistics are unavailable on this firmware.
-            realFps = "--";
+            // Compatibility fallback: some HyperOS builds do not expose the
+            // SurfaceFlinger timestats format. Show the kernel display FPS
+            // rather than leaving the HUD blank; this is display FPS, not per-app FPS.
+            realFps = parseMeasuredFpsSafe(batch);
         }
         int realHz = parseDynamicHzSafe(batch, currentRefreshHz);
         double fpsNum = -1.0;
@@ -912,7 +912,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, String.format(Locale.US, "%.0f°C", bat.tempC), tempCol, true);
         } else if (hudMode == MODE_MINI) {
             // Baris 1: Game / Display / Touch
-            appendColored(sb, "🎮 SF ", fpsCol, true);
+            appendColored(sb, "🎮 FPS ", fpsCol, true);
             appendColored(sb, realFps + " fps", fpsCol, true);
             appendColored(sb, " (" + realHz + "Hz) · ", 0xFF94A3B8, false);
             appendColored(sb, "👆" + touchLabel, tCol, true);
@@ -933,7 +933,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, "👆" + touchLabel, tCol, true);
             appendColored(sb, ")\n", 0xFFE2E8F0, false);
 
-            appendColored(sb, "🎮 FPS (SF) : ", 0xFF4ADE80, true);
+            appendColored(sb, "🎮 FPS (SF/Display) : ", 0xFF4ADE80, true);
             appendColored(sb, realFps + " fps", fpsCol, true);
             appendColored(sb, " (" + realHz + "Hz)\n", 0xFFCBD5E1, false);
 
