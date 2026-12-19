@@ -497,32 +497,32 @@ public class SceneOverlayService extends Service {
 
     private CharSequence buildCleanHudText(HudSample s) {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
-        int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
+        int fpsColor = cleanTheme ? (s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171)) : (s.fpsNum >= 55 ? 0xFF087A43 : (s.fpsNum >= 30 ? 0xFF9A5B00 : 0xFFB42335));
         if (hudMode == MODE_STRIP) {
             appendColored(b, String.format(Locale.US, "FPS %s", s.fpsStr), fpsColor, true);
+            appendColored(b, "  │  ", cleanTheme ? 0xFF94A3B8 : 0xFF426B65, false);
+            appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), cleanTheme ? materialPrimary : 0xFF075B78, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
-            appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), materialPrimary, true);
-            appendColored(b, "  │  ", 0xFF94A3B8, false);
-            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), materialSecondary, true);
+            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), cleanTheme ? materialSecondary : 0xFF5C3B91, true);
             return b;
         }
         if (hudMode == MODE_MINI) {
             appendColored(b, String.format(Locale.US, "FPS %s / %dHz", s.fpsStr, s.hz), fpsColor, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
-            appendColored(b, String.format(Locale.US, "CPU %.0f%%\n", s.cpuPct), 0xFF7DD3FC, true);
-            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), 0xFFD8B4FE, true);
+            appendColored(b, String.format(Locale.US, "CPU %.0f%%\n", s.cpuPct), cleanTheme ? 0xFF7DD3FC : 0xFF075B78, true);
+            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), cleanTheme ? 0xFFD8B4FE : 0xFF5C3B91, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
-            appendColored(b, String.format(Locale.US, "BAT %d%%", s.socPct), 0xFFFBBF24, true);
+            appendColored(b, String.format(Locale.US, "BAT %d%%", s.socPct), cleanTheme ? 0xFFFBBF24 : 0xFF805000, true);
             return b;
         }
         appendColored(b, String.format(Locale.US, "FPS %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
-        appendColored(b, String.format(Locale.US, "CPU %5.1f%% @ %.0f MHz", s.cpuPct, s.cpuFreqMhz), materialPrimary, true);
+        appendColored(b, String.format(Locale.US, "CPU %5.1f%% @ %.0f MHz", s.cpuPct, s.cpuFreqMhz), cleanTheme ? materialPrimary : 0xFF075B78, true);
+        appendColored(b, "   │   ", cleanTheme ? 0xFF64748B : 0xFF426B65, false);
+        appendColored(b, String.format(Locale.US, "GPU %5.1f%% @ %.0f MHz\n", s.gpuPct, s.gpuFreqMhz), cleanTheme ? materialSecondary : 0xFF5C3B91, true);
+        appendColored(b, String.format(Locale.US, "RAM %5.1f%%", s.ramPct), cleanTheme ? 0xFFBFDBFE : 0xFF155E45, true);
         appendColored(b, "   │   ", 0xFF64748B, false);
-        appendColored(b, String.format(Locale.US, "GPU %5.1f%% @ %.0f MHz\n", s.gpuPct, s.gpuFreqMhz), materialSecondary, true);
-        appendColored(b, String.format(Locale.US, "RAM %5.1f%%", s.ramPct), 0xFFBFDBFE, true);
-        appendColored(b, "   │   ", 0xFF64748B, false);
-        appendColored(b, String.format(Locale.US, "PWR %6.2fW\n", s.powerWMag), 0xFFFED7AA, true);
-        appendColored(b, String.format(Locale.US, "BAT %3d%% | %.2f V | %+.0f mA | %.2f W | %.1f °C", s.socPct, s.voltageV, s.currentMa, s.powerWMag, s.tempC), 0xFFFBBF24, true);
+        appendColored(b, String.format(Locale.US, "PWR %6.2fW\n", s.powerWMag), cleanTheme ? 0xFFFED7AA : 0xFF854A12, true);
+        appendColored(b, String.format(Locale.US, "BAT %3d%% | %.2f V | %+.0f mA | %.2f W | %.1f °C", s.socPct, s.voltageV, s.currentMa, s.powerWMag, s.tempC), cleanTheme ? 0xFFFBBF24 : 0xFF805000, true);
         return b;
     }
 
@@ -1637,19 +1637,19 @@ public class SceneOverlayService extends Service {
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                 cleanTheme ? new int[]{0xF52B3548, 0xF51E293B, 0xF5263449}
-                           : new int[]{0xF532709C, 0xF21C4E78, 0xF0326D98});
+                           : new int[]{0xF7D9FFF4, 0xF3A8E8D2, 0xF05CCB9A, 0xF03A9E91});
         int rad = cleanTheme ? dpPx(18) : ((hudMode == MODE_STRIP) ? dpPx(16) : dpPx(13));
         bg.setCornerRadius(rad);
-        bg.setStroke(dpPx(1), cleanTheme ? 0xFF9DBED5 : 0xFFE1F4FF);
+        bg.setStroke(dpPx(2), cleanTheme ? 0xFF9DBED5 : 0xFFF2FFF9);
         hudView.setBackground(bg);
         if (tvTitle != null) {
-            tvTitle.setTextColor(cleanTheme ? materialOnSurface : 0xFFF2FAFF);
+            tvTitle.setTextColor(cleanTheme ? materialOnSurface : 0xFF103B3B);
             tvTitle.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-            tvTitle.setShadowLayer(dpPx(1), 0, dpPx(1), cleanTheme ? 0xFFFFFFFF : 0xFF17456A);
+            tvTitle.setShadowLayer(dpPx(1), 0, dpPx(1), 0xFFFFFFFF);
             if (cleanTheme) {
                 android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0xFF3A536B, 0xFF263449, 0xFF1E293B});
+                        new int[]{0xFFFFFFFF, 0xFFE4FFF5, 0xFF9BE5C8});
                 titleBg.setCornerRadius(dpPx(8));
                 titleBg.setStroke(dpPx(1), materialOutline);
                 tvTitle.setBackground(titleBg); tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
@@ -1666,8 +1666,10 @@ public class SceneOverlayService extends Service {
             } else {
                 tvHud.setBackground(null); tvHud.setPadding(dpPx(3), dpPx(3), dpPx(3), dpPx(3));
             }
-            tvHud.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-            tvHud.setLineSpacing(dpPx(2), 1.0f);
+            tvHud.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+            tvHud.setTextColor(cleanTheme ? materialOnSurface : 0xFF103B3B);
+            tvHud.setShadowLayer(dpPx(0.6f), 0, dpPx(0.5f), cleanTheme ? 0x00000000 : 0xFFFFFFFF);
+            tvHud.setLineSpacing(dpPx(3), 1.04f);
         }
         applyAeroControls();
         hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
@@ -1679,11 +1681,12 @@ public class SceneOverlayService extends Service {
         if (tv == null) return;
         android.graphics.drawable.GradientDrawable button = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFFFFFFF, 0xFFE8F6FF, 0xFFB8D9EF, 0xFFDCEFFC});
-        button.setCornerRadius(dpPx(5)); button.setStroke(dpPx(1), 0xFF8FB6D1);
+                new int[]{0xFFFFFFFF, 0xFFF0FFF9, 0xFFB8F2D8, 0xFF77CFAF});
+        button.setCornerRadius(dpPx(7)); button.setStroke(dpPx(1), 0xFF4B9D87);
         tv.setBackground(button);
         tv.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-        tv.setShadowLayer(dpPx(1), 0, dpPx(1), 0xFFFFFFFF);
+        tv.setTextColor(0xFF123C3A);
+        tv.setShadowLayer(dpPx(0.7f), 0, dpPx(0.5f), 0xFFFFFFFF);
     }
 
     private void applyAeroControls() {
