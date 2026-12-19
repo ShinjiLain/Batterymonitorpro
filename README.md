@@ -165,3 +165,12 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Statistik ZRAM tetap memakai field `mm_stat` dalam byte, dengan perhitungan rasio berdasarkan mem_used_total. Nilai tidak disamakan dengan ukuran disk virtual.
 * Tidak melakukan perubahan konfigurasi swap/ZRAM secara otomatis. Penulisan ke parameter kernel perlu validasi khusus per perangkat dan pemulihan.
 * Pengujian perlu dilakukan di perangkat fisik; nilai RAM, swap, ZRAM dan storage harus dibandingkan dengan `/proc/meminfo`, `/proc/swaps`, `/sys/block/zram0/mm_stat`, dan `/proc/partitions`.
+
+
+## Fitur 2.9.0 — Memory Test Lab
+
+* Benchmark alokasi heap aplikasi dengan pola data deterministik, checksum, durasi, dan throughput.
+* Batas alokasi maksimum 48 MiB atau 1/12 heap maksimum aplikasi; menyesuaikan batas heap runtime.
+* Semua blok memori dilepas setelah pengujian dan hasil heap sesudah test dilaporkan.
+* Tidak memerlukan root dan tidak menulis ke RAM kernel, ZRAM, SWAP, PSI, atau parameter sistem.
+* Hasil adalah benchmark heap proses aplikasi, bukan bandwidth RAM fisik dan bukan stress test seluruh perangkat.
