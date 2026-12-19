@@ -215,6 +215,11 @@ body{padding-bottom:124px}
       <button class="sbtn cyan" style="margin-top:8px" id="storageTestButton" onclick="runStorageBenchmark(16)">Jalankan Storage Test · 16 MiB</button>
       <button class="sbtn" style="margin-top:6px" onclick="runStorageBenchmark(64)">Extended Test · 64 MiB</button>
       <div id="storageTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
+      <div class="sec-sep" style="margin-top:12px">ZRAM CONTROL / DIAGNOSTICS</div>
+      <div style="color:var(--mut);font-size:10px;line-height:1.5">Baca algoritma, disk limit, status swap, dan mm_stat. Penggantian algoritma hanya diizinkan jika zRAM belum diinisialisasi dan tidak aktif; aplikasi tidak akan swapoff atau reset zRAM.</div>
+      <button class="sbtn cyan" style="margin-top:8px" onclick="inspectZram()">Scan ZRAM</button>
+      <button class="sbtn red" style="margin-top:6px" onclick="changeZramAlgorithm()">Ubah Algoritma ZRAM (Root)</button>
+      <div id="zramControlResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum dipindai.</div>
       <div id="tuningResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Root tuning siap dipindai. Perubahan CPU dibatasi pada node cpufreq yang terdeteksi dan didukung kernel; perubahan memerlukan konfirmasi. GPU/thermal tetap read-only.</div>
     </div></div>
     <div class="card c-orange"><div class="card-h">Tools &amp; Diagnostics</div><div class="card-b">
@@ -1736,6 +1741,30 @@ body{padding-bottom:124px}
       "<br><b>SHA-256:</b> "+esc(d.sha256||"N/A")+
       "<br><b>Cleanup:</b> "+(d.cleanup?"Berhasil":"Perlu pemeriksaan")+
       "<br><small>"+esc(d.scope||d.error||"")+"</small>";
+  };
+  window.inspectZram = function(){
+    var r=$("zramControlResult");if(!hasBridge){r.textContent="Root control hanya tersedia di aplikasi Android.";return;}
+    r.textContent="Membaca /sys/block/zram0 dan /proc/swaps...";
+    AndroidBridge.inspectZram();
+  };
+  window.onZramInspection = function(raw){
+    var d={};try{d=JSON.parse(raw||"{}");}catch(e){}
+    $("zramControlResult").innerHTML="<b>Root/device:</b> "+(d.available?"Tersedia":"Tidak tersedia")+
+      "<br><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>"+esc(d.raw||"Tidak ada data")+"</pre>";
+  };
+  window.changeZramAlgorithm = function(){
+    if(!hasBridge){$("zramControlResult").textContent="Root control hanya tersedia di Android.";return;}
+    var name=prompt("Masukkan nama algoritma yang muncul di hasil Scan ZRAM, misalnya lz4 atau zstd:");
+    if(!name)return;
+    name=name.trim();
+    if(!/^[A-Za-z0-9_-]{1,32}$/.test(name)){alert("Nama algoritma tidak valid.");return;}
+    if(!confirm("Terapkan algoritma "+name+"? Hanya dapat dilakukan saat zRAM tidak aktif dan disksize=0. Tidak ada swapoff/reset otomatis."))return;
+    $("zramControlResult").textContent="Memeriksa status zRAM dan validasi kernel...";
+    AndroidBridge.setZramAlgorithm(name);
+  };
+  window.onZramWriteResult = function(raw){
+    var result="";try{result=JSON.parse(raw||"\"\"");}catch(e){result=raw||"";}
+    $("zramControlResult").textContent="Hasil perubahan: "+result;
   };
   window.runRootDiagnostics = function(){
     if(!hasBridge){ $("rootDiagnosticsResult").textContent="Test root hanya tersedia di aplikasi Android."; return; }
