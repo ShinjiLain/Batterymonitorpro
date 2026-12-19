@@ -165,7 +165,7 @@ public class RootShell {
             } catch (Exception e) {
                 future.cancel(true);
                 closeSessionLocked();
-                lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+                lastError = e.getClass().getSimpleName() + ": " + (e.getMessage() == null ? "perintah root melewati batas waktu" : e.getMessage());
                 return "__ERR__:" + lastError;
             }
         }
