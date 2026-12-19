@@ -210,6 +210,11 @@ body{padding-bottom:124px}
       <div style="color:var(--mut);font-size:10px;line-height:1.5">Benchmark heap aplikasi maksimal 48 MiB atau 1/12 heap maksimum. Tidak mengubah RAM sistem, ZRAM, SWAP, atau parameter kernel.</div>
       <button class="sbtn cyan" style="margin-top:8px" id="memoryTestButton" onclick="runMemoryTest()">Jalankan Memory Test</button>
       <div id="memoryTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
+      <div class="sec-sep" style="margin-top:12px">STORAGE READ / WRITE BENCHMARK</div>
+      <div style="color:var(--mut);font-size:10px;line-height:1.5">Tes sequential write + fsync + read dengan SHA-256. File sementara berada di cache privat aplikasi dan dihapus otomatis. Maksimal 64 MiB.</div>
+      <button class="sbtn cyan" style="margin-top:8px" id="storageTestButton" onclick="runStorageBenchmark(16)">Jalankan Storage Test · 16 MiB</button>
+      <button class="sbtn" style="margin-top:6px" onclick="runStorageBenchmark(64)">Extended Test · 64 MiB</button>
+      <div id="storageTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
       <div id="tuningResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Root tuning siap dipindai. Perubahan CPU dibatasi pada node cpufreq yang terdeteksi dan didukung kernel; perubahan memerlukan konfirmasi. GPU/thermal tetap read-only.</div>
     </div></div>
     <div class="card c-orange"><div class="card-h">Tools &amp; Diagnostics</div><div class="card-b">
@@ -1712,6 +1717,25 @@ body{padding-bottom:124px}
     h+="<br><small>"+esc(d.scope||"")+"</small>";
     if(d.allocationError||d.error)h+="<br><span style='color:#f87171'>"+esc(d.allocationError||d.error)+"</span>";
     r.innerHTML=h;
+  };
+  window.runStorageBenchmark = function(size){
+    var b=$("storageTestButton"), r=$("storageTestResult");
+    if(!hasBridge){r.textContent="Storage test hanya tersedia di aplikasi Android.";return;}
+    if(!confirm("Tulis lalu baca file sementara "+size+" MiB di cache privat aplikasi? File akan dihapus setelah tes."))return;
+    if(b){b.disabled=true;b.textContent="Storage test berjalan...";}
+    r.textContent="Menulis data, fsync, membaca ulang, menghitung SHA-256...";
+    AndroidBridge.runStorageBenchmark(size);
+  };
+  window.onStorageBenchmarkResult = function(raw){
+    var d={};try{d=JSON.parse(raw||"{}");}catch(e){}
+    var b=$("storageTestButton");if(b){b.disabled=false;b.textContent="Jalankan Storage Test · 16 MiB";}
+    var r=$("storageTestResult");
+    r.innerHTML="<b>Status:</b> "+(d.ok?"LULUS":"GAGAL")+
+      "<br><b>Write:</b> "+Number(d.writeMiBps||0).toFixed(1)+" MiB/s · "+Number(d.writeMs||0).toFixed(1)+" ms"+
+      "<br><b>Read:</b> "+Number(d.readMiBps||0).toFixed(1)+" MiB/s · "+Number(d.readMs||0).toFixed(1)+" ms"+
+      "<br><b>SHA-256:</b> "+esc(d.sha256||"N/A")+
+      "<br><b>Cleanup:</b> "+(d.cleanup?"Berhasil":"Perlu pemeriksaan")+
+      "<br><small>"+esc(d.scope||d.error||"")+"</small>";
   };
   window.runRootDiagnostics = function(){
     if(!hasBridge){ $("rootDiagnosticsResult").textContent="Test root hanya tersedia di aplikasi Android."; return; }
