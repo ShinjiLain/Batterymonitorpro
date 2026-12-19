@@ -22,19 +22,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class SceneOverlayService extends Service {
 
-    public static final String ACTION_START = "com.bh.monitor.action.START_HUD";
-    public static final String ACTION_STOP = "com.bh.monitor.action.STOP_HUD";
-    public static final String ACTION_SET_FPS = "com.bh.monitor.action.SET_FPS";
-    public static final String ACTION_SET_TOUCH_500 = "com.bh.monitor.action.SET_TOUCH_500";
+    public static final String ACTION_START = "com.bh.monitor.v130.START_HUD";
+    public static final String ACTION_STOP = "com.bh.monitor.v130.STOP_HUD";
+    public static final String ACTION_SET_FPS = "com.bh.monitor.v130.SET_FPS";
+    public static final String ACTION_SET_TOUCH_500 = "com.bh.monitor.v130.SET_TOUCH_500";
     public static final String EXTRA_FPS = "fps";
     public static final String EXTRA_ENABLE = "enable";
 
-    private static final String CHANNEL_ID = "bh_scene_hud";
+    private static final String CHANNEL_ID = "bh_scene_hud_130";
     private static final long POLL_MS = 500L;
 
     private WindowManager wm;
     private View hudView;
     private TextView tvHud;
+    private TextView tvTitle;
     private WindowManager.LayoutParams params;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -65,13 +66,16 @@ public class SceneOverlayService extends Service {
                                     if (tvHud != null) {
                                         tvHud.setText(text);
                                     }
+                                    if (tvTitle != null) {
+                                        tvTitle.setText("SCENE v1.3");
+                                    }
                                 }
                             });
                         } finally {
                             pollingBusy.set(false);
                         }
                     }
-                }, "bh-hud-poll").start();
+                }, "bh-hud-130").start();
             }
             handler.postDelayed(this, POLL_MS);
         }
@@ -83,7 +87,7 @@ public class SceneOverlayService extends Service {
         shell = new RootShell();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         createChannel();
-        startForeground(4041, buildNotification("Scene HUD aktif"));
+        startForeground(4042, buildNotification("Scene HUD v1.3.0 aktif"));
         if (Settings.canDrawOverlays(this)) {
             attachOverlay();
             handler.post(pollRunnable);
@@ -100,24 +104,26 @@ public class SceneOverlayService extends Service {
                 stopSelf();
                 return START_NOT_STICKY;
             } else if (ACTION_SET_FPS.equals(act)) {
-                int hz = intent.getIntExtra(EXTRA_FPS, 120);
-                applyRefreshRate(hz);
+                applyRefreshRate(intent.getIntExtra(EXTRA_FPS, 120));
             } else if (ACTION_SET_TOUCH_500.equals(act)) {
-                boolean enable = intent.getBooleanExtra(EXTRA_ENABLE, true);
-                applyTouchSampling500(enable);
+                applyTouchSampling500(intent.getBooleanExtra(EXTRA_ENABLE, true));
             }
         }
         return START_STICKY;
     }
 
     private void attachOverlay() {
-        LayoutInflater inflater = LayoutInflater.from(this);
-        View root = inflater.inflate(R.layout.scene_hud_overlay, null);
-
+        removeOverlaySafe();
+        View root = LayoutInflater.from(this).inflate(R.layout.scene_hud_overlay, null);
         hudView = root;
+        tvTitle = root.findViewById(R.id.tv_hud_title);
         tvHud = root.findViewById(R.id.tv_hud_body);
-        tvHud.setText("Memuat telemetri Scene...");
-
+        if (tvTitle != null) {
+            tvTitle.setText("SCENE v1.3");
+        }
+        if (tvHud != null) {
+            tvHud.setText("Memuat telemetri v1.3.0...");
+        }
         bindHudControls(root);
 
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -141,46 +147,20 @@ public class SceneOverlayService extends Service {
     }
 
     private void bindHudControls(View root) {
-        View btn60 = root.findViewById(R.id.btn_hud_60);
-        View btn90 = root.findViewById(R.id.btn_hud_90);
-        View btn120 = root.findViewById(R.id.btn_hud_120);
-        View btn500 = root.findViewById(R.id.btn_hud_500hz);
-        View btnMini = root.findViewById(R.id.btn_hud_mini);
-        View btnClose = root.findViewById(R.id.btn_hud_close);
+        bindHz(root, R.id.btn_hud_60, 60);
+        bindHz(root, R.id.btn_hud_90, 90);
+        bindHz(root, R.id.btn_hud_120, 120);
 
-        if (btn60 != null) {
-            btn60.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    applyRefreshRate(60);
-                }
-            });
-        }
-        if (btn90 != null) {
-            btn90.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    applyRefreshRate(90);
-                }
-            });
-        }
-        if (btn120 != null) {
-            btn120.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    applyRefreshRate(120);
-                }
-            });
-        }
+        View btn500 = root.findViewById(R.id.btn_hud_500hz);
         if (btn500 != null) {
             btn500.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    boolean nextEnable = !"touch:500Hz*".equals(lastTouchStatus);
-                    applyTouchSampling500(nextEnable);
+                    applyTouchSampling500(!"touch:500Hz*".equals(lastTouchStatus));
                 }
             });
         }
+        View btnMini = root.findViewById(R.id.btn_hud_mini);
         if (btnMini != null) {
             btnMini.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -192,6 +172,7 @@ public class SceneOverlayService extends Service {
                 }
             });
         }
+        View btnClose = root.findViewById(R.id.btn_hud_close);
         if (btnClose != null) {
             btnClose.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -202,10 +183,20 @@ public class SceneOverlayService extends Service {
         }
     }
 
-    private void attachDragListener(View dragTarget) {
-        if (dragTarget == null) {
-            return;
+    private void bindHz(View root, int id, final int hz) {
+        View b = root.findViewById(id);
+        if (b != null) {
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    applyRefreshRate(hz);
+                }
+            });
         }
+    }
+
+    private void attachDragListener(View dragTarget) {
+        if (dragTarget == null) return;
         dragTarget.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downRawX, downRawY;
@@ -224,9 +215,7 @@ public class SceneOverlayService extends Service {
                     case MotionEvent.ACTION_MOVE:
                         int dx = Math.round(e.getRawX() - downRawX);
                         int dy = Math.round(e.getRawY() - downRawY);
-                        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
-                            moved = true;
-                        }
+                        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
                         params.x = Math.max(0, startX + dx);
                         params.y = Math.max(0, startY + dy);
                         wm.updateViewLayout(hudView, params);
@@ -235,9 +224,7 @@ public class SceneOverlayService extends Service {
                         if (moved) {
                             int screenW = getResources().getDisplayMetrics().widthPixels;
                             int w = hudView.getWidth();
-                            params.x = (params.x + w / 2 < screenW / 2)
-                                    ? 12
-                                    : Math.max(12, screenW - w - 12);
+                            params.x = (params.x + w / 2 < screenW / 2) ? 12 : Math.max(12, screenW - w - 12);
                             wm.updateViewLayout(hudView, params);
                         }
                         return true;
@@ -257,24 +244,16 @@ public class SceneOverlayService extends Service {
                     1200L
             );
             String parsed = extractPackage(pkgOut);
-            if (!parsed.isEmpty()) {
-                lastPkg = parsed;
-            }
+            if (!parsed.isEmpty()) lastPkg = parsed;
         }
 
         String batch = shell.exec(
                 "cat /proc/meminfo 2>/dev/null | head -n 3; "
                         + "echo '---CPU---'; cat /proc/stat 2>/dev/null | grep -E '^cpu[0-9]+ '; "
-                        + "echo '---FREQ---'; for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do "
-                        + "[ -r \"$c\" ] && printf '%s:%s ' \"${c%/cpufreq/*}\" \"$(cat $c 2>/dev/null)\"; done; echo; "
-                        + "echo '---GPU---'; "
-                        + "cat /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null; "
+                        + "echo '---GPU---'; cat /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null; "
                         + "cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq 2>/dev/null; "
-                        + "echo '---BAT---'; "
-                        + "p=/sys/class/power_supply/battery; "
-                        + "printf '%s|%s|%s|%s\\n' \"$(cat $p/voltage_now 2>/dev/null)\" \"$(cat $p/current_now 2>/dev/null)\" \"$(cat $p/temp 2>/dev/null)\" \"$(cat $p/capacity 2>/dev/null)\"; "
-                        + "echo '---FPS---'; dumpsys SurfaceFlinger --latency-clear 2>/dev/null >/dev/null; "
-                        + "cmd display get-displays 2>/dev/null | head -n 3",
+                        + "echo '---BAT---'; p=/sys/class/power_supply/battery; "
+                        + "printf '%s|%s|%s|%s\\n' \"$(cat $p/voltage_now 2>/dev/null)\" \"$(cat $p/current_now 2>/dev/null)\" \"$(cat $p/temp 2>/dev/null)\" \"$(cat $p/capacity 2>/dev/null)\"",
                 1800L
         );
 
@@ -294,28 +273,14 @@ public class SceneOverlayService extends Service {
         return String.format(
                 Locale.US,
                 "App: %s (%dHz | %s)\n"
-                        + "FPS: ~%d fps (target %d Hz)\n"
+                        + "FPS: ~%d fps\n"
                         + "RAM: %.0f / %.0f MB (%.1f%%)\n"
                         + "GPU: %.1f%% @ %.0f MHz\n"
                         + "CPU: %.1f%% [%s]\n"
                         + "BAT: %.2f V | %+.0f mA | %+.2f W | %.1f °C | %d%%",
-                shortPkg(lastPkg),
-                currentRefreshHz,
-                lastTouchStatus,
-                currentRefreshHz,
-                currentRefreshHz,
-                ram.usedMb,
-                ram.totalMb,
-                ram.usedPct,
-                gpu.busyPct,
-                gpu.freqMhz,
-                cpu.avgPct,
-                cpu.perCoreSummary,
-                bat.voltageV,
-                bat.currentMa,
-                bat.powerW,
-                bat.tempC,
-                bat.socPct
+                shortPkg(lastPkg), currentRefreshHz, lastTouchStatus, currentRefreshHz,
+                ram.usedMb, ram.totalMb, ram.usedPct, gpu.busyPct, gpu.freqMhz,
+                cpu.avgPct, cpu.perCoreSummary, bat.voltageV, bat.currentMa, bat.powerW, bat.tempC, bat.socPct
         );
     }
 
@@ -327,8 +292,7 @@ public class SceneOverlayService extends Service {
                 shell.exec(
                         "settings put system peak_refresh_rate " + target + "; "
                                 + "settings put system min_refresh_rate " + target + "; "
-                                + "service call SurfaceFlinger 1035 i32 0 2>/dev/null; "
-                                + "cmd display set-user-preferred-display-mode 0 2>/dev/null",
+                                + "service call SurfaceFlinger 1035 i32 0 2>/dev/null",
                         2000L
                 );
                 currentRefreshHz = target;
@@ -342,19 +306,13 @@ public class SceneOverlayService extends Service {
             public void run() {
                 String val = enable ? "1" : "0";
                 String out = shell.exec(
-                        "for p in /sys/class/touch/touch_dev/bump_sample_rate /sys/devices/virtual/touch/tp_dev/fod_status /proc/touchpanel/game_switch_enable; do "
-                                + "[ -w \"$p\" ] && echo " + val + " > \"$p\" 2>/dev/null && echo \"OK:$p\"; "
-                                + "done; "
-                                + "for p in /sys/class/touch/touch_dev/touch_game_mode /sys/touchpanel/oplus_tp_direction; do "
-                                + "[ -w \"$p\" ] && echo " + (enable ? "500" : "0") + " > \"$p\" 2>/dev/null && echo \"OK:$p\"; "
-                                + "done",
+                        "for p in /sys/class/touch/touch_dev/bump_sample_rate /proc/touchpanel/game_switch_enable; do "
+                                + "[ -w \"$p\" ] && echo " + val + " > \"$p\" 2>/dev/null && echo \"OK:$p\"; done",
                         2000L
                 );
-                if (enable) {
-                    lastTouchStatus = (out != null && out.contains("OK:")) ? "touch:500Hz*" : "touch:500Hz(sysfs-n/a)";
-                } else {
-                    lastTouchStatus = "touch:default";
-                }
+                lastTouchStatus = enable
+                        ? ((out != null && out.contains("OK:")) ? "touch:500Hz*" : "touch:500Hz(sysfs-n/a)")
+                        : "touch:default";
             }
         }).start();
     }
@@ -390,8 +348,7 @@ public class SceneOverlayService extends Service {
         long[] totals = new long[16];
         long[] idles = new long[16];
         int count = 0;
-        StringBuilder freqs = new StringBuilder();
-
+        StringBuilder sb = new StringBuilder();
         for (String line : raw.split("\\r?\\n")) {
             if (line.matches("^cpu[0-9]+\\s+.*")) {
                 String[] tok = line.trim().split("\\s+");
@@ -404,26 +361,23 @@ public class SceneOverlayService extends Service {
                 }
             }
         }
-
         if (prevCpuTotal == null || prevCpuTotal.length != count) {
             prevCpuTotal = totals;
             prevCpuIdle = idles;
             return new CpuSummary(0.0, "init");
         }
-
-        double sumPct = 0.0;
+        double sum = 0.0;
         for (int i = 0; i < count; i++) {
             long dt = Math.max(1L, totals[i] - prevCpuTotal[i]);
             long di = Math.max(0L, idles[i] - prevCpuIdle[i]);
             double util = Math.max(0.0, Math.min(100.0, ((dt - di) * 100.0) / dt));
-            sumPct += util;
-            if (i > 0) freqs.append(' ');
-            freqs.append(String.format(Locale.US, "c%d:%.0f%%", i, util));
+            sum += util;
+            if (i > 0) sb.append(' ');
+            sb.append(String.format(Locale.US, "c%d:%.0f%%", i, util));
         }
         prevCpuTotal = totals;
         prevCpuIdle = idles;
-        double avg = count > 0 ? sumPct / count : 0.0;
-        return new CpuSummary(avg, freqs.toString());
+        return new CpuSummary(count > 0 ? sum / count : 0.0, sb.toString());
     }
 
     private GpuInfo parseGpu(String raw) {
@@ -431,17 +385,11 @@ public class SceneOverlayService extends Service {
         boolean nextBusy = false, nextFreq = false;
         for (String line : raw.split("\\r?\\n")) {
             String t = line.trim();
-            if ("---GPU---".equals(t)) {
-                nextBusy = true;
-                continue;
-            }
+            if ("---GPU---".equals(t)) { nextBusy = true; continue; }
             if (nextBusy && t.matches("^[0-9]+\\s+[0-9]+$")) {
                 String[] p = t.split("\\s+");
-                long b = pLong(p[0]), tot = Math.max(1L, pLong(p[1]));
-                busy = (b * 100.0) / tot;
-                nextBusy = false;
-                nextFreq = true;
-                continue;
+                busy = (pLong(p[0]) * 100.0) / Math.max(1L, pLong(p[1]));
+                nextBusy = false; nextFreq = true; continue;
             }
             if (nextFreq && t.matches("^[0-9]+$")) {
                 freqMhz = pLong(t) / 1_000_000.0;
@@ -455,26 +403,21 @@ public class SceneOverlayService extends Service {
         boolean nextBat = false;
         for (String line : raw.split("\\r?\\n")) {
             String t = line.trim();
-            if ("---BAT---".equals(t)) {
-                nextBat = true;
-                continue;
-            }
+            if ("---BAT---".equals(t)) { nextBat = true; continue; }
             if (nextBat && t.contains("|")) {
                 String[] p = t.split("\\|", -1);
                 double v = pLong(p[0]) / 1_000_000.0;
                 double ma = pLong(p[1]) / 1000.0;
                 double temp = pLong(p[2]) / 10.0;
                 int soc = (int) pLong(p[3]);
-                double w = (v * ma) / 1000.0;
-                return new BatInfo(v, ma, w, temp, soc);
+                return new BatInfo(v, ma, (v * ma) / 1000.0, temp, soc);
             }
         }
         return new BatInfo(0, 0, 0, 0, 0);
     }
 
     private static double parseNum(String line) {
-        String digits = line.replaceAll("[^0-9.]", "");
-        try { return Double.parseDouble(digits); } catch (Exception e) { return 0; }
+        try { return Double.parseDouble(line.replaceAll("[^0-9.]", "")); } catch (Exception e) { return 0; }
     }
 
     private static long pLong(String s) {
@@ -483,7 +426,7 @@ public class SceneOverlayService extends Service {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Scene HUD", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Scene HUD v1.3", NotificationManager.IMPORTANCE_LOW);
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
         }
@@ -493,47 +436,32 @@ public class SceneOverlayService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        return b.setContentTitle("Battery Monitor Pro")
+        return b.setContentTitle("Battery Monitor Pro v1.3.0")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .build();
     }
 
+    private void removeOverlaySafe() {
+        if (hudView != null && wm != null) {
+            try { wm.removeView(hudView); } catch (Exception ignored) {}
+            hudView = null;
+        }
+    }
+
     @Override
     public void onDestroy() {
         handler.removeCallbacks(pollRunnable);
-        if (hudView != null && wm != null) {
-            try { wm.removeView(hudView); } catch (Exception ignored) {}
-        }
-        if (shell != null) {
-            shell.disconnect();
-        }
+        removeOverlaySafe();
+        if (shell != null) shell.disconnect();
         super.onDestroy();
     }
 
     @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
+    public IBinder onBind(Intent intent) { return null; }
 
-    private static final class RamInfo {
-        final double usedMb, totalMb, usedPct;
-        RamInfo(double u, double t, double p) { usedMb = u; totalMb = t; usedPct = p; }
-    }
-    private static final class CpuSummary {
-        final double avgPct;
-        final String perCoreSummary;
-        CpuSummary(double a, String s) { avgPct = a; perCoreSummary = s; }
-    }
-    private static final class GpuInfo {
-        final double busyPct, freqMhz;
-        GpuInfo(double b, double f) { busyPct = b; freqMhz = f; }
-    }
-    private static final class BatInfo {
-        final double voltageV, currentMa, powerW, tempC;
-        final int socPct;
-        BatInfo(double v, double ma, double w, double t, int s) {
-            voltageV = v; currentMa = ma; powerW = w; tempC = t; socPct = s;
-        }
-    }
+    private static final class RamInfo { final double usedMb, totalMb, usedPct; RamInfo(double u, double t, double p) { usedMb = u; totalMb = t; usedPct = p; } }
+    private static final class CpuSummary { final double avgPct; final String perCoreSummary; CpuSummary(double a, String s) { avgPct = a; perCoreSummary = s; } }
+    private static final class GpuInfo { final double busyPct, freqMhz; GpuInfo(double b, double f) { busyPct = b; freqMhz = f; } }
+    private static final class BatInfo { final double voltageV, currentMa, powerW, tempC; final int socPct; BatInfo(double v, double ma, double w, double t, int s) { voltageV = v; currentMa = ma; powerW = w; tempC = t; socPct = s; } }
 }
