@@ -202,7 +202,6 @@ public class SceneOverlayService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
         cleanTheme = hudLayoutPrefs.getBoolean("clean_theme", false);
-        hudStyle = hudLayoutPrefs.getInt("hud_style", 0);
         resolveMaterialYouColors();
         createChannel();
         startForeground(4043, buildNotification("Scene HUD v1.4.0 aktif"));
@@ -1038,6 +1037,15 @@ public class SceneOverlayService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
+        Intent back = new Intent(this, SceneOverlayService.class);
+        back.setAction(ACTION_SET_STYLE);
+        back.putExtra(EXTRA_STYLE, 0);
+        android.app.PendingIntent pi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? android.app.PendingIntent.getForegroundService(this, 4044, back,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE)
+                : android.app.PendingIntent.getService(this, 4044, back, android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        b.addAction(new Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_launcher), "HUD awal", pi).build());
         return b.setContentTitle("Battery Monitor Pro v1.4.0")
                 .setContentText(text)
                 .setSmallIcon(R.drawable.ic_launcher)
