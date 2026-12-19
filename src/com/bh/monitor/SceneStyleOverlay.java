@@ -175,7 +175,8 @@ final class SceneStyleOverlay {
             p.setShader(new android.graphics.LinearGradient(l, t, rt, b,
                     new int[]{0xFFFFFFFF, 0xFFE4FFF5, 0xFF9BE5C8}, null, android.graphics.Shader.TileMode.CLAMP));
             c.drawRoundRect(r, px(8), px(8), p);
-            txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), 0xFF214D70, 9f);
+            p.setShader(null);
+            txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), 0xFF103B3B, 9f);
         }
 
         private void bar(Canvas c, float w, float h) {
