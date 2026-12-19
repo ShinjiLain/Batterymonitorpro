@@ -43,6 +43,9 @@ public class SceneOverlayService extends Service {
     private TextView btn120;
     private WindowManager.LayoutParams params;
     private android.content.SharedPreferences hudLayoutPrefs;
+    private int materialPrimary = 0xFF7DD3FC, materialSecondary = 0xFFD8B4FE;
+    private int materialSurface = 0xFF1E293B, materialContainer = 0xFF263449;
+    private int materialOutline = 0xFF64748B, materialOnSurface = 0xFFE0E7FF;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean pollingBusy = new AtomicBoolean(false);
@@ -187,6 +190,8 @@ public class SceneOverlayService extends Service {
         shell = new RootShell();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
+        cleanTheme = hudLayoutPrefs.getBoolean("clean_theme", false);
+        resolveMaterialYouColors();
         createChannel();
         startForeground(4043, buildNotification("Scene HUD v1.4.0 aktif"));
     }
@@ -326,7 +331,7 @@ public class SceneOverlayService extends Service {
         syncModeButtonLabel();
         btnThemeRef = root.findViewById(R.id.btn_hud_theme);
         if (btnThemeRef != null) btnThemeRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { cleanTheme = !cleanTheme; applyHudTheme(); }
+            @Override public void onClick(View v) { cleanTheme = !cleanTheme; if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putBoolean("clean_theme", cleanTheme).apply(); applyHudTheme(); }
         });
         btnGraphRef = root.findViewById(R.id.btn_hud_graph);
         btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
@@ -374,6 +379,24 @@ public class SceneOverlayService extends Service {
         if (btnLockRef != null) btnLockRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ if(shell!=null) shell.exec("input keyevent 26",2000L); }});
         if (btnRebootRef != null) btnRebootRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-rebootConfirmAt<5000L){ rebootConfirmAt=0L; if(shell!=null) shell.exec("reboot",3000L); } else { rebootConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk REBOOT sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
         if (btnShutdownRef != null) btnShutdownRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-shutdownConfirmAt<5000L){ shutdownConfirmAt=0L; if(shell!=null) shell.exec("reboot -p",3000L); } else { shutdownConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk POWER OFF sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
+    }
+
+    private int systemMaterialColor(String name, int fallback) {
+        if (Build.VERSION.SDK_INT < 31) return fallback;
+        try {
+            int id = getResources().getIdentifier(name, "color", "android");
+            if (id != 0) return getResources().getColor(id);
+        } catch (Exception ignored) {}
+        return fallback;
+    }
+
+    private void resolveMaterialYouColors() {
+        materialPrimary = systemMaterialColor("system_accent1_200", 0xFF7DD3FC);
+        materialSecondary = systemMaterialColor("system_accent2_200", 0xFFD8B4FE);
+        materialSurface = systemMaterialColor("system_neutral1_900", 0xFF1E293B);
+        materialContainer = systemMaterialColor("system_neutral2_800", 0xFF263449);
+        materialOutline = systemMaterialColor("system_neutral2_500", 0xFF64748B);
+        materialOnSurface = systemMaterialColor("system_neutral1_100", 0xFFE0E7FF);
     }
 
     private void clampHudPosition() {
@@ -454,9 +477,9 @@ public class SceneOverlayService extends Service {
         if (hudMode == MODE_STRIP) {
             appendColored(b, String.format(Locale.US, "FPS %s", s.fpsStr), fpsColor, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
-            appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), 0xFF7DD3FC, true);
+            appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), materialPrimary, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
-            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), 0xFFD8B4FE, true);
+            appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), materialSecondary, true);
             return b;
         }
         if (hudMode == MODE_MINI) {
@@ -469,7 +492,7 @@ public class SceneOverlayService extends Service {
             return b;
         }
         appendColored(b, String.format(Locale.US, "FPS %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
-        appendColored(b, String.format(Locale.US, "CPU %5.1f%%", s.cpuPct), 0xFF7DD3FC, true);
+        appendColored(b, String.format(Locale.US, "CPU %5.1f%%", s.cpuPct), materialPrimary, true);
         appendColored(b, "   │   ", 0xFF64748B, false);
         appendColored(b, String.format(Locale.US, "GPU %5.1f%%\n", s.gpuPct), 0xFFD8B4FE, true);
         appendColored(b, String.format(Locale.US, "RAM %5.1f%%", s.ramPct), 0xFFBFDBFE, true);
@@ -1430,14 +1453,14 @@ public class SceneOverlayService extends Service {
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         int rad = cleanTheme ? dpPx(22) : ((hudMode == MODE_STRIP) ? dpPx(20) : dpPx(14));
         bg.setCornerRadius(rad);
-        bg.setColor(cleanTheme ? 0xF21E293B : (hudMode == MODE_STRIP ? 0xE60B1120 : 0xE80F172A));
-        bg.setStroke(dpPx(1), cleanTheme ? 0xCC64748B : (hudMode == MODE_STRIP ? 0x8038BDF8 : 0x66475569));
+        bg.setColor(cleanTheme ? materialSurface : (hudMode == MODE_STRIP ? 0xE60B1120 : 0xE80F172A));
+        bg.setStroke(dpPx(1), cleanTheme ? materialOutline : (hudMode == MODE_STRIP ? 0x8038BDF8 : 0x66475569));
         hudView.setBackground(bg);
         if (tvTitle != null) {
-            tvTitle.setTextColor(cleanTheme ? 0xFFE0E7FF : 0xFF48B5FF);
+            tvTitle.setTextColor(cleanTheme ? materialOnSurface : 0xFF48B5FF);
             if (cleanTheme) {
                 android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable();
-                titleBg.setColor(0xFF334155); titleBg.setCornerRadius(dpPx(12));
+                titleBg.setColor(materialContainer); titleBg.setCornerRadius(dpPx(12));
                 tvTitle.setBackground(titleBg); tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
             } else {
                 tvTitle.setBackgroundColor(0x0015212F); tvTitle.setPadding(dpPx(8), dpPx(4), dpPx(8), dpPx(4));
@@ -1446,8 +1469,8 @@ public class SceneOverlayService extends Service {
         if (tvHud != null) {
             if (cleanTheme) {
                 android.graphics.drawable.GradientDrawable bodyBg = new android.graphics.drawable.GradientDrawable();
-                bodyBg.setColor(0xFF263449); bodyBg.setCornerRadius(dpPx(16));
-                bodyBg.setStroke(dpPx(1), 0x664B607A);
+                bodyBg.setColor(materialContainer); bodyBg.setCornerRadius(dpPx(16));
+                bodyBg.setStroke(dpPx(1), materialOutline);
                 tvHud.setBackground(bodyBg); tvHud.setPadding(dpPx(10), dpPx(8), dpPx(10), dpPx(8));
             } else {
                 tvHud.setBackground(null); tvHud.setPadding(dpPx(2), dpPx(2), dpPx(2), dpPx(2));
