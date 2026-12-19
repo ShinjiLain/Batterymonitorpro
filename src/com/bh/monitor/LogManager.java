@@ -10,108 +10,187 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-public final class LogManager {
+public class LogManager {
 
     public static final String LOG_DIR = "/storage/emulated/0/pengetesan baterai";
+    private static final long ROOT_TIMEOUT_MS = 8000L;
 
-    private LogManager() {
+    private final Context context;
+    private boolean recording = false;
+    private int recRows = 0;
+    private String recFileName = "";
+    private String recHeader = "";
+
+    public LogManager(Context context) {
+        this.context = context.getApplicationContext();
     }
 
-    public static String writeSnapshot(Context context, String stem, String csvContent, String htmlContent, String txtContent) {
-        String baseName = (stem != null && !stem.trim().isEmpty())
-                ? stem.trim()
-                : defaultStem();
+    public boolean isRecording() {
+        return recording;
+    }
 
+    public int getRecRows() {
+        return recRows;
+    }
+
+    public String getRecFileName() {
+        return recFileName;
+    }
+
+    public JSONObject saveSnapshot(JSONObject snap) {
         try {
             ensureTargetDir();
+            String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
+            String base = "bh_" + ts + "_snap";
+            String jsonStr = (snap != null) ? snap.toString(2) : "{}";
 
-            if (csvContent != null) {
-                publishFile(context, baseName + ".csv", csvContent);
-            }
-            if (htmlContent != null) {
-                publishFile(context, baseName + ".html", htmlContent);
-            }
-            if (txtContent != null) {
-                publishFile(context, baseName + ".txt", txtContent);
-            }
-            return "OK:" + LOG_DIR + "/" + baseName;
+            publishFile(base + ".txt", jsonStr);
+            publishFile(base + ".html", buildHtml(base, jsonStr));
+            return okJson("Saved snapshot", LOG_DIR + "/" + base + ".txt");
         } catch (Exception e) {
-            return "ERR:" + formatError(e);
+            return errJson(formatError(e));
         }
     }
 
-    public static String appendCsvRow(Context context, String sessionStem, String headerLine, String rowLine) {
-        String fileName = sessionStem + ".csv";
-        File cacheFile = new File(context.getCacheDir(), "pending_" + fileName);
-        File targetFile = new File(LOG_DIR, fileName);
-
+    public JSONObject startCsvRecording() {
         try {
             ensureTargetDir();
+            String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
+            recFileName = "bh_" + ts + "_rec.csv";
+            recRows = 0;
+            recHeader = "Timestamp,status,soc_sys,voltage_v,current_ma_signed,power_w,temp_c";
+            recording = true;
 
-            StringBuilder sb = new StringBuilder();
-            if (!rootFileExists(targetFile.getAbsolutePath()) && headerLine != null) {
-                sb.append(headerLine).append('\n');
+            File cacheFile = new File(context.getCacheDir(), "hdr_" + recFileName);
+            writeUtf8(cacheFile, recHeader + "\n");
+            File target = new File(LOG_DIR, recFileName);
+
+            String cmd = "mv -f " + shQuote(cacheFile.getAbsolutePath()) + " " + shQuote(target.getAbsolutePath())
+                    + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
+                    + " && chmod 0664 " + shQuote(target.getAbsolutePath());
+            ShellResult res = runRoot(cmd);
+            if (!res.ok) {
+                safeDelete(cacheFile);
+                recording = false;
+                return errJson("RootShell: " + summarizeOutput(res.output));
             }
-            if (rowLine != null) {
-                sb.append(rowLine).append('\n');
-            }
+            return okJson("Recording started", target.getAbsolutePath());
+        } catch (Exception e) {
+            recording = false;
+            return errJson(formatError(e));
+        }
+    }
 
-            writeUtf8(cacheFile, sb.toString());
+    public JSONObject stopCsvRecording() {
+        String lastFile = recFileName;
+        int total = recRows;
+        recording = false;
+        recFileName = "";
+        recRows = 0;
+        JSONObject res = okJson("Recording stopped", LOG_DIR + "/" + lastFile);
+        try {
+            res.put("rows", total);
+        } catch (Exception ignored) {
+        }
+        return res;
+    }
 
+    public JSONObject appendCsvRow(String rowLine) {
+        if (!recording || recFileName.isEmpty()) {
+            return errJson("Not recording");
+        }
+        File cacheFile = new File(context.getCacheDir(), "row_" + recFileName);
+        File target = new File(LOG_DIR, recFileName);
+        try {
+            ensureTargetDir();
+            writeUtf8(cacheFile, (rowLine != null ? rowLine : "") + "\n");
             String cmd = "cat " + shQuote(cacheFile.getAbsolutePath())
-                    + " >> " + shQuote(targetFile.getAbsolutePath())
-                    + " && chown media_rw:media_rw " + shQuote(targetFile.getAbsolutePath())
-                    + " && chmod 0664 " + shQuote(targetFile.getAbsolutePath());
-
+                    + " >> " + shQuote(target.getAbsolutePath())
+                    + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
+                    + " && chmod 0664 " + shQuote(target.getAbsolutePath());
             ShellResult res = runRoot(cmd);
             safeDelete(cacheFile);
-
             if (!res.ok) {
-                return "ERR:RootShell:" + summarizeOutput(res.output);
+                return errJson("RootShell: " + summarizeOutput(res.output));
             }
-            return "OK:" + targetFile.getAbsolutePath();
+            recRows++;
+            return okJson("Row appended", target.getAbsolutePath());
         } catch (Exception e) {
             safeDelete(cacheFile);
-            return "ERR:" + formatError(e);
+            return errJson(formatError(e));
         }
     }
 
-    public static List<String> listLogFiles() throws IOException {
-        ensureTargetDir();
-        String cmd = "ls -1t " + shQuote(LOG_DIR) + " 2>&1";
-        ShellResult res = runRoot(cmd);
-        if (!res.ok) {
-            throw new IOException("ls gagal: " + summarizeOutput(res.output));
-        }
-
-        List<String> files = new ArrayList<>();
-        if (res.output == null || res.output.trim().isEmpty()) {
-            return files;
-        }
-        for (String line : res.output.split("\\r?\\n")) {
-            String trimmed = line.trim();
-            if (!trimmed.isEmpty() && !trimmed.startsWith("ls:")) {
-                files.add(trimmed);
+    public JSONObject listLogs() {
+        try {
+            ensureTargetDir();
+            ShellResult res = runRoot("ls -1t " + shQuote(LOG_DIR) + " 2>&1");
+            if (!res.ok) {
+                return errJson("ls gagal: " + summarizeOutput(res.output));
             }
+            JSONArray arr = new JSONArray();
+            if (res.output != null) {
+                for (String line : res.output.split("\\r?\\n")) {
+                    String t = line.trim();
+                    if (!t.isEmpty() && !t.startsWith("ls:")) {
+                        arr.put(t);
+                    }
+                }
+            }
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("dir", LOG_DIR);
+            out.put("files", arr);
+            return out;
+        } catch (Exception e) {
+            return errJson(formatError(e));
         }
-        return files;
     }
 
-    public static String readLogFile(String fileName) throws IOException {
-        String safeName = new File(fileName).getName();
-        String target = LOG_DIR + "/" + safeName;
-        ShellResult res = runRoot("cat " + shQuote(target) + " 2>&1");
-        if (!res.ok) {
-            throw new IOException("cat gagal: " + summarizeOutput(res.output));
+    public JSONObject readLog(String name) {
+        try {
+            String safeName = new File(name != null ? name : "").getName();
+            if (safeName.isEmpty()) {
+                return errJson("Nama file kosong");
+            }
+            String target = LOG_DIR + "/" + safeName;
+            ShellResult res = runRoot("cat " + shQuote(target) + " 2>&1");
+            if (!res.ok) {
+                return errJson("cat gagal: " + summarizeOutput(res.output));
+            }
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("name", safeName);
+            out.put("content", res.output != null ? res.output : "");
+            return out;
+        } catch (Exception e) {
+            return errJson(formatError(e));
         }
-        return res.output != null ? res.output : "";
     }
 
-    private static void publishFile(Context context, String fileName, String content) throws IOException {
+    public JSONObject deleteLog(String name) {
+        try {
+            String safeName = new File(name != null ? name : "").getName();
+            if (safeName.isEmpty()) {
+                return errJson("Nama file kosong");
+            }
+            String target = LOG_DIR + "/" + safeName;
+            ShellResult res = runRoot("rm -f " + shQuote(target) + " 2>&1");
+            if (!res.ok) {
+                return errJson("rm gagal: " + summarizeOutput(res.output));
+            }
+            return okJson("Deleted", target);
+        } catch (Exception e) {
+            return errJson(formatError(e));
+        }
+    }
+
+    private void publishFile(String fileName, String content) throws IOException {
         File cacheFile = new File(context.getCacheDir(), "stage_" + fileName);
         File targetFile = new File(LOG_DIR, fileName);
-
         writeUtf8(cacheFile, content);
 
         String cmd = "mv -f " + shQuote(cacheFile.getAbsolutePath()) + " " + shQuote(targetFile.getAbsolutePath())
@@ -125,7 +204,7 @@ public final class LogManager {
         }
     }
 
-    private static void ensureTargetDir() throws IOException {
+    private void ensureTargetDir() throws IOException {
         String cmd = "mkdir -p " + shQuote(LOG_DIR)
                 + " && chown media_rw:media_rw " + shQuote(LOG_DIR)
                 + " && chmod 2770 " + shQuote(LOG_DIR);
@@ -133,11 +212,6 @@ public final class LogManager {
         if (!res.ok) {
             throw new IOException("mkdir gagal: " + summarizeOutput(res.output));
         }
-    }
-
-    private static boolean rootFileExists(String path) {
-        ShellResult res = runRoot("[ -e " + shQuote(path) + " ] && echo 1 || echo 0");
-        return res.ok && res.output != null && res.output.trim().endsWith("1");
     }
 
     private static void writeUtf8(File file, String content) throws IOException {
@@ -158,9 +232,32 @@ public final class LogManager {
         }
     }
 
-    private static String defaultStem() {
-        String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
-        return "bh_" + ts + "_snap";
+    private static String buildHtml(String title, String jsonStr) {
+        String escaped = jsonStr.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return "<!doctype html><html><head><meta charset='utf-8'><title>" + title
+                + "</title></head><body style='background:#0b0f14;color:#e6edf3;font-family:monospace'>"
+                + "<h3>" + title + "</h3><pre>" + escaped + "</pre></body></html>";
+    }
+
+    private static JSONObject okJson(String msg, String path) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", true);
+            o.put("message", msg);
+            o.put("path", path);
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    private static JSONObject errJson(String err) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", false);
+            o.put("error", err);
+        } catch (Exception ignored) {
+        }
+        return o;
     }
 
     private static String shQuote(String s) {
@@ -186,9 +283,7 @@ public final class LogManager {
 
     private static ShellResult runRoot(String command) {
         try {
-            // Sesuaikan pemanggilan ini dengan method di RootShell.java milikmu.
-            // Contoh: String out = RootShell.exec(command);
-            String out = RootShell.exec(command);
+            String out = RootShell.exec(command, ROOT_TIMEOUT_MS);
             if (out != null && (out.startsWith("__ERR__") || out.contains("Permission denied"))) {
                 return new ShellResult(false, out);
             }
