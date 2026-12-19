@@ -1,243 +1,236 @@
 package com.bh.monitor;
 
-import android.util.Base64;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public class RootShell {
-    private Process process;
-    private BufferedWriter writer;
-    private BufferedReader reader;
-    private volatile boolean connected = false;
-    private volatile String uid = "";
-    private volatile String userName = "";
-    private volatile String selinux = "N/A";
+
+    private static final ExecutorService EXEC_POOL = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "bh-rootshell");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private final Object lock = new Object();
+    private Process shellProcess = null;
+    private BufferedWriter shellIn = null;
+    private BufferedReader shellOut = null;
+    private volatile boolean rootAvailable = false;
     private volatile String lastError = "";
-    private long seq = 0L;
 
-    public boolean isConnected() {
-        return connected && isProcessAlive();
-    }
-
-    public String getUid() {
-        return uid;
-    }
-
-    public String getUserName() {
-        return userName;
-    }
-
-    public String getSelinux() {
-        return selinux;
+    public boolean isRootAvailable() {
+        return rootAvailable;
     }
 
     public String getLastError() {
         return lastError;
     }
 
-    private boolean isProcessAlive() {
-        if (process == null) {
-            return false;
+    public boolean checkRoot(boolean forceRefresh) {
+        boolean ok = RootFastDetector.isRootAvailableFast(forceRefresh);
+        rootAvailable = ok;
+        if (!ok) {
+            lastError = "Cannot run su or permission denied";
+            closeSessionLocked();
+        } else {
+            lastError = "";
         }
-        try {
-            process.exitValue();
-            return false;
-        } catch (IllegalThreadStateException e) {
-            return true;
+        return ok;
+    }
+
+    public void resetSession() {
+        synchronized (lock) {
+            RootFastDetector.invalidateCache();
+            closeSessionLocked();
+            rootAvailable = false;
         }
     }
 
-    public synchronized boolean connect() {
-        disconnect();
-        lastError = "";
-        try {
-            process = Runtime.getRuntime().exec("su");
-            writer = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), "UTF-8"));
-            reader = new BufferedReader(new InputStreamReader(process.getInputStream(), "UTF-8"), 16384);
-            final InputStream errStream = process.getErrorStream();
-            Thread errDrainer = new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    byte[] buf = new byte[1024];
-                    try {
-                        while (errStream.read(buf) != -1) {
-                            // Drain stderr to prevent buffer deadlock
-                        }
-                    } catch (IOException ignored) {
-                    }
-                }
-            }, "bh-su-stderr");
-            errDrainer.setDaemon(true);
-            errDrainer.start();
-
-            // Wait up to 20s in case KernelSU Next / Magisk shows permission dialog
-            String out = execRaw("export PATH=/system/bin:/system/xbin:/vendor/bin:$PATH; id -u; id -un 2>/dev/null; getenforce 2>/dev/null", 20000L);
-            if (out == null || out.length() == 0) {
-                lastError = "Tidak ada respons dari su (ditolak atau timeout)";
-                disconnect();
-                return false;
-            }
-            String[] lines = out.split("\\n");
-            String gotUid = lines.length > 0 ? lines[0].trim() : "";
-            String gotUser = lines.length > 1 ? lines[1].trim() : "root";
-            String gotSe = lines.length > 2 ? lines[2].trim() : "N/A";
-            if (!"0".equals(gotUid)) {
-                lastError = "UID bukan 0 (didapat: " + gotUid + ")";
-                disconnect();
-                return false;
-            }
-            uid = gotUid;
-            userName = gotUser.length() > 0 ? gotUser : "root";
-            selinux = gotSe.length() > 0 ? gotSe : "N/A";
-            connected = true;
-            return true;
-        } catch (Exception e) {
-            lastError = "Gagal membuka su: " + e.getMessage();
-            disconnect();
-            return false;
-        }
-    }
-
-    public synchronized void disconnect() {
-        connected = false;
-        try {
-            if (writer != null) {
-                writer.write("exit\n");
-                writer.flush();
-            }
-        } catch (Exception ignored) {
-        }
-        try {
-            if (writer != null) {
-                writer.close();
-            }
-        } catch (Exception ignored) {
-        }
-        try {
-            if (reader != null) {
-                reader.close();
-            }
-        } catch (Exception ignored) {
-        }
-        if (process != null) {
-            try {
-                process.destroy();
-            } catch (Exception ignored) {
-            }
-        }
-        writer = null;
-        reader = null;
-        process = null;
-    }
-
-    public synchronized String exec(String command, long timeoutMs) {
-        if (!isConnected()) {
+    public String exec(String command, long timeoutMs) {
+        if (command == null || command.trim().isEmpty()) {
             return "";
         }
-        String res = execRaw(command, timeoutMs);
-        if (res == null) {
-            connected = false;
-            return "";
-        }
-        return res;
-    }
+        long effectiveTimeout = timeoutMs > 0L ? timeoutMs : 4000L;
 
-    private String execRaw(String command, long timeoutMs) {
-        if (writer == null || reader == null || !isProcessAlive()) {
-            return null;
-        }
-        seq++;
-        String marker = "__BH_END_" + seq + "_" + System.nanoTime() + "__";
-        try {
-            writer.write(command);
-            writer.write("\nprintf '\\n%s\\n' '");
-            writer.write(marker);
-            writer.write("'\n");
-            writer.flush();
-        } catch (IOException e) {
-            lastError = e.getMessage() != null ? e.getMessage() : "IO write error";
-            return null;
-        }
+        synchronized (lock) {
+            if (!ensureSessionLocked(effectiveTimeout)) {
+                return "__ERR__:" + (lastError.isEmpty() ? "su unavailable" : lastError);
+            }
 
-        StringBuilder sb = new StringBuilder(4096);
-        long start = System.currentTimeMillis();
-        long deadline = start + timeoutMs;
-        try {
-            while (System.currentTimeMillis() < deadline) {
-                if (reader.ready()) {
-                    String line = reader.readLine();
-                    if (line == null) {
-                        return null;
-                    }
-                    if (marker.equals(line)) {
-                        int len = sb.length();
-                        if (len > 0 && sb.charAt(len - 1) == '\n') {
-                            sb.setLength(len - 1);
+            final String marker = "__BH_END_" + UUID.randomUUID().toString().replace("-", "") + "__";
+            Future<String> future = EXEC_POOL.submit((Callable<String>) () -> {
+                shellIn.write(command);
+                shellIn.newLine();
+                shellIn.write("echo " + marker + ":$?");
+                shellIn.newLine();
+                shellIn.flush();
+
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = shellOut.readLine()) != null) {
+                    int idx = line.indexOf(marker + ":");
+                    if (idx >= 0) {
+                        String prefix = line.substring(0, idx);
+                        if (!prefix.isEmpty()) {
+                            sb.append(prefix).append('\n');
                         }
-                        return sb.toString();
+                        String codeStr = line.substring(idx + marker.length() + 1).trim();
+                        int exitCode = parseExitCode(codeStr);
+                        if (exitCode != 0 && sb.length() == 0) {
+                            return "__ERR__:exit=" + exitCode;
+                        }
+                        return sb.toString().trim();
                     }
                     sb.append(line).append('\n');
-                } else {
-                    if (!isProcessAlive()) {
-                        return null;
-                    }
-                    long elapsed = System.currentTimeMillis() - start;
-                    try {
-                        Thread.sleep(elapsed < 30L ? 1L : 4L);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        return sb.toString();
-                    }
                 }
+                return "__ERR__:EOF";
+            });
+
+            try {
+                String result = future.get(effectiveTimeout, TimeUnit.MILLISECONDS);
+                if (result != null && result.startsWith("__ERR__:EOF")) {
+                    closeSessionLocked();
+                    return execOnceFallback(command, effectiveTimeout);
+                }
+                return result != null ? result : "";
+            } catch (Exception e) {
+                future.cancel(true);
+                closeSessionLocked();
+                lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+                return "__ERR__:" + lastError;
             }
-            lastError = "Timeout (" + timeoutMs + "ms)";
-            connected = false;
-            return null;
-        } catch (IOException e) {
-            lastError = e.getMessage() != null ? e.getMessage() : "IO read error";
-            return null;
         }
     }
 
-    public static String sq(String s) {
-        if (s == null) {
-            return "''";
-        }
-        return "'" + s.replace("'", "'\\''") + "'";
+    public String readPowerSupplyBatch() {
+        return exec(RootFastDetector.buildBatchSysfsCommand(), 2500L);
     }
 
-    public synchronized boolean writeBytes(String filePath, byte[] data, boolean append) {
-        if (!isConnected() || filePath == null || data == null) {
-            return false;
-        }
-        String quoted = sq(filePath);
-        int chunkSize = 3000;
-        if (data.length == 0) {
-            String cmd = (append ? ">> " : "> ") + quoted;
-            exec(": " + cmd, 4000L);
+    private boolean ensureSessionLocked(long timeoutMs) {
+        if (shellProcess != null && shellProcess.isAlive() && shellIn != null && shellOut != null) {
             return true;
         }
-        for (int off = 0; off < data.length; off += chunkSize) {
-            int len = Math.min(chunkSize, data.length - off);
-            byte[] slice;
-            if (off == 0 && len == data.length) {
-                slice = data;
-            } else {
-                slice = new byte[len];
-                System.arraycopy(data, off, slice, 0, len);
+        closeSessionLocked();
+
+        if (!RootFastDetector.isRootAvailableFast(false) && !RootFastDetector.isRootAvailableFast(true)) {
+            rootAvailable = false;
+            lastError = "Cannot run program \"su\": Permission denied";
+            return false;
+        }
+
+        String suBin = RootFastDetector.findSuBinary();
+        Future<Boolean> startFuture = EXEC_POOL.submit(() -> {
+            ProcessBuilder pb = new ProcessBuilder(suBin);
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8));
+            BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+
+            String probeMarker = "__BH_READY__";
+            bw.write("id -u; echo " + probeMarker);
+            bw.newLine();
+            bw.flush();
+
+            String uid = null;
+            String line;
+            while ((line = br.readLine()) != null) {
+                String trimmed = line.trim();
+                if (probeMarker.equals(trimmed)) {
+                    break;
+                }
+                if (!trimmed.isEmpty()) {
+                    uid = trimmed;
+                }
             }
-            String b64 = Base64.encodeToString(slice, Base64.NO_WRAP);
-            String op = (off == 0 && !append) ? "> " : ">> ";
-            String cmd = "printf '%s' '" + b64 + "' | base64 -d " + op + quoted;
-            exec(cmd, 8000L);
-            if (!isConnected()) {
+            if (!"0".equals(uid)) {
+                p.destroyForcibly();
                 return false;
             }
+            shellProcess = p;
+            shellIn = bw;
+            shellOut = br;
+            return true;
+        });
+
+        try {
+            boolean ok = startFuture.get(Math.min(Math.max(timeoutMs, 1500L), 5000L), TimeUnit.MILLISECONDS);
+            rootAvailable = ok;
+            if (!ok) {
+                lastError = "su session did not return UID 0";
+            } else {
+                lastError = "";
+            }
+            return ok;
+        } catch (Exception e) {
+            startFuture.cancel(true);
+            closeSessionLocked();
+            rootAvailable = false;
+            lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            return false;
         }
-        return true;
+    }
+
+    private String execOnceFallback(String command, long timeoutMs) {
+        String suBin = RootFastDetector.findSuBinary();
+        Process p = null;
+        try {
+            ProcessBuilder pb = new ProcessBuilder(suBin, "-c", command);
+            pb.redirectErrorStream(true);
+            p = pb.start();
+            boolean ok = p.waitFor(Math.min(Math.max(timeoutMs, 1500L), 5000L), TimeUnit.MILLISECONDS);
+            if (!ok) {
+                p.destroyForcibly();
+                return "__ERR__:timeout";
+            }
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            if (p.exitValue() != 0 && out.isEmpty()) {
+                return "__ERR__:exit=" + p.exitValue();
+            }
+            return out;
+        } catch (Exception e) {
+            return "__ERR__:" + e.getClass().getSimpleName();
+        } finally {
+            if (p != null) {
+                p.destroy();
+            }
+        }
+    }
+
+    private void closeSessionLocked() {
+        try {
+            if (shellIn != null) {
+                shellIn.close();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (shellOut != null) {
+                shellOut.close();
+            }
+        } catch (Exception ignored) {
+        }
+        if (shellProcess != null) {
+            shellProcess.destroyForcibly();
+        }
+        shellIn = null;
+        shellOut = null;
+        shellProcess = null;
+    }
+
+    private static int parseExitCode(String raw) {
+        try {
+            return Integer.parseInt(raw);
+        } catch (Exception e) {
+            return 1;
+        }
     }
 }
