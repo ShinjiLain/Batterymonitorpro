@@ -66,6 +66,8 @@ public class SceneOverlayService extends Service {
     private double surfaceFlingerFps = -1.0;
 
     private long[] prevCpuTotal = null;
+    private final java.util.ArrayDeque<FpsWindowPoint> fpsWindow = new java.util.ArrayDeque<>();
+    private static final long FPS_WINDOW_MS = 60000L;
     private long[] prevCpuIdle = null;
     private int currentRefreshHz = 120;
 
@@ -828,6 +830,70 @@ public class SceneOverlayService extends Service {
         });
     }
 
+    private android.text.SpannableStringBuilder buildPerformanceMetricsLine(double fps, int hz, long now) {
+        while (!fpsWindow.isEmpty() && now - fpsWindow.peekFirst().timeMs > FPS_WINDOW_MS) fpsWindow.removeFirst();
+        if (fps >= 0.0 && !Double.isNaN(fps) && !Double.isInfinite(fps) && fps <= 1000.0) {
+            fpsWindow.addLast(new FpsWindowPoint(now, fps));
+        }
+        while (fpsWindow.size() > 120) fpsWindow.removeFirst();
+
+        double avg = -1.0, low = -1.0, stutterPct = -1.0;
+        if (!fpsWindow.isEmpty()) {
+            double sum = 0.0;
+            int stutters = 0;
+            double[] values = new double[fpsWindow.size()];
+            int i = 0;
+            for (FpsWindowPoint point : fpsWindow) {
+                values[i++] = point.fps;
+                sum += point.fps;
+                if (hz > 0 && point.fps > 0.0 && point.fps < hz * 0.80) stutters++;
+            }
+            java.util.Arrays.sort(values);
+            avg = sum / values.length;
+            int lowCount = Math.max(1, (int) Math.ceil(values.length * 0.01));
+            double lowSum = 0.0;
+            for (i = 0; i < lowCount; i++) lowSum += values[i];
+            low = lowSum / lowCount;
+            stutterPct = (stutters * 100.0) / values.length;
+        }
+
+        String avgText = avg >= 0.0 ? String.format(Locale.US, "%.1f", avg) : "--";
+        String lowText = low >= 0.0 ? String.format(Locale.US, "%.1f", low) : "--";
+        String stutterText = stutterPct >= 0.0 ? String.format(Locale.US, "%.1f%%", stutterPct) : "--";
+        String frameText = fps > 0.0 ? String.format(Locale.US, "%.1fms", 1000.0 / fps) : "--";
+        android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder();
+        int start = line.length();
+        appendMetricPart(line, "AVG ", avgText, 0xFF7DD3FC);
+        appendMetricPart(line, " | 1% LOW ", lowText, 0xFFFBBF24);
+        appendMetricPart(line, " | STUTTER ", stutterText, 0xFFFB7185);
+        appendMetricPart(line, " | FT ", frameText, 0xFF67E8F9);
+        line.setSpan(new android.text.style.RelativeSizeSpan(1.1f), start, line.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return line;
+    }
+
+    private static void appendMetricPart(android.text.SpannableStringBuilder line, String label,
+                                         String value, int color) {
+        int labelStart = line.length();
+        line.append(label);
+        line.setSpan(new android.text.style.ForegroundColorSpan(0xFF94A3B8), labelStart, line.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        line.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), labelStart, line.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int valueStart = line.length();
+        line.append(value);
+        line.setSpan(new android.text.style.ForegroundColorSpan(color), valueStart, line.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        line.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), valueStart, line.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    private static final class FpsWindowPoint {
+        final long timeMs;
+        final double fps;
+        FpsWindowPoint(long timeMs, double fps) { this.timeMs = timeMs; this.fps = fps; }
+    }
+
     private String collectHudText() {
         return collectHudSample().hudText.toString();
     }
@@ -916,6 +982,8 @@ public class SceneOverlayService extends Service {
             appendColored(sb, String.format(Locale.US, "%.1fW ", pwrMag), 0xFFFED7AA, false);
             appendColored(sb, String.format(Locale.US, "%.1f°C %d%%", bat.tempC, bat.socPct), tempCol, true);
         } else {
+            android.text.SpannableStringBuilder metricsLine = buildPerformanceMetricsLine(fpsNum, realHz, now);
+            sb.append(metricsLine).append("\n");
             appendColored(sb, "📱 App  : ", 0xFF67E8F9, true);
             appendColored(sb, shortPkg(lastPkg) + " (" + realHz + "Hz | ", 0xFFE2E8F0, false);
             appendColored(sb, "👆" + touchLabel, tCol, true);
