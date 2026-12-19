@@ -179,8 +179,38 @@ body{padding-bottom:124px}
 
 <main class="container">
 
+  <section id="tab-home" class="tab-pane active">
+    <div class="card c-cyan"><div class="card-h"><span>Battery Monitor Pro · Control Center</span><span class="mono">HOME</span></div><div class="card-b">
+      <div style="font-size:19px;font-weight:800;margin-bottom:5px">Device Command Center</div>
+      <div style="color:var(--mut);line-height:1.5">Ringkasan baterai, performa, suhu, dan perangkat dalam satu tempat.</div>
+      <div class="tiles" style="margin-top:12px">
+        <div class="tile"><div class="tile-l">Battery SOC</div><div id="homeSoc" class="tile-v">--%</div><div class="tile-s">Status baterai</div></div>
+        <div class="tile"><div class="tile-l">Battery SOH</div><div id="homeSoh" class="tile-v">--%</div><div class="tile-s">Estimasi kesehatan</div></div>
+        <div class="tile"><div class="tile-l">Temperature</div><div id="homeTemp" class="tile-v">--°C</div><div class="tile-s">Sensor baterai</div></div>
+        <div class="tile"><div class="tile-l">Power</div><div id="homePower" class="tile-v">-- W</div><div class="tile-s">Daya baterai live</div></div>
+      </div></div></div>
+    <div class="card c-green"><div class="card-h">Battery Intelligence</div><div class="card-b">
+      <button class="sbtn cyan" onclick="switchTab('live')">Live Telemetry</button>
+      <button class="sbtn" onclick="switchTab('power')">Charging &amp; Power Lab</button>
+      <button class="sbtn" onclick="switchTab('logs')">History &amp; Session Logs</button>
+      <div style="color:var(--mut);margin-top:8px;line-height:1.5">SOH, cycle count, charging rate, ETA, konsumsi daya, dan perbandingan sesi pengujian.</div>
+    </div></div>
+    <div class="card c-purple"><div class="card-h">Device Tuning Hub</div><div class="card-b">
+      <div class="kv"><span class="k">CPU Governor &amp; Cluster</span><span class="v">Monitor · planned control</span></div>
+      <div class="kv"><span class="k">GPU Frequency &amp; Busy</span><span class="v">Monitor · planned control</span></div>
+      <div class="kv"><span class="k">Thermal Profile &amp; Zones</span><span class="v">Live sensors</span></div>
+      <div class="kv"><span class="k">I/O Scheduler &amp; Storage</span><span class="v">Planned module</span></div>
+      <div class="kv"><span class="k">RAM, ZRAM &amp; PSI</span><span class="v">System telemetry</span></div>
+      <button class="sbtn cyan" style="margin-top:9px" onclick="switchTab('system')">Buka System Monitor</button>
+      <div style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Kontrol root CPU/GPU/I/O perlu backend, validasi node per perangkat, dan mekanisme restore. Modul ini belum mengubah parameter sistem.</div>
+    </div></div>
+    <div class="card c-orange"><div class="card-h">Tools &amp; Diagnostics</div><div class="card-b">
+      <button class="sbtn" onclick="doSnapshot()">Snapshot</button><button class="sbtn" onclick="doRec()">Record CSV</button><button class="sbtn" onclick="doHud()">Mini HUD</button><button class="sbtn" onclick="switchTab('logs')">File &amp; Compare</button>
+    </div></div>
+  </section>
+
   <!-- TAB 1: LIVE -->
-  <section id="tab-live" class="tab-pane active">
+  <section id="tab-live" class="tab-pane">
     <div class="card c-cyan">
       <div class="hero">
         <div class="gauge-wrap">
@@ -320,7 +350,8 @@ body{padding-bottom:124px}
 </div>
 
 <nav class="bottomnav">
-  <button class="ntab active" data-tab="live" onclick="switchTab('live')"><span class="nico">⚡</span><span>Live</span></button>
+  <button class="ntab active" data-tab="home" onclick="switchTab('home')"><span class="nico">⌂</span><span>Home</span></button>
+  <button class="ntab" data-tab="live" onclick="switchTab('live')"><span class="nico">⚡</span><span>Live</span></button>
   <button class="ntab" data-tab="power" onclick="switchTab('power')"><span class="nico">🔥</span><span>Power</span></button>
   <button class="ntab" data-tab="system" onclick="switchTab('system')"><span class="nico">⚙</span><span>System</span></button>
   <button class="ntab" data-tab="logs" onclick="switchTab('logs')"><span class="nico">📋</span><span>Logs</span></button>
@@ -691,6 +722,10 @@ body{padding-bottom:124px}
   window.onTelemetry = function(d){
     if(!d) return;
     state.last = d;
+    if($("homeSoc")) $("homeSoc").textContent = f((d.capacity||{}).sys,0) + "%";
+    if($("homeSoh")) $("homeSoh").textContent = f((d.healthDetail||{}).soh,1) + "%";
+    if($("homeTemp")) $("homeTemp").textContent = f((d.loss||{}).tempC,1) + "°C";
+    if($("homePower")) $("homePower").textContent = f((d.electrical||{}).pW,2) + " W";
     if(d.meta){
       var rb = $("recBtn");
       if(d.meta.rec){
