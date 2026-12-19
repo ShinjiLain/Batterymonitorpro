@@ -921,7 +921,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, "👆" + touchLabel, tCol, true);
             appendColored(sb, ")\n", 0xFFE2E8F0, false);
 
-            appendColored(sb, $1, 0xFF4ADE80, true);
+            appendColored(sb, "🎮 FPS  : ", 0xFF4ADE80, true);
             appendColored(sb, realFps + " fps", fpsCol, true);
             appendColored(sb, " (" + realHz + "Hz)\n", 0xFFCBD5E1, false);
 
