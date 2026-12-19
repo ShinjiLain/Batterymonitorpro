@@ -1063,9 +1063,10 @@ body{padding-bottom:124px}
     var psiSomeVal = psiSome10 ? Number(psiSome10[1]) : 0;
     var psiFullVal = psiFull10 ? Number(psiFull10[1]) : 0;
     var memHealth = psiFullVal >= 5 ? "Tekanan memori berat" : (hw.ramPct >= 90 ? "RAM hampir penuh" : (psiSomeVal >= 10 ? "Tekanan memori meningkat" : "Normal"));
-    var swapText = hw.swapDevices ? String(hw.swapDevices).split(";").filter(Boolean).map(function(x){
-      var p=x.split("|"); return (p[0]||"Swap") + " · " + f(Number(p[2])||0,0) + "/" + f(Number(p[1])||0,0) + " KB · prio " + (p[3]||"0");
-    }).join("<br>") : "Tidak ada perangkat swap terdeteksi";
+    var swapText = hw.swapDevices ? String(hw.swapDevices).trim().split(/\\s+/).reduce(function(out,x,i,a){
+      if(i%4===0 && x) out.push(x + " · " + f(Number(a[i+2])||0,0) + "/" + f(Number(a[i+1])||0,0) + " KB · prio " + (a[i+3]||"0"));
+      return out;
+    },[]).join("<br>") : "Tidak ada perangkat swap terdeteksi";
     $("memoryLab").innerHTML =
       "<div class='card-h'><span>RAM, ZRAM &amp; Swap Laboratory</span><span class='pill " + (psiFullVal>=5||hw.ramPct>=90?"err":"ok") + "'>" + memHealth + "</span></div>" +
       "<div class='card-b'>" +
