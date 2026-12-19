@@ -852,6 +852,9 @@ body{padding-bottom:124px}
         usb = d.usb || {}, lim = d.limits || {}, th = d.thermal || {}, hw = d.hardware || {},
         net = d.network || {}, dr = d.drain || {}, sc = d.score || {};
 
+    recordBatteryPoint(d, cap, hl, el, ls);
+    renderBatteryGuard(d, cap, hl, ls, th);
+
     var gCol = sc.total >= 85 ? "#4ade80" : (sc.total >= 70 ? "#facc15" : "#f87171");
     $("gradeChip").textContent = f(sc.total, 1) + " [" + (sc.grade || "?") + "]";
     $("gradeChip").style.color = gCol;
@@ -1254,6 +1257,7 @@ body{padding-bottom:124px}
       if(!state.paused) window.onTelemetry(makeDemo());
     }, Math.max(100, state.intervalMs));
   }
+  renderBatteryHistory();
   if(demoMode){
     window.onTelemetry(makeDemo());
     restartDemoTimer();
