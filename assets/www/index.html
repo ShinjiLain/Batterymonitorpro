@@ -405,6 +405,10 @@ body{padding-bottom:124px}
     cmpCache: {},
     logs: []
   };
+  var batteryHistory = [];
+  var historyRangeHours = 24;
+  var lastHistoryWrite = 0;
+  try { batteryHistory = JSON.parse(localStorage.getItem("bmp_battery_history_v1") || "[]"); if (!Array.isArray(batteryHistory)) batteryHistory=[]; } catch(e) { batteryHistory=[]; }
   var demoTimer = null;
   var demoTick = 0;
 
