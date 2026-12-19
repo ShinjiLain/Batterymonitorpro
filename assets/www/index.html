@@ -288,6 +288,25 @@ body{padding-bottom:124px}
     <div id="card4" class="card c-blue"></div>
     <div id="card5" class="card c-mag"></div>
     <div id="card8" class="card c-teal"></div>
+    <div class="card c-blue">
+      <div class="card-h"><span>Battery Health Timeline</span><span id="historyCount" class="mono" style="font-size:10px">0 samples</span></div>
+      <div class="card-b">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+          <button id="hist24" class="sbtn cyan" onclick="setHistoryRange(24)">24 jam</button>
+          <button id="hist7" class="sbtn" onclick="setHistoryRange(168)">7 hari</button>
+          <button id="hist30" class="sbtn" onclick="setHistoryRange(720)">30 hari</button>
+          <button class="sbtn" onclick="exportBatteryHistory()">Export CSV</button>
+          <button class="sbtn red" onclick="clearBatteryHistory()">Hapus</button>
+        </div>
+        <canvas id="batteryHistoryChart" style="display:block;width:100%;height:176px;background:#070d16;border:1px solid #26364a;border-radius:8px"></canvas>
+        <div id="batteryHistoryStats" class="scope-stats"><span>SOH: --</span><span>Suhu: --</span><span>Sampel: --</span></div>
+        <div id="batteryHistoryNote" style="font-size:10px;color:var(--mut);margin-top:6px">Riwayat lokal disimpan setiap 5 menit saat aplikasi aktif. Retensi maksimal 30 hari.</div>
+      </div>
+    </div>
+    <div class="card c-orange">
+      <div class="card-h"><span>Smart Battery Guard</span><span id="guardBadge" class="pill ok">NORMAL</span></div>
+      <div id="batteryGuardBody" class="card-b" style="font-size:12px;color:var(--mut)">Menunggu data baterai...</div>
+    </div>
   </section>
 
   <!-- TAB 2: POWER & THERMAL -->
