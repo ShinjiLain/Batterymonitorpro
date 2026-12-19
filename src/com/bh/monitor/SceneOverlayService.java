@@ -378,7 +378,7 @@ public class SceneOverlayService extends Service {
         appendColored(b, "RAM  ", 0xFF93C5FD, true);
         appendColored(b, String.format(Locale.US, "%.0f%%   ", s.ramPct), 0xFFDBEAFE, false);
         appendColored(b, "POWER  ", 0xFFFB923C, true);
-        appendColored(b, String.format(Locale.US, "%.2f W\\n", s.powerWMag), 0xFFFED7AA, false);
+        appendColored(b, String.format(Locale.US, "%.2f W\n", s.powerWMag), 0xFFFED7AA, false);
         appendColored(b, "BATTERY  ", 0xFFFBBF24, true);
         appendColored(b, String.format(Locale.US, "%.1f °C   %d%%", s.tempC, s.socPct), 0xFFFEF3C7, false);
         return b;
