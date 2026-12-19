@@ -2,7 +2,7 @@ name: Build Battery Monitor Pro APK
 
 on:
   push:
-    branches: [ main, master, 'feature/**' ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
