@@ -149,6 +149,7 @@ public class SceneOverlayService extends Service {
                                         }
                                         updateBubbleUi(sample);
                                         updateControlsUi();
+                                        refreshAudioControls();
                                         if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
             android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
             int pos = bar.indexOfChild(btnModeRef);
@@ -460,23 +461,63 @@ public class SceneOverlayService extends Service {
             }
         });
     }
+    private boolean hasNotificationPolicyAccess() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        return nm != null && nm.isNotificationPolicyAccessGranted();
+    }
+
+    private void requestNotificationPolicyAccess() {
+        try {
+            Intent i=new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            android.widget.Toast.makeText(this,"Izinkan akses Jangan Ganggu agar tombol Silent dan DND dapat bekerja langsung.",android.widget.Toast.LENGTH_LONG).show();
+        } catch(Exception ex) {
+            android.widget.Toast.makeText(this,"Pengaturan akses senyap/DND tidak tersedia di perangkat ini.",android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void refreshAudioControls() {
         AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
-        if(am!=null){ silentEnabled=am.getRingerMode()==AudioManager.RINGER_MODE_SILENT; if(btnSilentRef!=null) btnSilentRef.setText(silentEnabled?"SILENT ON":"SILENT OFF"); }
+        if(am!=null) {
+            silentEnabled=am.getRingerMode()==AudioManager.RINGER_MODE_SILENT;
+            if(btnSilentRef!=null) btnSilentRef.setText(hasNotificationPolicyAccess()?(silentEnabled?"SILENT ON":"SILENT OFF"):"SILENT SETUP");
+        }
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        if(nm!=null && Build.VERSION.SDK_INT>=23 && nm.isNotificationPolicyAccessGranted()){ dndEnabled=nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL; if(btnDndRef!=null) btnDndRef.setText(dndEnabled?"DND ON":"DND OFF"); }
-        else if(btnDndRef!=null) btnDndRef.setText("DND SETUP");
+        if(nm!=null && Build.VERSION.SDK_INT>=23 && nm.isNotificationPolicyAccessGranted()) {
+            dndEnabled=nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL;
+            if(btnDndRef!=null) btnDndRef.setText(dndEnabled?"DND ON":"DND OFF");
+        } else if(btnDndRef!=null) btnDndRef.setText("DND SETUP");
     }
+
     private void toggleSilentMode() {
-        AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE); if(am==null)return;
-        try { am.setRingerMode(am.getRingerMode()==AudioManager.RINGER_MODE_SILENT?AudioManager.RINGER_MODE_NORMAL:AudioManager.RINGER_MODE_SILENT); refreshAudioControls(); }
-        catch(SecurityException ex){ android.widget.Toast.makeText(this,"Izin mode senyap dibatasi sistem",android.widget.Toast.LENGTH_LONG).show(); }
+        if(Build.VERSION.SDK_INT>=23 && !hasNotificationPolicyAccess()) { requestNotificationPolicyAccess(); return; }
+        AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
+        if(am==null)return;
+        try {
+            am.setRingerMode(am.getRingerMode()==AudioManager.RINGER_MODE_SILENT?AudioManager.RINGER_MODE_NORMAL:AudioManager.RINGER_MODE_SILENT);
+            refreshAudioControls();
+        } catch(SecurityException ex) {
+            android.widget.Toast.makeText(this,"Akses mode senyap ditolak. Aktifkan Notification Policy Access.",android.widget.Toast.LENGTH_LONG).show();
+            requestNotificationPolicyAccess();
+        }
     }
+
     private void toggleDndMode() {
-        if(Build.VERSION.SDK_INT<23)return; NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE); if(nm==null)return;
-        if(!nm.isNotificationPolicyAccessGranted()){ try { Intent i=new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); } catch(Exception ex){ android.widget.Toast.makeText(this,"Pengaturan DND tidak tersedia",android.widget.Toast.LENGTH_LONG).show(); } return; }
-        dndEnabled=nm.getCurrentInterruptionFilter()==NotificationManager.INTERRUPTION_FILTER_ALL;
-        nm.setInterruptionFilter(dndEnabled?NotificationManager.INTERRUPTION_FILTER_PRIORITY:NotificationManager.INTERRUPTION_FILTER_ALL); refreshAudioControls();
+        if(Build.VERSION.SDK_INT<23)return;
+        NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(nm==null)return;
+        if(!nm.isNotificationPolicyAccessGranted()){ requestNotificationPolicyAccess(); return; }
+        try {
+            int current=nm.getCurrentInterruptionFilter();
+            nm.setInterruptionFilter(current==NotificationManager.INTERRUPTION_FILTER_ALL
+                    ? NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                    : NotificationManager.INTERRUPTION_FILTER_ALL);
+            refreshAudioControls();
+        } catch(SecurityException ex) {
+            android.widget.Toast.makeText(this,"Sistem menolak perubahan DND. Periksa akses khusus aplikasi.",android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void updateGraphVisibility() {
