@@ -127,3 +127,12 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Older Android versions use a consistent fallback palette.
 * Clean theme selection is remembered across HUD service restarts.
 * No changes to telemetry collection or system tuning behavior.
+
+
+## Fitur 2.5.0 — Charge Power Flow Analytics
+
+* Charge/discharge session summary now compares USB input power with battery-side power, including average/peak values.
+* Shows estimated battery-to-USB power ratio for charging sessions only when both sysfs measurements are plausible and available.
+* Adds SOC percentage change per elapsed hour and exports the estimated ratio to CSV.
+* Ratio is explicitly an estimate from device sysfs readings, not laboratory charger efficiency; system power consumption and sensor quality can affect it.
+* Read-only; no charging policy or hardware setting is changed.

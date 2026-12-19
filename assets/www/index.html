@@ -905,6 +905,18 @@ body{padding-bottom:124px}
     if(!vals.length)return {avg:null,max:null,min:null};
     return {avg:vals.reduce(function(a,b){return a+b;},0)/vals.length,max:Math.max.apply(null,vals),min:Math.min.apply(null,vals)};
   }
+  function chargeRatioSample(sample){
+    if(!sample)return null;
+    var input=chargeNum(sample.usbW),battery=chargeNum(sample.batteryW);
+    if(input===null||battery===null||input<0.5||battery<0||battery>input*1.05)return null;
+    return Math.max(0,Math.min(100,100*battery/input));
+  }
+  function chargeRatioStats(samples){
+    var vals=[];
+    for(var i=0;i<samples.length;i++){var n=chargeRatioSample(samples[i]);if(n!==null)vals.push(n);}
+    if(!vals.length)return {avg:null,min:null,max:null,count:0};
+    return {avg:vals.reduce(function(a,b){return a+b;},0)/vals.length,min:Math.min.apply(null,vals),max:Math.max.apply(null,vals),count:vals.length};
+  }
   function drawChargeSessionChart(session){
     var cv=$("chargeSessionChart");if(!cv)return;
     var rect=cv.getBoundingClientRect(),w=Math.max(260,rect.width||320),h=176,dpr=window.devicePixelRatio||1;
@@ -933,10 +945,11 @@ body{padding-bottom:124px}
     if(chargeSelectedIndex<0||chargeSelectedIndex>=chargeSessions.length)chargeSelectedIndex=chargeSessions.length-1;
     var selected=chargeSelectedIndex>=0?chargeSessions[chargeSelectedIndex]:null;
     var samples=selected&&Array.isArray(selected.samples)?selected.samples:[];
-    var soc=chargeStats(samples,"soc"),usb=chargeStats(samples,"usbW"),temp=chargeStats(samples,"tempC");
+    var soc=chargeStats(samples,"soc"),usb=chargeStats(samples,"usbW"),batteryPower=chargeStats(samples,"batteryW"),temp=chargeStats(samples,"tempC"),ratio=chargeRatioStats(samples);
     var elapsed=selected?Math.max(0,Math.floor(((selected.endedAt||Date.now())-selected.startedAt)/60000)):0;
     var first=samples.length?samples[0]:null,last=samples.length?samples[samples.length-1]:null;
     var delta=first&&last&&first.soc!==null&&last.soc!==null?last.soc-first.soc:null;
+    var socRate=elapsed>0&&delta!==null?delta/(elapsed/60):null;
     var options=chargeSessions.map(function(ss,i){return "<option value='"+i+"' "+(i===chargeSelectedIndex?"selected":"")+">"+(ss.type==="Charging"?"Isi":"Discharge")+" · "+new Date(ss.startedAt).toLocaleString()+" "+(ss.active?"(aktif)":"")+"</option>";}).join("");
     el.innerHTML="<div class='card-h'><span>Charge / Discharge Session Logger</span><span class='pill "+(active?"ok":"") +"'>"+(active?(active.type==="Charging"?"CHARGING":"DISCHARGING"):"STANDBY")+"</span></div>"+
       "<div class='card-b'><div class='sec-sep'>Riwayat otomatis saat dashboard aktif</div>"+
@@ -946,6 +959,9 @@ body{padding-bottom:124px}
       kv("Sampel",samples.length+"/300")+
       kv("Perubahan SOC",delta===null?"N/A":(delta>=0?"+":"")+f(delta,1)+"%")+
       kv("USB input rata-rata / peak",usb.avg===null?"N/A":f(usb.avg,2)+" / "+f(usb.max,2)+" W")+
+      kv("Daya sisi baterai rata-rata / peak",batteryPower.avg===null?"N/A":f(batteryPower.avg,2)+" / "+f(batteryPower.max,2)+" W")+
+      kv("Rasio daya baterai / USB",selected&&selected.type==="Charging"&&ratio.avg!==null?f(ratio.avg,1)+"% ("+ratio.count+" sampel valid)":"N/A")+
+      kv("Laju perubahan SOC",socRate===null?"N/A":(socRate>=0?"+":"")+f(socRate,2)+" %/jam")+
       kv("Suhu baterai min / max",temp.min===null?"N/A":f(temp.min,1)+" / "+f(temp.max,1)+" °C")+
       kv("SOC awal → akhir",first&&last?f(first.soc,1)+"% → "+f(last.soc,1)+"%":"N/A")+
       "<div style='display:flex;gap:6px;flex-wrap:wrap;margin-top:10px'>"+
@@ -954,15 +970,15 @@ body{padding-bottom:124px}
       "<div class='sec-sep' style='margin-top:12px'>Pilih sesi</div>"+
       "<select style='width:100%;padding:9px;background:#101a2a;color:var(--txt);border:1px solid #34445b;border-radius:8px' onchange='selectChargeSession(this.value)' "+(chargeSessions.length?"":"disabled")+">"+(options||"<option>Belum ada sesi</option>")+"</select>"+
       "<canvas id='chargeSessionChart' style='display:block;width:100%;height:176px;margin-top:9px;background:#070d16;border:1px solid #26364a;border-radius:8px'></canvas>"+
-      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Perekaman otomatis hanya ketika aplikasi terbuka dan telemetry root aktif; interval 30 detik. Jeda telemetry lebih dari 2 menit memisahkan sesi. Maksimal 24 sesi dan 300 sampel per sesi. SOC/suhu adalah nilai perangkat; USB input berasal dari node power_supply yang tersedia. Tidak merekam di background dan tidak mengubah charging.</div></div>";
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Perekaman otomatis hanya ketika aplikasi terbuka dan telemetry root aktif; interval 30 detik. Jeda telemetry lebih dari 2 menit memisahkan sesi. Maksimal 24 sesi dan 300 sampel per sesi. SOC/suhu adalah nilai perangkat; USB input berasal dari node power_supply yang tersedia. Rasio daya baterai/USB adalah estimasi dari dua sensor sysfs, bukan efisiensi laboratorium, dan dapat dipengaruhi konsumsi daya sistem. Tidak merekam di background dan tidak mengubah charging.</div></div>";
     drawChargeSessionChart(selected);
   }
   window.selectChargeSession=function(i){chargeSelectedIndex=Number(i);renderChargeSessionLab();};
   window.exportChargeSessions=function(){
-    var rows=[["session","type","timestamp_iso","soc_pct","soh_pct","cycle","battery_voltage_v","battery_current_ma_signed","battery_power_w","usb_voltage_v","usb_current_a","usb_input_w","battery_temp_c","charge_type","pd_active","pd_verified","qc_type"]];
+    var rows=[["session","type","timestamp_iso","soc_pct","soh_pct","cycle","battery_voltage_v","battery_current_ma_signed","battery_power_w","usb_voltage_v","usb_current_a","usb_input_w","battery_to_usb_power_ratio_pct_est","battery_temp_c","charge_type","pd_active","pd_verified","qc_type"]];
     for(var i=0;i<chargeSessions.length;i++)for(var j=0;j<(chargeSessions[i].samples||[]).length;j++){
       var p=chargeSessions[i].samples[j];
-      rows.push([i+1,chargeSessions[i].type,new Date(p.ts).toISOString(),p.soc,p.soh,p.cycle,p.batteryV,p.batteryMa,p.batteryW,p.usbV,p.usbA,p.usbW,p.tempC,p.chargeType,p.pdActive,p.pdVerified,p.qcType]);
+      rows.push([i+1,chargeSessions[i].type,new Date(p.ts).toISOString(),p.soc,p.soh,p.cycle,p.batteryV,p.batteryMa,p.batteryW,p.usbV,p.usbA,p.usbW,chargeRatioSample(p),p.tempC,p.chargeType,p.pdActive,p.pdVerified,p.qcType]);
     }
     if(rows.length===1){toast("Belum ada sampel sesi baterai.");return;}
     var csv=rows.map(function(r){return r.map(function(v){var x=String(v==null?"":v);return '"'+x.replace(/"/g,'""')+'"';}).join(",");}).join("\r\n");
