@@ -100,3 +100,12 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Riwayat sesi terpisah ketika status berubah atau telemetry terputus lebih dari 2 menit; grafik SOC dan suhu serta ringkasan durasi, perubahan SOC, daya input, dan rentang suhu.
 * Maksimal 24 sesi dan 300 sampel per sesi, tersimpan lokal; ekspor CSV untuk analisis.
 * Tidak berjalan di background, tidak mengarang data sensor yang tidak tersedia, dan tidak mengubah batas atau perilaku charging.
+
+
+## Fitur 2.3.0 — Data Vault (Backup / Restore)
+
+* Backup JSON tunggal untuk battery history, performance sessions, dan charge/discharge sessions.
+* Restore memvalidasi format, versi skema, jumlah sesi/sampel, dan ukuran file (maksimal 10 MB) sebelum mengganti riwayat lokal.
+* Restore mencoba mengembalikan nilai lama jika penulisan salah satu dataset gagal karena kuota penyimpanan.
+* Ringkasan jumlah sampel dan estimasi ukuran backup ditampilkan di tab Logs.
+* Seluruh backup dibuat lokal di perangkat; tidak ada upload atau sinkronisasi server.
