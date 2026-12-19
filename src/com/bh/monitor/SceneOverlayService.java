@@ -370,7 +370,7 @@ public class SceneOverlayService extends Service {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
         appendColored(b, s.fpsStr + " FPS", fpsColor, true);
-        appendColored(b, "   " + s.hz + " Hz\\n", 0xFF94A3B8, false);
+        appendColored(b, "   " + s.hz + " Hz\n", 0xFF94A3B8, false);
         appendColored(b, "CPU  ", 0xFF38BDF8, true);
         appendColored(b, String.format(Locale.US, "%.0f%%   ", s.cpuPct), 0xFFE0F2FE, false);
         appendColored(b, "GPU  ", 0xFFC084FC, true);
