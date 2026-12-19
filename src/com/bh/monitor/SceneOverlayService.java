@@ -361,7 +361,7 @@ public class SceneOverlayService extends Service {
         target.setOnTouchListener(new View.OnTouchListener() {
             @Override public boolean onTouch(View v, MotionEvent event) {
                 detector.onTouchEvent(event);
-                return event.getPointerCount() > 1 || detector.isInProgress();
+                return true;
             }
         });
     }
