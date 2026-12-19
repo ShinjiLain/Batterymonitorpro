@@ -7,6 +7,6 @@
         android:centerColor="#F3A8E8D2"
         android:endColor="#F05CCB9A"
         android:type="linear" />
-    <corners android:radius="13dp" />
+    <corners android:radius="14dp" />
     <stroke android:width="2dp" android:color="#FFF2FFF9" />
 </shape>
