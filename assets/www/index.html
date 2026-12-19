@@ -1074,7 +1074,7 @@ body{padding-bottom:124px}
     AndroidBridge.scanTuning();
   };
   window.onTuningScan = function(raw){
-    var lines = String(raw || "").split("\\n");
+    var lines = String(raw || "").split("\n");
     var policies = [], current = null, devices = [], thermals = [];
     for(var i=0;i<lines.length;i++){
       var line = lines[i];
@@ -1083,7 +1083,7 @@ body{padding-bottom:124px}
         current={path:p[0],gov:p[1]||"",cur:p[2]||"",min:p[3]||"",max:p[4]||"",hwMin:p[5]||"",hwMax:p[6]||"",govs:[]};
         policies.push(current);
       } else if(line.indexOf("GOVS:")===0 && current){
-        current.govs=line.substring(5).trim().split(/\\s+/);
+        current.govs=line.substring(5).trim().split(/\s+/);
       } else if(line.indexOf("DEVICE:")===0) devices.push(line.substring(7));
       else if(line.indexOf("THERM:")===0) thermals.push(line.substring(6));
     }
