@@ -22,14 +22,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class SceneOverlayService extends Service {
 
-    public static final String ACTION_START = "com.bh.monitor.v130.START_HUD";
-    public static final String ACTION_STOP = "com.bh.monitor.v130.STOP_HUD";
-    public static final String ACTION_SET_FPS = "com.bh.monitor.v130.SET_FPS";
-    public static final String ACTION_SET_TOUCH_500 = "com.bh.monitor.v130.SET_TOUCH_500";
+    public static final String ACTION_START = "com.bh.monitor.v140.START_HUD";
+    public static final String ACTION_STOP = "com.bh.monitor.v140.STOP_HUD";
+    public static final String ACTION_SET_FPS = "com.bh.monitor.v140.SET_FPS";
+    public static final String ACTION_SET_TOUCH_500 = "com.bh.monitor.v140.SET_TOUCH_500";
     public static final String EXTRA_FPS = "fps";
     public static final String EXTRA_ENABLE = "enable";
 
-    private static final String CHANNEL_ID = "bh_scene_hud_130";
+    private static final String CHANNEL_ID = "bh_scene_hud_140";
     private static final long POLL_MS = 500L;
 
     private WindowManager wm;
@@ -37,6 +37,9 @@ public class SceneOverlayService extends Service {
     private TextView tvHud;
     private TextView tvTitle;
     private TextView btn500;
+    private TextView btn60;
+    private TextView btn90;
+    private TextView btn120;
     private WindowManager.LayoutParams params;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -73,16 +76,16 @@ public class SceneOverlayService extends Service {
                                         tvHud.setText(text);
                                     }
                                     if (tvTitle != null) {
-                                        tvTitle.setText("SCENE v1.3");
+                                        tvTitle.setText("SCENE v1.4");
                                     }
-                                    updateTouchButtonUi();
+                                    updateControlsUi();
                                 }
                             });
                         } finally {
                             pollingBusy.set(false);
                         }
                     }
-                }, "bh-hud-130").start();
+                }, "bh-hud-140").start();
             }
             handler.postDelayed(this, POLL_MS);
         }
@@ -94,7 +97,7 @@ public class SceneOverlayService extends Service {
         shell = new RootShell();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         createChannel();
-        startForeground(4042, buildNotification("Scene HUD v1.3.0 aktif"));
+        startForeground(4043, buildNotification("Scene HUD v1.4.0 aktif"));
         if (Settings.canDrawOverlays(this)) {
             attachOverlay();
             handler.post(pollRunnable);
@@ -126,15 +129,14 @@ public class SceneOverlayService extends Service {
         tvTitle = root.findViewById(R.id.tv_hud_title);
         tvHud = root.findViewById(R.id.tv_hud_body);
         btn500 = root.findViewById(R.id.btn_hud_500hz);
+        btn60 = root.findViewById(R.id.btn_hud_60);
+        btn90 = root.findViewById(R.id.btn_hud_90);
+        btn120 = root.findViewById(R.id.btn_hud_120);
 
-        if (tvTitle != null) {
-            tvTitle.setText("SCENE v1.3");
-        }
-        if (tvHud != null) {
-            tvHud.setText("Memuat telemetri v1.3.0...");
-        }
+        if (tvTitle != null) tvTitle.setText("SCENE v1.4");
+        if (tvHud != null) tvHud.setText("Memuat telemetri v1.4.0...");
         bindHudControls(root);
-        updateTouchButtonUi();
+        updateControlsUi();
 
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -157,9 +159,9 @@ public class SceneOverlayService extends Service {
     }
 
     private void bindHudControls(View root) {
-        bindHz(root, R.id.btn_hud_60, 60);
-        bindHz(root, R.id.btn_hud_90, 90);
-        bindHz(root, R.id.btn_hud_120, 120);
+        if (btn60 != null) btn60.setOnClickListener(hzListener(60));
+        if (btn90 != null) btn90.setOnClickListener(hzListener(90));
+        if (btn120 != null) btn120.setOnClickListener(hzListener(120));
 
         if (btn500 != null) {
             btn500.setOnClickListener(new View.OnClickListener() {
@@ -192,31 +194,37 @@ public class SceneOverlayService extends Service {
         }
     }
 
-    private void bindHz(View root, int id, final int hz) {
-        View b = root.findViewById(id);
-        if (b != null) {
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    applyRefreshRate(hz);
-                }
-            });
+    private View.OnClickListener hzListener(final int hz) {
+        return new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                applyRefreshRate(hz);
+            }
+        };
+    }
+
+    private void updateControlsUi() {
+        styleHz(btn60, currentRefreshHz == 60);
+        styleHz(btn90, currentRefreshHz == 90);
+        styleHz(btn120, currentRefreshHz == 120);
+
+        if (btn500 != null) {
+            if (touch500Enabled) {
+                btn500.setText("500Hz ON");
+                btn500.setTextColor(0xFF6EE7A8);
+                btn500.setBackgroundColor(0xFF133A2A);
+            } else {
+                btn500.setText("500Hz OFF");
+                btn500.setTextColor(0xFFFBBF24);
+                btn500.setBackgroundColor(0xFF2A1E10);
+            }
         }
     }
 
-    private void updateTouchButtonUi() {
-        if (btn500 == null) {
-            return;
-        }
-        if (touch500Enabled) {
-            btn500.setText("500Hz ON");
-            btn500.setTextColor(0xFF6EE7A8);
-            btn500.setBackgroundColor(0xFF133A2A);
-        } else {
-            btn500.setText("500Hz OFF");
-            btn500.setTextColor(0xFFFBBF24);
-            btn500.setBackgroundColor(0xFF2A1E10);
-        }
+    private void styleHz(TextView tv, boolean active) {
+        if (tv == null) return;
+        tv.setTextColor(active ? 0xFF6EE7A8 : 0xFFDCE7F3);
+        tv.setBackgroundColor(active ? 0xFF133A2A : 0xFF152638);
     }
 
     private void attachDragListener(View dragTarget) {
@@ -321,70 +329,49 @@ public class SceneOverlayService extends Service {
                         2000L
                 );
                 currentRefreshHz = target;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        updateControlsUi();
+                    }
+                });
             }
         }).start();
     }
 
     private void applyTouchSampling500(final boolean enable) {
-        if (!touchBusy.compareAndSet(false, true)) {
-            return;
-        }
+        if (!touchBusy.compareAndSet(false, true)) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     String cmd;
                     if (enable) {
-                        cmd = "CANDS='"
-                                + "/sys/class/touch/touch_dev/bump_sample_rate "
-                                + "/sys/class/touch/touch_dev/touch_game_mode "
-                                + "/sys/devices/virtual/touch/tp_dev/fod_status "
-                                + "/proc/touchpanel/game_switch_enable "
-                                + "/proc/touchpanel/oplus_tp_direction'; "
-                                + "FOUND=''; "
-                                + "if [ -n '" + shQuote(cachedTouchNode) + "' ]; then FOUND='" + shQuote(cachedTouchNode) + "'; fi; "
-                                + "if [ -z \"$FOUND\" ]; then "
-                                + "  FOUND=$(find /sys/devices/virtual /sys/class /proc/touchpanel -maxdepth 4 -type f "
-                                + "    \\( -iname '*sample*' -o -iname '*report*' -o -iname '*touch_game*' -o -iname '*bump*' \\) 2>/dev/null | head -n 5); "
-                                + "fi; "
+                        cmd = "CANDS='/sys/class/touch/touch_dev/bump_sample_rate /sys/class/touch/touch_dev/touch_game_mode /proc/touchpanel/game_switch_enable'; "
+                                + "FOUND='" + cleanPath(cachedTouchNode) + "'; "
+                                + "if [ -z \"$FOUND\" ]; then FOUND=$(find /sys/devices/virtual /sys/class /proc/touchpanel -maxdepth 4 -type f "
+                                + "\\( -iname '*sample*' -o -iname '*report*' -o -iname '*touch_game*' -o -iname '*bump*' \\) 2>/dev/null | head -n 5); fi; "
                                 + "APPLIED=''; "
-                                + "for p in $FOUND $CANDS; do "
-                                + "  [ -w \"$p\" ] || continue; "
-                                + "  ORIG=$(cat \"$p\" 2>/dev/null | head -n 1 | tr -d '\\n'); "
-                                + "  for VAL in 500 1 2; do "
-                                + "    echo \"$VAL\" > \"$p\" 2>/dev/null || continue; "
-                                + "    READBACK=$(cat \"$p\" 2>/dev/null | head -n 1 | tr -d '\\n'); "
-                                + "    if [ \"$READBACK\" = \"$VAL\" ] || [ -n \"$READBACK\" ]; then "
-                                + "      APPLIED=\"$p|$ORIG|$READBACK\"; break; "
-                                + "    fi; "
-                                + "  done; "
-                                + "  [ -n \"$APPLIED\" ] && break; "
-                                + "done; "
-                                + "echo \"TOUCH_RES:$APPLIED\"";
+                                + "for p in $FOUND $CANDS; do [ -w \"$p\" ] || continue; "
+                                + "ORIG=$(cat \"$p\" 2>/dev/null | head -n 1 | tr -d '\\n'); "
+                                + "for VAL in 500 1 2; do echo \"$VAL\" > \"$p\" 2>/dev/null || continue; "
+                                + "RB=$(cat \"$p\" 2>/dev/null | head -n 1 | tr -d '\\n'); "
+                                + "if [ -n \"$RB\" ]; then APPLIED=\"$p|$ORIG|$RB\"; break; fi; done; "
+                                + "[ -n \"$APPLIED\" ] && break; done; echo \"TOUCH_RES:$APPLIED\"";
                     } else {
-                        String restoreVal = savedTouchOrigVal.isEmpty() ? "0" : savedTouchOrigVal;
-                        cmd = "P=" + shQuote(cachedTouchNode) + "; "
-                                + "R=" + shQuote(restoreVal) + "; "
-                                + "if [ -n \"$P\" ] && [ -w \"$P\" ]; then "
-                                + "  echo \"$R\" > \"$P\" 2>/dev/null || echo 0 > \"$P\" 2>/dev/null; "
-                                + "  echo \"TOUCH_OFF:$P:$(cat \"$P\" 2>/dev/null | head -n 1)\"; "
-                                + "else "
-                                + "  for p in /sys/class/touch/touch_dev/bump_sample_rate /proc/touchpanel/game_switch_enable; do "
-                                + "    [ -w \"$p\" ] && echo 0 > \"$p\" 2>/dev/null; "
-                                + "  done; "
-                                + "  echo \"TOUCH_OFF:default\"; "
-                                + "fi";
+                        String restoreVal = savedTouchOrigVal.isEmpty() ? "0" : cleanPath(savedTouchOrigVal);
+                        cmd = "P='" + cleanPath(cachedTouchNode) + "'; R='" + restoreVal + "'; "
+                                + "if [ -n \"$P\" ] && [ -w \"$P\" ]; then echo \"$R\" > \"$P\" 2>/dev/null || echo 0 > \"$P\" 2>/dev/null; "
+                                + "else for p in /sys/class/touch/touch_dev/bump_sample_rate /proc/touchpanel/game_switch_enable; do [ -w \"$p\" ] && echo 0 > \"$p\" 2>/dev/null; done; fi; "
+                                + "echo \"TOUCH_OFF\"";
                     }
-
                     String out = shell.exec(cmd, 2500L);
                     if (enable) {
                         String parsed = extractAfterPrefix(out, "TOUCH_RES:");
                         if (!parsed.isEmpty()) {
                             String[] parts = parsed.split("\\|", -1);
                             cachedTouchNode = parts[0];
-                            if (parts.length > 1 && !parts[1].isEmpty()) {
-                                savedTouchOrigVal = parts[1];
-                            }
+                            if (parts.length > 1 && !parts[1].isEmpty()) savedTouchOrigVal = parts[1];
                             String rb = parts.length > 2 ? parts[2] : "500";
                             touch500Enabled = true;
                             lastTouchStatus = "touch:500Hz(" + rb + ")";
@@ -396,11 +383,10 @@ public class SceneOverlayService extends Service {
                         touch500Enabled = false;
                         lastTouchStatus = "touch:OFF";
                     }
-
                     handler.post(new Runnable() {
                         @Override
                         public void run() {
-                            updateTouchButtonUi();
+                            updateControlsUi();
                         }
                     });
                 } finally {
@@ -410,19 +396,17 @@ public class SceneOverlayService extends Service {
         }, "bh-touch-500").start();
     }
 
+    private static String cleanPath(String s) {
+        return s == null ? "" : s.replace("'", "");
+    }
+
     private static String extractAfterPrefix(String out, String prefix) {
         if (out == null) return "";
         for (String line : out.split("\\r?\\n")) {
             String t = line.trim();
-            if (t.startsWith(prefix)) {
-                return t.substring(prefix.length()).trim();
-            }
+            if (t.startsWith(prefix)) return t.substring(prefix.length()).trim();
         }
         return "";
-    }
-
-    private static String shQuote(String s) {
-        return s == null ? "" : s.replace("'", "");
     }
 
     private static String extractPackage(String line) {
@@ -534,7 +518,7 @@ public class SceneOverlayService extends Service {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Scene HUD v1.3", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Scene HUD v1.4", NotificationManager.IMPORTANCE_LOW);
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
         }
@@ -544,7 +528,7 @@ public class SceneOverlayService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        return b.setContentTitle("Battery Monitor Pro v1.3.0")
+        return b.setContentTitle("Battery Monitor Pro v1.4.0")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .build();
@@ -562,8 +546,8 @@ public class SceneOverlayService extends Service {
         handler.removeCallbacks(pollRunnable);
         if (touch500Enabled && !cachedTouchNode.isEmpty() && shell != null) {
             try {
-                String restoreVal = savedTouchOrigVal.isEmpty() ? "0" : savedTouchOrigVal;
-                shell.exec("echo '" + restoreVal.replace("'", "") + "' > '" + cachedTouchNode.replace("'", "") + "' 2>/dev/null", 1000L);
+                String restoreVal = savedTouchOrigVal.isEmpty() ? "0" : cleanPath(savedTouchOrigVal);
+                shell.exec("echo '" + restoreVal + "' > '" + cleanPath(cachedTouchNode) + "' 2>/dev/null", 1000L);
             } catch (Exception ignored) {}
         }
         removeOverlaySafe();
