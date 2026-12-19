@@ -20,7 +20,7 @@ import java.util.Locale;
 final class SceneStyleOverlay {
     interface Host { void onNext(); void onClassic(); }
     static final int BAR = 1, CARD = 2, DOCK = 3;
-    private static final int C_BG = 0xE60B1120, C_LINE = 0x6638BDF8, C_TXT = 0xFFE2E8F0, C_MUT = 0xFF94A3B8,
+    private static final int C_BG = 0xE8326F9A, C_LINE = 0xFFD9F0FF, C_TXT = 0xFFF4FAFF, C_MUT = 0xFFB8D8EB,
             C_CPU = 0xFF38BDF8, C_GPU = 0xFFC084FC, C_PWR = 0xFFFB923C, C_OK = 0xFF4ADE80, C_WARN = 0xFFFBBF24, C_BAD = 0xFFF87171;
 
     private final Context ctx; private final WindowManager wm; private final Host host;
@@ -98,7 +98,7 @@ final class SceneStyleOverlay {
         private final Path path = new Path();
         private final RectF r = new RectF();
         private final RectF backHit = new RectF();
-        private final Typeface mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
+        private final Typeface mono = Typeface.create("sans-serif", Typeface.BOLD);
         private float lx, ly;
         private final GestureDetector gd = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { lx = e.getRawX(); ly = e.getRawY(); return true; }
@@ -167,9 +167,9 @@ final class SceneStyleOverlay {
 
         private void chip(Canvas c, float l, float t, float rt, float b) {
             r.set(l, t, rt, b);
-            p.setStyle(Paint.Style.FILL); p.setColor(0xFF16324A);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFFB9D9EF);
             c.drawRoundRect(r, px(8), px(8), p);
-            txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), C_CPU, 9f);
+            txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), 0xFF214D70, 9f);
         }
 
         private void bar(Canvas c, float w, float h) {
