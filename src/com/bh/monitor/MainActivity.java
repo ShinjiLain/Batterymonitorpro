@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
             worker.execute(new Runnable() {
                 @Override public void run() {
                     boolean ok = shell.connect() && tuning.setCpuGovernor(policy, governor);
-                    sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"governor\\"}");
+                    sendToJs("onTuningResult", "{\"ok\":" + ok + ",\"action\":\"governor\"}");
                 }
             });
         }
@@ -334,7 +334,7 @@ public class MainActivity extends Activity {
             worker.execute(new Runnable() {
                 @Override public void run() {
                     boolean ok = shell.connect() && tuning.setCpuMinFrequency(policy, khz);
-                    sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"cpu_min\\"}");
+                    sendToJs("onTuningResult", "{\"ok\":" + ok + ",\"action\":\"cpu_min\"}");
                 }
             });
         }
@@ -344,7 +344,7 @@ public class MainActivity extends Activity {
             worker.execute(new Runnable() {
                 @Override public void run() {
                     boolean ok = shell.connect() && tuning.setCpuMaxFrequency(policy, khz);
-                    sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"cpu_max\\"}");
+                    sendToJs("onTuningResult", "{\"ok\":" + ok + ",\"action\":\"cpu_max\"}");
                 }
             });
         }
