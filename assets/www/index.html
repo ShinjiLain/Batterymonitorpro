@@ -451,7 +451,7 @@ body{padding-bottom:124px}
     var gpu=hw.gpu||{},storage=hw.storageDevices||[];
     telemetryQualitySamples.push({
       ts:now,mode:String(d.mode||"unknown"),sysfs:Math.max(0,Math.min(22,Number(d.sysfsOk)||0)),
-      battery:!!(Number(el.v)>0&&Number(ls.tempC)>0&&cap.sys!==null&&cap.sys!==undefined),
+      battery:!!(Number(el.v)>0&&Number(ls.tempC)>0&&cap.sys!==null&&cap.sys!==undefined&&isFinite(Number(cap.sys))),
       usb:!!(Number(ls.usbV)>0&&Number(ls.usbA)>0),
       cpu:!!(hw.cpuUsageReady&&Number(hw.cpuUsageAvg)>=0),
       gpu:!!(Number(gpu.curMhz)>0),
@@ -466,17 +466,17 @@ body{padding-bottom:124px}
     var el=$("telemetryQualityLab");if(!el)return;
     var samples=telemetryQualitySamples,n=samples.length;
     var keys=[["Battery","battery"],["USB input","usb"],["CPU usage","cpu"],["GPU","gpu"],["RAM","ram"],["Storage","storage"],["Thermal zones","thermal"]];
-    var available=0,htmlRows="";
+    var coverageTotal=0,htmlRows="";
     for(var i=0;i<keys.length;i++){
       var count=0;for(var j=0;j<n;j++)if(samples[j][keys[i][1]])count++;
-      var pct=n?100*count/n:0;if(pct>=50)available++;
+      var pct=n?100*count/n:0;coverageTotal+=pct;
       htmlRows+=kv(keys[i][0],n?count+"/"+n+" samples ("+f(pct,0)+"%)":"Menunggu data");
     }
     var gaps=[],sumSysfs=0;
     for(var k=0;k<n;k++){sumSysfs+=samples[k].sysfs;if(k>0)gaps.push((samples[k].ts-samples[k-1].ts)/1000);}
     var avgGap=gaps.length?gaps.reduce(function(a,b){return a+b;},0)/gaps.length:null;
     var maxGap=gaps.length?Math.max.apply(null,gaps):null;
-    var coverage=n?100*available/keys.length:0;
+    var coverage=n?coverageTotal/keys.length:0;
     var mode=n?samples[n-1].mode:(state.last?state.last.mode:"waiting");
     el.innerHTML="<div class='card-h'><span>Telemetry Quality & Sensor Coverage</span><span class='pill "+(coverage>=70?"ok":(n?"warn":""))+"'>"+(n?f(coverage,0)+"% COVERAGE":"WAITING")+"</span></div>"+
       "<div class='card-b'><div class='sec-sep'>Ketersediaan sumber data · rolling 30 menit</div>"+
