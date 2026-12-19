@@ -91,3 +91,12 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Nilai sensor yang tidak tersedia disimpan sebagai kosong/null, bukan dipalsukan menjadi nol pada analisis.
 * Retensi lokal dibatasi hingga 12 sesi dan 600 sampel terbaru per sesi (sekitar 50 menit pada interval 5 detik); saat kuota WebView penuh, sesi lama yang sudah selesai dipangkas sebelum sesi aktif.
 * Ekspor CSV tetap mencakup data mentah yang tersimpan. Seluruh fungsi bersifat read-only.
+
+
+## Fitur 2.2.0 — Charge / Discharge Session Logger
+
+* Perekaman otomatis sesi Charging dan Discharging saat dashboard aktif dan telemetry root berjalan.
+* Sampel tiap 30 detik mencakup SOC, SOH, cycle count, tegangan/arus/daya baterai, USB input voltage/current/power, suhu baterai, dan tipe charger/PD/QC yang diekspos perangkat.
+* Riwayat sesi terpisah ketika status berubah atau telemetry terputus lebih dari 2 menit; grafik SOC dan suhu serta ringkasan durasi, perubahan SOC, daya input, dan rentang suhu.
+* Maksimal 24 sesi dan 300 sampel per sesi, tersimpan lokal; ekspor CSV untuk analisis.
+* Tidak berjalan di background, tidak mengarang data sensor yang tidak tersedia, dan tidak mengubah batas atau perilaku charging.

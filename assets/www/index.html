@@ -303,6 +303,7 @@ body{padding-bottom:124px}
         <div id="batteryHistoryNote" style="font-size:10px;color:var(--mut);margin-top:6px">Riwayat lokal disimpan setiap 5 menit saat aplikasi aktif. Retensi maksimal 30 hari.</div>
       </div>
     </div>
+    <div id="chargeSessionLab" class="card c-purple"></div>
     <div class="card c-orange">
       <div class="card-h"><span>Smart Battery Guard</span><span id="guardBadge" class="pill ok">NORMAL</span></div>
       <div id="batteryGuardBody" class="card-b" style="font-size:12px;color:var(--mut)">Menunggu data baterai...</div>
@@ -413,6 +414,9 @@ body{padding-bottom:124px}
   var batteryHistory = [];
   var historyRangeHours = 24;
   var lastHistoryWrite = 0;
+  var chargeSessions = [];
+  var chargeLastWrite = 0;
+  var chargeSelectedIndex = -1;
   var perfSessions = [];
   var perfLastWrite = 0;
   var perfSelectedIndex = -1;
@@ -422,6 +426,7 @@ body{padding-bottom:124px}
   } catch(e) { perfSessions = []; }
 
   try { batteryHistory = JSON.parse(localStorage.getItem("bmp_battery_history_v1") || "[]"); if (!Array.isArray(batteryHistory)) batteryHistory=[]; } catch(e) { batteryHistory=[]; }
+  try { chargeSessions = JSON.parse(localStorage.getItem("bmp_charge_sessions_v1") || "[]"); if (!Array.isArray(chargeSessions)) chargeSessions=[]; } catch(e) { chargeSessions=[]; }
   var demoTimer = null;
   var demoTick = 0;
 
@@ -764,6 +769,143 @@ body{padding-bottom:124px}
       localStorage.setItem("bmp_battery_history_v1",JSON.stringify(batteryHistory));
     } catch(e) { var note=$("batteryHistoryNote"); if(note)note.textContent="Penyimpanan lokal tidak tersedia; riwayat hanya tersimpan selama aplikasi terbuka."; }
   }
+  function persistChargeSessions(){
+    try {
+      chargeSessions=chargeSessions.slice(-24);
+      for(var i=0;i<chargeSessions.length;i++){
+        if(chargeSessions[i]&&Array.isArray(chargeSessions[i].samples))chargeSessions[i].samples=chargeSessions[i].samples.slice(-300);
+      }
+      var saved=false;
+      while(!saved){
+        try{localStorage.setItem("bmp_charge_sessions_v1",JSON.stringify(chargeSessions));saved=true;}
+        catch(e){
+          var drop=-1;
+          for(var j=0;j<chargeSessions.length;j++){if(!chargeSessions[j].active){drop=j;break;}}
+          if(drop>=0){chargeSessions.splice(drop,1);continue;}
+          toast("Ruang riwayat charging penuh; ekspor CSV lalu hapus sesi lama.");break;
+        }
+      }
+    }catch(e){toast("Penyimpanan sesi baterai tidak tersedia.");}
+  }
+  function activeChargeSession(){
+    for(var i=chargeSessions.length-1;i>=0;i--)if(chargeSessions[i]&&chargeSessions[i].active)return chargeSessions[i];
+    return null;
+  }
+  function chargeNum(v){
+    var n=Number(v);return v===null||v===undefined||v===""||!isFinite(n)?null:n;
+  }
+  function recordChargeSession(d,cap,hl,el,ls,usb){
+    if(!d||d.mode==="DEMO"||d.mode==="NOROOT")return;
+    var status=String(d.status||"");
+    var kind=(status==="Charging"||status==="Discharging")?status:"";
+    var now=Date.now(),session=activeChargeSession();
+    if(session&&session.samples&&session.samples.length){
+      var last=session.samples[session.samples.length-1];
+      if(session.type!==kind||(now-last.ts)>120000){
+        session.active=false;session.endedAt=last.ts;session.endReason=session.type!==kind?"status-change":"telemetry-gap";
+        persistChargeSessions();session=null;
+      }
+    }else if(session&&session.type!==kind){
+      session.active=false;session.endedAt=now;session.endReason="status-change";persistChargeSessions();session=null;
+    }
+    if(!kind){
+      if(session){session.active=false;session.endedAt=now;session.endReason="status-change";persistChargeSessions();}
+      return;
+    }
+    if(!session){
+      chargeSessions.push({startedAt:now,endedAt:0,type:kind,active:true,endReason:"",samples:[]});
+      session=activeChargeSession();chargeLastWrite=0;
+    }
+    if(chargeLastWrite&&now-chargeLastWrite<30000)return;
+    session.samples.push({
+      ts:now,soc:chargeNum(cap.sys),soh:chargeNum(hl.soh),cycle:String(hl.cycle||""),
+      batteryV:chargeNum(el.v),batteryMa:chargeNum(el.iMaSigned),batteryW:chargeNum(el.pW),
+      usbV:chargeNum(ls.usbV),usbA:chargeNum(ls.usbA),usbW:chargeNum(ls.usbW),
+      tempC:chargeNum(ls.tempC),chargeType:String(usb.realType||usb.usbType||""),
+      pdActive:String(usb.pdActive||""),pdVerified:String(usb.pdVerified||""),
+      qcType:String(usb.qcType||"")
+    });
+    chargeLastWrite=now;persistChargeSessions();renderChargeSessionLab();
+  }
+  function chargeStats(samples,key){
+    var vals=[];
+    for(var i=0;i<samples.length;i++){var n=chargeNum(samples[i][key]);if(n!==null)vals.push(n);}
+    if(!vals.length)return {avg:null,max:null,min:null};
+    return {avg:vals.reduce(function(a,b){return a+b;},0)/vals.length,max:Math.max.apply(null,vals),min:Math.min.apply(null,vals)};
+  }
+  function drawChargeSessionChart(session){
+    var cv=$("chargeSessionChart");if(!cv)return;
+    var rect=cv.getBoundingClientRect(),w=Math.max(260,rect.width||320),h=176,dpr=window.devicePixelRatio||1;
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+    var ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#070d16";ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle="rgba(148,163,184,.16)";ctx.lineWidth=1;
+    for(var g=0;g<=4;g++){var y=18+g*(h-42)/4;ctx.beginPath();ctx.moveTo(32,y);ctx.lineTo(w-32,y);ctx.stroke();}
+    var pts=session&&Array.isArray(session.samples)?session.samples:[];
+    if(pts.length<2){ctx.fillStyle="#94a3b8";ctx.font="12px sans-serif";ctx.fillText("Menunggu minimal 2 sampel sesi...",12,90);return;}
+    function plot(key,color,min,max){
+      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();var active=false;
+      for(var i=0;i<pts.length;i++){
+        var v=chargeNum(pts[i][key]);if(v===null){active=false;continue;}
+        var x=32+(i/(pts.length-1))*(w-64),y=h-24-((Math.max(min,Math.min(max,v))-min)/(max-min))*(h-42);
+        if(!active){ctx.moveTo(x,y);active=true;}else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    plot("soc","#4ade80",0,100);plot("tempC","#fb923c",20,60);
+    ctx.font="10px sans-serif";ctx.fillStyle="#4ade80";ctx.fillText("SOC %",34,12);ctx.fillStyle="#fb923c";ctx.fillText("Suhu °C",90,12);
+    ctx.fillStyle="#94a3b8";ctx.fillText("0%",3,h-23);ctx.fillText("100%",1,22);ctx.fillText("20°",w-29,h-23);ctx.fillText("60°",w-29,22);
+  }
+  function renderChargeSessionLab(){
+    var el=$("chargeSessionLab");if(!el)return;
+    var active=activeChargeSession();
+    if(chargeSelectedIndex<0||chargeSelectedIndex>=chargeSessions.length)chargeSelectedIndex=chargeSessions.length-1;
+    var selected=chargeSelectedIndex>=0?chargeSessions[chargeSelectedIndex]:null;
+    var samples=selected&&Array.isArray(selected.samples)?selected.samples:[];
+    var soc=chargeStats(samples,"soc"),usb=chargeStats(samples,"usbW"),temp=chargeStats(samples,"tempC");
+    var elapsed=selected?Math.max(0,Math.floor(((selected.endedAt||Date.now())-selected.startedAt)/60000)):0;
+    var first=samples.length?samples[0]:null,last=samples.length?samples[samples.length-1]:null;
+    var delta=first&&last&&first.soc!==null&&last.soc!==null?last.soc-first.soc:null;
+    var options=chargeSessions.map(function(ss,i){return "<option value='"+i+"' "+(i===chargeSelectedIndex?"selected":"")+">"+(ss.type==="Charging"?"Isi":"Discharge")+" · "+new Date(ss.startedAt).toLocaleString()+" "+(ss.active?"(aktif)":"")+"</option>";}).join("");
+    el.innerHTML="<div class='card-h'><span>Charge / Discharge Session Logger</span><span class='pill "+(active?"ok":"") +"'>"+(active?(active.type==="Charging"?"CHARGING":"DISCHARGING"):"STANDBY")+"</span></div>"+
+      "<div class='card-b'><div class='sec-sep'>Riwayat otomatis saat dashboard aktif</div>"+
+      kv("Sesi tersimpan",chargeSessions.length+"/24")+
+      kv("Sesi dipilih",selected?(selected.type==="Charging"?"Charging":"Discharging"):"N/A")+
+      kv("Durasi",selected?elapsed+" menit":"N/A")+
+      kv("Sampel",samples.length+"/300")+
+      kv("Perubahan SOC",delta===null?"N/A":(delta>=0?"+":"")+f(delta,1)+"%")+
+      kv("USB input rata-rata / peak",usb.avg===null?"N/A":f(usb.avg,2)+" / "+f(usb.max,2)+" W")+
+      kv("Suhu baterai min / max",temp.min===null?"N/A":f(temp.min,1)+" / "+f(temp.max,1)+" °C")+
+      kv("SOC awal → akhir",first&&last?f(first.soc,1)+"% → "+f(last.soc,1)+"%":"N/A")+
+      "<div style='display:flex;gap:6px;flex-wrap:wrap;margin-top:10px'>"+
+      "<button class='sbtn cyan' onclick='exportChargeSessions()' "+(chargeSessions.length?"":"disabled")+">Export CSV</button>"+
+      "<button class='sbtn red' onclick='clearChargeSessions()' "+(active?"disabled":"")+">Hapus sesi</button></div>"+
+      "<div class='sec-sep' style='margin-top:12px'>Pilih sesi</div>"+
+      "<select style='width:100%;padding:9px;background:#101a2a;color:var(--txt);border:1px solid #34445b;border-radius:8px' onchange='selectChargeSession(this.value)' "+(chargeSessions.length?"":"disabled")+">"+(options||"<option>Belum ada sesi</option>")+"</select>"+
+      "<canvas id='chargeSessionChart' style='display:block;width:100%;height:176px;margin-top:9px;background:#070d16;border:1px solid #26364a;border-radius:8px'></canvas>"+
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Perekaman otomatis hanya ketika aplikasi terbuka dan telemetry root aktif; interval 30 detik. Jeda telemetry lebih dari 2 menit memisahkan sesi. Maksimal 24 sesi dan 300 sampel per sesi. SOC/suhu adalah nilai perangkat; USB input berasal dari node power_supply yang tersedia. Tidak merekam di background dan tidak mengubah charging.</div></div>";
+    drawChargeSessionChart(selected);
+  }
+  window.selectChargeSession=function(i){chargeSelectedIndex=Number(i);renderChargeSessionLab();};
+  window.exportChargeSessions=function(){
+    var rows=[["session","type","timestamp_iso","soc_pct","soh_pct","cycle","battery_voltage_v","battery_current_ma_signed","battery_power_w","usb_voltage_v","usb_current_a","usb_input_w","battery_temp_c","charge_type","pd_active","pd_verified","qc_type"]];
+    for(var i=0;i<chargeSessions.length;i++)for(var j=0;j<(chargeSessions[i].samples||[]).length;j++){
+      var p=chargeSessions[i].samples[j];
+      rows.push([i+1,chargeSessions[i].type,new Date(p.ts).toISOString(),p.soc,p.soh,p.cycle,p.batteryV,p.batteryMa,p.batteryW,p.usbV,p.usbA,p.usbW,p.tempC,p.chargeType,p.pdActive,p.pdVerified,p.qcType]);
+    }
+    if(rows.length===1){toast("Belum ada sampel sesi baterai.");return;}
+    var csv=rows.map(function(r){return r.map(function(v){var x=String(v==null?"":v);return '"'+x.replace(/"/g,'""')+'"';}).join(",");}).join("\r\n");
+    var a=document.createElement("a");a.href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);a.download="BatteryMonitorPro_Charge_Sessions.csv";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);toast("CSV sesi charging disiapkan.");
+  };
+  window.clearChargeSessions=function(){
+    if(activeChargeSession()){toast("Riwayat tidak dapat dihapus saat sesi aktif.");return;}
+    if(!confirm("Hapus semua riwayat charge/discharge lokal?"))return;
+    chargeSessions=[];chargeSelectedIndex=-1;chargeLastWrite=0;
+    try{localStorage.removeItem("bmp_charge_sessions_v1");}catch(e){}
+    renderChargeSessionLab();toast("Riwayat sesi baterai dihapus.");
+  };
+  renderChargeSessionLab();
+
   function recordBatteryPoint(d,cap,hl,el,ls){
     if(!d||d.mode==="DEMO"||d.mode==="NOROOT")return;
     var now=Date.now(); if(lastHistoryWrite&&now-lastHistoryWrite<300000)return;
@@ -993,6 +1135,7 @@ body{padding-bottom:124px}
         net = d.network || {}, dr = d.drain || {}, sc = d.score || {};
 
     recordBatteryPoint(d, cap, hl, el, ls);
+    recordChargeSession(d, cap, hl, el, ls, usb);
     recordPerfSample(d, hw, th, ls, el, cap);
     renderBatteryGuard(d, cap, hl, ls, th);
 
