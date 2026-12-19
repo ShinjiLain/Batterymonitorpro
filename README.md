@@ -75,3 +75,10 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Rata-rata utilisasi, CPU policy/cluster, frekuensi saat ini/maksimum, governor, core online, dan load average.
 * Rincian sensor thermal mengikuti nama dan suhu yang diekspos kernel; sensor yang tidak tersedia tidak dibuat-buat.
 * Read-only; tidak mengubah governor, frekuensi, thermal limit, atau mekanisme throttling.
+
+## Fitur 2.0.0 — Performance Session Recorder
+
+* Perekaman sesi performa manual dengan interval 5 detik saat telemetry root aktif.
+* Mencatat foreground activity, utilisasi CPU rata-rata dan per-core, frekuensi cluster CPU, GPU clock/busy, thermal hotspot/status, penggunaan RAM, refresh rate, SOC, suhu baterai, dan daya baterai.
+* Ringkasan peak CPU/GPU/thermal, hingga 12 sesi tersimpan lokal, dan ekspor CSV untuk analisis lanjutan.
+* Data disimpan lokal di WebView; tidak dikirim ke server. Perekaman tidak berjalan dalam mode demo/tanpa root dan tidak mengubah governor, frekuensi, thermal policy, atau batas charging.

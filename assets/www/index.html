@@ -327,6 +327,7 @@ body{padding-bottom:124px}
     <div id="storageLab" class="card c-teal"></div>
     <div id="cpuLab" class="card c-sky"></div>
     <div id="gamingLab" class="card c-purple"></div>
+    <div id="perfSessionLab" class="card c-purple"></div>
   </section>
 
   <!-- TAB 4: LOGS & SPEC -->
@@ -412,6 +413,13 @@ body{padding-bottom:124px}
   var batteryHistory = [];
   var historyRangeHours = 24;
   var lastHistoryWrite = 0;
+  var perfSessions = [];
+  var perfLastWrite = 0;
+  try {
+    perfSessions = JSON.parse(localStorage.getItem("bmp_perf_sessions_v1") || "[]");
+    if (!Array.isArray(perfSessions)) perfSessions = [];
+  } catch(e) { perfSessions = []; }
+
   try { batteryHistory = JSON.parse(localStorage.getItem("bmp_battery_history_v1") || "[]"); if (!Array.isArray(batteryHistory)) batteryHistory=[]; } catch(e) { batteryHistory=[]; }
   var demoTimer = null;
   var demoTick = 0;
@@ -807,6 +815,86 @@ body{padding-bottom:124px}
     body.innerHTML=warnings.length?warnings.map(function(w){return "<div style='padding:6px 0;border-bottom:1px solid #263244;color:#fbbf24'>⚠ "+esc(w)+"</div>";}).join("")+"<div style='margin-top:7px'>Peringatan bersifat informatif; aplikasi tidak memutus pengisian atau mengubah batas daya otomatis.</div>":"<div style='color:#4ade80;font-weight:700'>✓ Tidak ada kondisi yang melewati ambang peringatan.</div><div style='margin-top:5px'>Ambang: baterai 40–43°C, hotspot 75°C, SOC 15%, SOH 80%.</div>";
   }
 
+  function persistPerfSessions(){
+    try {
+      perfSessions = perfSessions.slice(-12);
+      for(var i=0;i<perfSessions.length;i++){
+        if(perfSessions[i] && Array.isArray(perfSessions[i].samples)) perfSessions[i].samples = perfSessions[i].samples.slice(-5000);
+      }
+      localStorage.setItem("bmp_perf_sessions_v1", JSON.stringify(perfSessions));
+    } catch(e) { toast("Penyimpanan sesi performa penuh/tidak tersedia."); }
+  }
+  function getActivePerfSession(){
+    for(var i=perfSessions.length-1;i>=0;i--) if(perfSessions[i] && perfSessions[i].active) return perfSessions[i];
+    return null;
+  }
+  function renderPerfSessionLab(){
+    var el=$("perfSessionLab"); if(!el)return;
+    var s=getActivePerfSession(), latest=perfSessions.length?perfSessions[perfSessions.length-1]:null;
+    var count=latest&&latest.samples?latest.samples.length:0;
+    var maxCpu=0,maxGpu=0,maxThermal=0;
+    if(latest&&latest.samples) for(var i=0;i<latest.samples.length;i++){
+      var p=latest.samples[i];
+      maxCpu=Math.max(maxCpu,Number(p.cpuAvg)||0);
+      maxGpu=Math.max(maxGpu,Number(p.gpuBusy)||0);
+      maxThermal=Math.max(maxThermal,Number(p.hotspot)||0);
+    }
+    var elapsed=latest?Math.max(0,Math.floor(((latest.endedAt||Date.now())-latest.startedAt)/60000)):0;
+    el.innerHTML="<div class='card-h'><span>Performance Session Recorder</span><span class='pill "+(s?"ok":"") +"'>"+(s?"RECORDING":"STANDBY")+"</span></div>"+
+      "<div class='card-b'>"+
+      "<div class='sec-sep'>Sesi perangkat / gaming</div>"+
+      kv("Status",s?"Merekam telemetri tiap 5 detik":"Tidak merekam")+
+      kv("Sesi tersimpan",String(perfSessions.length))+
+      kv("Sampel sesi terakhir",String(count))+
+      kv("Durasi sesi terakhir",elapsed+" menit")+
+      kv("Peak CPU / GPU busy",f(maxCpu,1)+"% / "+f(maxGpu,1)+"%")+
+      kv("Peak thermal hotspot",maxThermal>0?f(maxThermal,1)+" °C":"N/A")+
+      "<div style='display:flex;gap:6px;flex-wrap:wrap;margin-top:10px'>"+
+      "<button class='sbtn "+(s?"red":"sel")+"' onclick='togglePerfSession()'>"+(s?"Stop Session":"Start Session")+"</button>"+
+      "<button class='sbtn cyan' onclick='exportPerfSessions()' "+(perfSessions.length?"":"disabled")+">Export CSV</button>"+
+      "<button class='sbtn' onclick='clearPerfSessions()' "+(s?"disabled":"")+">Clear</button></div>"+
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Merekam CPU per-core, CPU cluster, GPU clock/busy, thermal hotspot/status, RAM, baterai, SOC, dan foreground activity. Interval 5 detik; hanya saat sesi dimulai manual dan akses root tersedia. Maksimal 12 sesi tersimpan lokal. Tidak mengubah performa atau thermal policy.</div></div>";
+  }
+  window.togglePerfSession=function(){
+    var s=getActivePerfSession();
+    if(s){s.active=false;s.endedAt=Date.now();persistPerfSessions();renderPerfSessionLab();toast("Performance session dihentikan.");return;}
+    if(!state.last||state.last.mode==="DEMO"||state.last.mode==="NOROOT"){toast("Sesi membutuhkan telemetry root aktif.");return;}
+    perfSessions.push({startedAt:Date.now(),endedAt:0,active:true,samples:[]});
+    perfLastWrite=0;persistPerfSessions();renderPerfSessionLab();toast("Performance session dimulai.");
+  };
+  window.clearPerfSessions=function(){
+    if(getActivePerfSession()){toast("Stop sesi sebelum menghapus.");return;}
+    perfSessions=[];persistPerfSessions();renderPerfSessionLab();toast("Riwayat sesi dihapus.");
+  };
+  window.exportPerfSessions=function(){
+    var rows=[["session","timestamp_iso","foreground","status","soc_pct","battery_temp_c","battery_power_w","cpu_avg_pct","cpu_cores_pct","cpu_clusters_mhz","gpu_clock_mhz","gpu_busy_pct","thermal_hotspot_c","thermal_status","ram_used_pct","refresh_rate"]];
+    for(var i=0;i<perfSessions.length;i++){
+      var ss=perfSessions[i], samples=ss.samples||[];
+      for(var j=0;j<samples.length;j++){
+        var p=samples[j];
+        rows.push([i+1,new Date(p.ts).toISOString(),p.foreground,p.status,p.soc,p.batteryTemp,p.batteryPower,p.cpuAvg,p.cpuCores,p.cpuClusters,p.gpuClock,p.gpuBusy,p.hotspot,p.thermalStatus,p.ramPct,p.refreshRate]);
+      }
+    }
+    if(rows.length===1){toast("Belum ada sampel untuk diekspor.");return;}
+    var csv=rows.map(function(r){return r.map(function(v){var x=String(v==null?"":v);return '"'+x.replace(/"/g,'""')+'"';}).join(",");}).join("\r\n");
+    var a=document.createElement("a");
+    a.href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);
+    a.download="BatteryMonitorPro_Performance_Sessions.csv";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    toast("CSV sesi performa disiapkan.");
+  };
+  function recordPerfSample(d,hw,th,ls,el,cap){
+    var s=getActivePerfSession();
+    if(!s||!d||d.mode==="DEMO"||d.mode==="NOROOT")return;
+    var now=Date.now();if(perfLastWrite&&now-perfLastWrite<5000)return;
+    var gpu=hw.gpu||{},cores=hw.cpuCoreUsage||[],clusters=hw.cpuClusters||[];
+    var coreText=cores.map(function(c){return c.name+":"+Number(c.usagePct).toFixed(1);}).join("|");
+    var clusterText=clusters.map(function(c){return c.name+":"+Number(c.curMhz).toFixed(0)+"/"+Number(c.maxMhz).toFixed(0);}).join("|");
+    s.samples.push({ts:now,foreground:String(hw.foregroundActivity||""),status:String(d.status||""),soc:Number(cap.sys)||0,batteryTemp:Number(ls.tempC)||0,batteryPower:Number(el.pW)||0,cpuAvg:Number(hw.cpuUsageAvg)||0,cpuCores:coreText,cpuClusters:clusterText,gpuClock:Number(gpu.curMhz)||0,gpuBusy:Number(gpu.busyPct)||0,hotspot:Number(th.hotspotC)||0,thermalStatus:String(th.statusRaw||""),ramPct:Number(hw.ramPct)||0,refreshRate:String(hw.refreshRate||"")});
+    perfLastWrite=now;persistPerfSessions();renderPerfSessionLab();
+  }
+  renderPerfSessionLab();
+
   window.onTelemetry = function(d){
     if(!d) return;
     state.last = d;
@@ -857,6 +945,7 @@ body{padding-bottom:124px}
         net = d.network || {}, dr = d.drain || {}, sc = d.score || {};
 
     recordBatteryPoint(d, cap, hl, el, ls);
+    recordPerfSample(d, hw, th, ls, el, cap);
     renderBatteryGuard(d, cap, hl, ls, th);
 
     var gCol = sc.total >= 85 ? "#4ade80" : (sc.total >= 70 ? "#facc15" : "#f87171");
