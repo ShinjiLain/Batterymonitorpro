@@ -1685,7 +1685,7 @@ public class SceneOverlayService extends Service {
                 || id == R.id.btn_hud_90 || id == R.id.btn_hud_120) {
             bg = 0xFF153A55; fg = 0xFFB8E6FF; stroke = 0xFF39769A;
         } else if (id == R.id.btn_hud_theme || id == R.id.btn_hud_mini
-                || id == R.id.btnStyleRef) {
+                || tv == btnStyleRef) {
             bg = 0xFF382B52; fg = 0xFFE0C7FF; stroke = 0xFF8062B5;
         } else if (id == R.id.btn_hud_resize || id == R.id.btn_hud_alpha) {
             bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096;
