@@ -206,7 +206,12 @@ body{padding-bottom:124px}
       <button class="sbtn red" style="margin-top:7px" onclick="restoreRootTuning()">Restore CPU</button>
       <button class="sbtn cyan" style="margin-top:7px" onclick="runRootDiagnostics()">Jalankan Root &amp; Storage Test</button>
       <div id="rootDiagnosticsResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Test root, SELinux, akses sysfs, dan I/O storage privat 4 MiB. File sementara otomatis dihapus.</div>
-      <div class="sec-sep" style="margin-top:12px">MEMORY TEST LAB</div>
+      <div class="sec-sep" style="margin-top:12px">DEVICE HEALTH &amp; RELIABILITY CENTER</div>
+<div style="color:var(--mut);font-size:10px;line-height:1.5">Pemeriksaan read-only: identitas OS/kernel, RAM &amp; PSI, storage, baterai, thermal zone, uptime, dan root. Laporan dapat dibagikan.</div>
+<button class="sbtn cyan" style="margin-top:8px" id="healthScanButton" onclick="runDeviceHealthScan()">Jalankan Full Device Health Scan</button>
+<button class="sbtn" style="margin-top:6px" onclick="shareDeviceHealthReport()">Bagikan Laporan Diagnostik</button>
+<div id="deviceHealthResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pemindaian.</div>
+<div class="sec-sep" style="margin-top:12px">MEMORY TEST LAB</div>
       <div style="color:var(--mut);font-size:10px;line-height:1.5">Benchmark heap aplikasi maksimal 48 MiB atau 1/12 heap maksimum. Tidak mengubah RAM sistem, ZRAM, SWAP, atau parameter kernel.</div>
       <button class="sbtn cyan" style="margin-top:8px" id="memoryTestButton" onclick="runMemoryTest()">Jalankan Memory Test</button>
       <div id="memoryTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
@@ -1695,7 +1700,10 @@ body{padding-bottom:124px}
     }
   }
 
-  window.scanRootTuning = function(){
+  window.runDeviceHealthScan=function(){if(!hasBridge){$("deviceHealthResult").textContent="Hanya tersedia di aplikasi Android.";return;}var b=$("healthScanButton");if(b){b.disabled=true;b.textContent="Memindai perangkat...";} $("deviceHealthResult").textContent="Membaca sumber sistem (read-only)...";AndroidBridge.runDeviceHealthScan();};
+window.onDeviceHealthResult=function(raw){var d={};try{d=JSON.parse(raw||"{}");}catch(e){}var b=$("healthScanButton");if(b){b.disabled=false;b.textContent="Jalankan Full Device Health Scan";}var h="<b>Perangkat:</b> "+esc(d.device||"N/A")+" · "+esc(d.model||"N/A")+"<br><b>Android/SDK:</b> "+esc(d.android||"N/A")+"/"+esc(d.sdk||"N/A")+" · <b>Kernel:</b> "+esc(d.kernel||"N/A")+"<br><b>Uptime:</b> "+esc(d.uptime||"N/A")+" · <b>Root:</b> "+(d.root?"TERHUBUNG":"tidak terhubung")+"<br><b>RAM:</b> "+esc(d.ram||"N/A")+"<br><b>Memory PSI:</b> "+esc(d.psi||"N/A")+"<br><b>Storage:</b> "+esc(d.storage||"N/A")+"<br><b>Baterai:</b> "+esc(d.battery||"N/A")+"<br><b>Thermal:</b> "+esc(d.thermal||"N/A")+"<br><b>Temuan:</b> "+Number(d.findingCount||0)+" · <b>Sumber terbaca:</b> "+Number(d.sourcesRead||0);if(d.findings&&d.findings.length){h+="<br><b>Catatan:</b><ul>";for(var i=0;i<d.findings.length;i++)h+="<li>"+esc(d.findings[i])+"</li>";h+="</ul>";}h+="<br><small>Snapshot diagnostik, bukan sertifikasi kesehatan hardware. Node yang tidak tersedia tidak direka.</small>";$("deviceHealthResult").innerHTML=h;};
+window.shareDeviceHealthReport=function(){if(!hasBridge){$("deviceHealthResult").textContent="Hanya tersedia di aplikasi Android.";return;}AndroidBridge.shareDeviceHealthReport();};
+window.scanRootTuning = function(){
     if(!hasBridge){ $("tuningResult").textContent = "Root tuning hanya tersedia di aplikasi Android."; return; }
     $("tuningResult").textContent = "Memindai node CPU/GPU dan sensor thermal...";
     AndroidBridge.scanTuning();
@@ -1703,7 +1711,7 @@ body{padding-bottom:124px}
   window.runMemoryTest = function(){
     var b=$("memoryTestButton"), r=$("memoryTestResult");
     if(!hasBridge){r.textContent="Memory test hanya tersedia di aplikasi Android.";return;}
-    if(!confirm("Jalankan benchmark heap aplikasi terbatas (maksimal 48 MiB)? Aplikasi mungkin tersendat sebentar."))return;
+    if(!confirm("Jalankan pemeriksaan integritas heap ringan (maksimal 8 MiB, buffer 64 KiB)?"))return;
     b.disabled=true; b.textContent="Memory test berjalan...";
     r.textContent="Mengalokasikan blok memori, menguji pola data, lalu melepas alokasi...";
     AndroidBridge.runMemoryTest();
@@ -1713,8 +1721,8 @@ body{padding-bottom:124px}
     var b=$("memoryTestButton"); if(b){b.disabled=false;b.textContent="Jalankan Memory Test";}
     var mib=function(v){return (Number(v||0)/(1024*1024)).toFixed(1)+" MiB";};
     var h="<b>Status:</b> "+(d.completed?"LULUS":"SELESAI / TERBATAS");
-    h+="<br><b>Alokasi:</b> "+mib(d.allocatedBytes)+" / "+mib(d.requestedBytes);
-    h+="<br><b>Kecepatan:</b> "+Number(d.allocationMiBps||0).toFixed(1)+" MiB/s";
+    h+="<br><b>Alokasi:</b> "+mib(d.processedBytes||d.allocatedBytes)+" / "+mib(d.requestedBytes);
+    h+="<br><b>Kecepatan:</b> "+Number(d.throughputMiBps||d.allocationMiBps||0).toFixed(1)+" MiB/s";
     h+="<br><b>Durasi:</b> "+Number(d.elapsedMs||0).toFixed(1)+" ms";
     h+="<br><b>Heap maksimum:</b> "+mib(d.heapMaxBytes);
     h+="<br><b>Heap free setelah test:</b> "+mib(d.heapAfterFreeBytes);
