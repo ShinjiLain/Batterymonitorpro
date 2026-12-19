@@ -202,7 +202,9 @@ body{padding-bottom:124px}
       <div class="kv"><span class="k">I/O Scheduler &amp; Storage</span><span class="v">Planned module</span></div>
       <div class="kv"><span class="k">RAM, ZRAM &amp; PSI</span><span class="v">System telemetry</span></div>
       <button class="sbtn cyan" style="margin-top:9px" onclick="switchTab('system')">Buka System Monitor</button>
-      <div style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Kontrol root CPU/GPU/I/O perlu backend, validasi node per perangkat, dan mekanisme restore. Modul ini belum mengubah parameter sistem.</div>
+      <button class="sbtn" style="margin-top:7px" onclick="scanRootTuning()">Scan Root Tuning</button>
+      <button class="sbtn red" style="margin-top:7px" onclick="restoreRootTuning()">Restore CPU</button>
+      <div id="tuningResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Root tuning siap dipindai. CPU governor dan frekuensi hanya dapat diubah setelah node serta nilai yang didukung kernel terdeteksi. GPU/thermal masih read-only.</div>
     </div></div>
     <div class="card c-orange"><div class="card-h">Tools &amp; Diagnostics</div><div class="card-b">
       <button class="sbtn" onclick="doSnapshot()">Snapshot</button><button class="sbtn" onclick="doRec()">Record CSV</button><button class="sbtn" onclick="doHud()">Mini HUD</button><button class="sbtn" onclick="switchTab('logs')">File &amp; Compare</button>
@@ -1065,6 +1067,64 @@ body{padding-bottom:124px}
       $("scopeStats").innerHTML = "<span>MIN " + f(statObj.mn,dc) + " " + statLbl + "</span><span>AVG " + f(statObj.avg,dc) + "</span><span>MAX " + f(statObj.mx,dc) + "</span>";
     }
   }
+
+  window.scanRootTuning = function(){
+    if(!hasBridge){ $("tuningResult").textContent = "Root tuning hanya tersedia di aplikasi Android."; return; }
+    $("tuningResult").textContent = "Memindai node CPU/GPU dan sensor thermal...";
+    AndroidBridge.scanTuning();
+  };
+  window.onTuningScan = function(raw){
+    var lines = String(raw || "").split("\n");
+    var policies = [], current = null, devices = [], thermals = [];
+    for(var i=0;i<lines.length;i++){
+      var line = lines[i];
+      if(line.indexOf("POLICY:")===0){
+        var p=line.substring(7).split("|");
+        current={path:p[0],gov:p[1]||"",cur:p[2]||"",min:p[3]||"",max:p[4]||"",hwMin:p[5]||"",hwMax:p[6]||"",govs:[]};
+        policies.push(current);
+      } else if(line.indexOf("GOVS:")===0 && current){
+        current.govs=line.substring(5).trim().split(/\s+/);
+      } else if(line.indexOf("DEVICE:")===0) devices.push(line.substring(7));
+      else if(line.indexOf("THERM:")===0) thermals.push(line.substring(6));
+    }
+    var h="<div style='font-weight:700;color:#67e8f9;margin-bottom:6px'>CPU policies ("+policies.length+")</div>";
+    for(var j=0;j<policies.length;j++){
+      var x=policies[j], id="tune"+j;
+      h+="<div style='border:1px solid #334155;border-radius:8px;padding:8px;margin:6px 0'>";
+      h+="<div style='font-weight:700'>"+esc(x.path)+"</div>";
+      h+="<div>Current: "+esc(x.cur)+" kHz · min "+esc(x.min)+" · max "+esc(x.max)+"</div>";
+      h+="<label>Governor</label><select id='"+id+"gov' class='inp'>";
+      for(var g=0;g<x.govs.length;g++) h+="<option value='"+esc(x.govs[g])+"' "+(x.govs[g]===x.gov?"selected":"")+">"+esc(x.govs[g])+"</option>";
+      h+="</select><button class='sbtn' onclick=\"applyCpuGovernor('"+esc(x.path)+"','"+id+"gov')\">Set governor</button>";
+      h+="<div style='display:flex;gap:6px;margin-top:6px'><input class='inp' id='"+id+"min' type='number' value='"+esc(x.min)+"' placeholder='Min kHz'><button class='sbtn' onclick=\"applyCpuFrequency('"+esc(x.path)+"','"+id+"min','min')\">Set min</button></div>";
+      h+="<div style='display:flex;gap:6px;margin-top:6px'><input class='inp' id='"+id+"max' type='number' value='"+esc(x.max)+"' placeholder='Max kHz'><button class='sbtn' onclick=\"applyCpuFrequency('"+esc(x.path)+"','"+id+"max','max')\">Set max</button></div></div>";
+    }
+    h+="<div style='margin-top:8px;color:#94a3b8'>GPU nodes (monitor only): "+devices.length+" · Thermal sensors (read-only): "+thermals.length+"</div>";
+    if(raw.indexOf("__ERR__")===0) h="<span style='color:#f87171'>Root scan gagal: "+esc(raw)+"</span>";
+    $("tuningResult").innerHTML=h;
+  };
+  window.applyCpuGovernor = function(policy, selectId){
+    if(!hasBridge)return;
+    AndroidBridge.setCpuGovernor(policy,$(selectId).value);
+  };
+  window.applyCpuFrequency = function(policy, inputId, kind){
+    if(!hasBridge)return;
+    var value=Number($(inputId).value);
+    if(!isFinite(value)||value<=0){$("tuningResult").insertAdjacentHTML("afterbegin","<div style='color:#f87171'>Frekuensi tidak valid.</div>");return;}
+    if(kind==="min") AndroidBridge.setCpuMinFrequency(policy,value);
+    else AndroidBridge.setCpuMaxFrequency(policy,value);
+  };
+  window.restoreRootTuning = function(){
+    if(hasBridge) AndroidBridge.restoreTuning();
+  };
+  window.onTuningResult = function(result){
+    var r=typeof result==="string"?JSON.parse(result):result;
+    var msg=r.ok?"Berhasil menerapkan "+r.action+".":"Gagal menerapkan "+r.action+"; node/izin/nilai mungkin tidak didukung.";
+    $("tuningResult").insertAdjacentHTML("afterbegin","<div style='color:"+(r.ok?"#4ade80":"#f87171")+";margin:5px 0'>"+esc(msg)+"</div>");
+  };
+  window.onTuningRestore = function(raw){
+    $("tuningResult").insertAdjacentHTML("afterbegin","<div style='color:#4ade80;margin:5px 0'>Restore selesai. "+esc(raw)+"</div>");
+  };
 
   // Browser preview demo mode (only when AndroidBridge is absent)
   function makeDemo(){

@@ -110,6 +110,8 @@ public class SceneOverlayService extends Service {
     private android.widget.TextView tvBubbleSub;
     private android.view.WindowManager.LayoutParams bubbleParams;
     private android.widget.TextView btnModeRef;
+    private android.widget.TextView btnThemeRef;
+    private boolean cleanTheme = false;
     private android.widget.TextView btnGraphRef, btnAlphaRef;
     private android.widget.SeekBar alphaSliderRef;
     private android.widget.TextView btnResizeRef, btnLockRef, btnRebootRef, btnShutdownRef;
@@ -134,12 +136,12 @@ public class SceneOverlayService extends Service {
                                         applyCardPolish();
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
                                         pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
-                                        if (tvHud != null) tvHud.setText(sample.hudText);
+                                        if (tvHud != null) tvHud.setText(cleanTheme ? buildCleanHudText(sample) : sample.hudText);
                                         if (tvTitle != null) {
-                                            tvTitle.setText(
+                                            tvTitle.setText(cleanTheme ? "CLEAN METER" : (
                                                 hudMode == MODE_STRIP ? "FPS" :
                                                 (hudMode == MODE_MINI ? "MINI" : "SCENE v1.5")
-                                            );
+                                            ));
                                         }
                                         if (tvGraphLegend != null) tvGraphLegend.setText(buildLegendText(sample));
                                         if (miniBarView != null) {
@@ -277,7 +279,8 @@ public class SceneOverlayService extends Service {
         params.x = 24;
         params.y = 140;
 
-        attachDragListener(root.findViewById(R.id.scene_hud_root));
+        attachDragListener(root.findViewById(R.id.tv_hud_title));
+        attachPinchResizeListener(root.findViewById(R.id.tv_hud_body));
         wm.addView(hudView, params);
     }
 
@@ -306,6 +309,10 @@ public class SceneOverlayService extends Service {
             });
         }
         syncModeButtonLabel();
+        btnThemeRef = root.findViewById(R.id.btn_hud_theme);
+        if (btnThemeRef != null) btnThemeRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cleanTheme = !cleanTheme; applyHudTheme(); }
+        });
         btnGraphRef = root.findViewById(R.id.btn_hud_graph);
         btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
         alphaSliderRef = root.findViewById(R.id.seek_hud_alpha);
@@ -317,20 +324,88 @@ public class SceneOverlayService extends Service {
         btnDndRef = root.findViewById(R.id.btn_hud_dnd);
         View leftEdge = root.findViewById(R.id.hud_resize_left);
         View rightEdge = root.findViewById(R.id.hud_resize_right);
-        if (leftEdge != null) attachEdgeResizeListener(leftEdge, true);
-        if (rightEdge != null) attachEdgeResizeListener(rightEdge, false);
+        // Pinch gesture replaces the old visible edge-drag handles.
+        if (leftEdge != null) leftEdge.setVisibility(View.GONE);
+        if (rightEdge != null) rightEdge.setVisibility(View.GONE);
         refreshAudioControls();
         if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
         });
         if (btnAlphaRef != null) btnAlphaRef.setVisibility(View.GONE);
         if (alphaSliderRef != null) { alphaSliderRef.setMax(9); alphaSliderRef.setProgress(8); alphaSliderRef.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() { public void onStartTrackingTouch(android.widget.SeekBar b) {} public void onStopTrackingTouch(android.widget.SeekBar b) {} public void onProgressChanged(android.widget.SeekBar b,int p,boolean user) { hudAlpha=(p+1)/10.0f; applyCardPolish(); } }); }
-        if (btnResizeRef != null) attachResizeListener(btnResizeRef);
+        if (btnResizeRef != null) btnResizeRef.setVisibility(View.GONE);
         if (btnSilentRef != null) btnSilentRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleSilentMode(); }});
         if (btnDndRef != null) btnDndRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleDndMode(); }});
         if (btnLockRef != null) btnLockRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ if(shell!=null) shell.exec("input keyevent 26",2000L); }});
         if (btnRebootRef != null) btnRebootRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-rebootConfirmAt<5000L){ rebootConfirmAt=0L; if(shell!=null) shell.exec("reboot",3000L); } else { rebootConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk REBOOT sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
         if (btnShutdownRef != null) btnShutdownRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-shutdownConfirmAt<5000L){ shutdownConfirmAt=0L; if(shell!=null) shell.exec("reboot -p",3000L); } else { shutdownConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk POWER OFF sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
+    }
+
+    private void attachPinchResizeListener(View target) {
+        if (target == null) return;
+        final android.view.ScaleGestureDetector detector = new android.view.ScaleGestureDetector(this,
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override public boolean onScale(android.view.ScaleGestureDetector d) {
+                        if (params == null || wm == null || hudView == null) return false;
+                        int sw = getResources().getDisplayMetrics().widthPixels;
+                        int sh = getResources().getDisplayMetrics().heightPixels;
+                        int baseW = params.width > 0 ? params.width : hudView.getWidth();
+                        int baseH = params.height > 0 ? params.height : hudView.getHeight();
+                        int minW = dpPx(190), maxW = Math.max(minW, sw - dpPx(24));
+                        int minH = dpPx(64), maxH = Math.max(minH, (int)(sh * 0.65f));
+                        params.width = Math.max(minW, Math.min(maxW, Math.round(baseW * d.getScaleFactor())));
+                        params.height = Math.max(minH, Math.min(maxH, Math.round(baseH * d.getScaleFactor())));
+                        try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                        return true;
+                    }
+                });
+        target.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                detector.onTouchEvent(event);
+                return true;
+            }
+        });
+    }
+
+    private CharSequence buildCleanHudText(HudSample s) {
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+        int fpsColor = s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171);
+        appendColored(b, s.fpsStr + " FPS", fpsColor, true);
+        appendColored(b, "   " + s.hz + " Hz\n", 0xFF94A3B8, false);
+        appendColored(b, "CPU  ", 0xFF38BDF8, true);
+        appendColored(b, String.format(Locale.US, "%.0f%%   ", s.cpuPct), 0xFFE0F2FE, false);
+        appendColored(b, "GPU  ", 0xFFC084FC, true);
+        appendColored(b, String.format(Locale.US, "%.0f%%\n", s.gpuPct), 0xFFF3E8FF, false);
+        appendColored(b, "RAM  ", 0xFF93C5FD, true);
+        appendColored(b, String.format(Locale.US, "%.0f%%   ", s.ramPct), 0xFFDBEAFE, false);
+        appendColored(b, "POWER  ", 0xFFFB923C, true);
+        appendColored(b, String.format(Locale.US, "%.2f W\n", s.powerWMag), 0xFFFED7AA, false);
+        appendColored(b, "BATTERY  ", 0xFFFBBF24, true);
+        appendColored(b, String.format(Locale.US, "%.1f °C   %d%%", s.tempC, s.socPct), 0xFFFEF3C7, false);
+        return b;
+    }
+
+    private void applyHudTheme() {
+        if (tvTitle != null) tvTitle.setText(cleanTheme ? "CLEAN METER" : "SCENE v1.5");
+        if (btnThemeRef != null) btnThemeRef.setText(cleanTheme ? "CLASSIC" : "CLEAN");
+        int visibility = cleanTheme ? View.GONE : View.VISIBLE;
+        if (btn60 != null) btn60.setVisibility(visibility);
+        if (btn90 != null) btn90.setVisibility(visibility);
+        if (btn120 != null) btn120.setVisibility(visibility);
+        if (btn500 != null) btn500.setVisibility(visibility);
+        if (btnLockRef != null) btnLockRef.setVisibility(visibility);
+        if (btnRebootRef != null) btnRebootRef.setVisibility(visibility);
+        if (btnShutdownRef != null) btnShutdownRef.setVisibility(visibility);
+        if (btnSilentRef != null) btnSilentRef.setVisibility(visibility);
+        if (btnDndRef != null) btnDndRef.setVisibility(visibility);
+        if (alphaSliderRef != null) alphaSliderRef.setVisibility(visibility);
+        View left = hudView == null ? null : hudView.findViewById(R.id.hud_resize_left);
+        View right = hudView == null ? null : hudView.findViewById(R.id.hud_resize_right);
+        if (left != null) left.setVisibility(View.GONE);
+        if (right != null) right.setVisibility(View.GONE);
+        if (btnGraphRef != null) btnGraphRef.setText(cleanTheme ? "GRAPH" : (graphVisible ? "GRAPH ON" : "GRAPH OFF"));
+        if (tvHud != null) tvHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, cleanTheme ? 12f : 10f);
+        applyCardPolish();
     }
 
     private void attachResizeListener(View handle) {
