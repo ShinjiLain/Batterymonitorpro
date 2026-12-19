@@ -1,0 +1,34 @@
+# Battery Monitor Pro (Root APK Project)
+
+Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + Android SDK API 26–34 + WebView Dark AMOLED) yang mem-porting seluruh klasifikasi `[1]`–`[16]` + `[RAW]` dari skrip Termux `bh` menjadi aplikasi pemantau *real-time* (3-tier polling) lengkap dengan:
+
+* **Grafik dual-channel ala osiloskop** (`V`, `mA`, `W`, `°C`, `MIN / MAX / AVG`).
+* **Kecepatan polling** `100 ms` · `250 ms` · `500 ms` · `1 s` · `2 s` · `Pause` (menggunakan **1 sesi persistent `su`**, bukan spawn `su -c` berulang).
+* **Floating Mini-HUD Overlay** (`V | mA | W | °C | R_int`) yang bisa digeser di atas game/emulator.
+* **Auto-log `.txt` + `.html` + `.csv`** ke `/storage/emulated/0/pengetesan baterai/` dengan pola `bh_YYYY-MM-DD_HH-MM-SS_tesN.*` dan reset nomor tes harian otomatis tiap `00:00`.
+* **Live CSV Session Recorder**, **Raw Node Inspector** (bisa dicari/filter), serta **Compare 2 Log** (mendukung log `.txt` lama dari skrip Termux `bh`).
+* **Mode Preview Browser**: buka `assets/www/index.html` di Chrome untuk melihat UI/UX lengkap dengan data demo sebelum di-compile.
+
+## Cara Compile Jadi `.apk` (±2 Menit, Tanpa Android Studio)
+
+1. Ekstrak folder `BatteryMonitorPro` dari `.zip` ini.
+2. Buat repository baru di GitHub (bisa *Private*).
+3. Unggah seluruh isi folder `BatteryMonitorPro` ke repository tersebut.
+   * **Penting:** Pastikan file tersembunyi **`.github/workflows/build-apk.yml`** ikut terunggah.
+   * Jika mengunggah lewat browser HP dan folder `.github` tidak ikut, klik **Add file → Create new file**, ketik `.github/workflows/build-apk.yml`, tempel isi file tersebut, lalu Commit.
+   * Alternatif paling rapi: push menggunakan `git` dari Termux atau laptop.
+4. Buka tab **Actions** → pilih **Build Battery Monitor Pro APK** (jika belum otomatis jalan, klik **Run workflow**).
+5. Tunggu ±30–60 detik sampai centang hijau, buka run tersebut, lalu unduh artifact **`BatteryMonitorPro-APK`** (berisi **`BatteryMonitorPro.apk`**).
+6. Instal `BatteryMonitorPro.apk` di Poco F6.
+7. Buka **KernelSU Next → Superuser → aktifkan `Battery Monitor Pro`**, lalu buka aplikasinya.
+
+> **Catatan Update Versi:** `bh_debug.jks` dibuat otomatis saat build di GitHub Actions. Saat memasang hasil build baru di masa depan, uninstall versi lama terlebih dahulu jika muncul pesan *signature conflict* (semua log di `/storage/emulated/0/pengetesan baterai/` tidak akan terhapus).
+
+## Cara Build Lokal (Laptop / Linux / WSL dengan Android SDK)
+
+```bash
+chmod +x build_local.sh
+export ANDROID_HOME=/path/ke/android/sdk
+./build_local.sh
+```
+Hasilnya ada di `build/BatteryMonitorPro.apk`.
