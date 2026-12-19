@@ -1,3 +1,10 @@
+## Fitur 3.2.0 — Root HUD Charging Limit & Battery Stats Reset
+
+* **LIMIT HUD (opsional, root):** tombol berputar OFF → 90% → 80% → OFF. Saat SOC mencapai batas ketika status baterai terbaca *charging*, aplikasi mencoba menjeda charging melalui satu node sysfs yang terdeteksi dan dapat ditulis, lalu melanjutkannya kembali pada batas −3%.
+* **RESET STATS:** reset `dumpsys batterystats` dengan konfirmasi ketuk dua kali dalam 5 detik.
+* LIMIT selalu mulai OFF, hanya aktif selama HUD berjalan, dan mencoba mengembalikan charging normal ketika HUD dimatikan. Jika proses dihentikan paksa saat charging dijeda, pemulihan otomatis tidak dijamin.
+* Dukungan node charging bergantung pada kernel/vendor. Deteksi dan read-back tidak menjamin node aman atau efektif pada setiap perangkat; verifikasi langsung pada perangkat target diperlukan. Fitur ini tidak mengubah firmware atau konfigurasi permanen.
+
 
 ## Fitur 1.7.0 — UFS Health & Storage I/O Laboratory
 
@@ -21,7 +28,7 @@ Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + And
 ## Fitur 1.5.0 — Battery Intelligence
 
 * **Battery Health Timeline**: menyimpan sampel SOC, estimasi SOH, suhu, voltase, arus, daya, cycle count, dan kapasitas full setiap 5 menit saat aplikasi aktif. Riwayat lokal retensi maksimal 30 hari dan dapat diekspor sebagai CSV.
-* **Smart Battery Guard**: peringatan informatif untuk suhu baterai, hotspot termal, SOC rendah, SOH rendah, dan suhu konektor USB jika sensor tersedia. Fitur ini tidak mengubah batas pengisian atau mematikan pengisian otomatis.
+* **Smart Battery Guard**: peringatan informatif untuk suhu baterai, hotspot termal, SOC rendah, SOH rendah, dan suhu konektor USB jika sensor tersedia. Guard tetap bersifat informatif; fitur LIMIT HUD opsional dijelaskan pada bagian 3.2.0.
 * **HUD stabil**: lebar panel dan tinggi area telemetri tetap, dengan baris baterai yang lebih ringkas untuk mencegah layout meloncat.
 
 Riwayat tren memerlukan aplikasi aktif dan izin penyimpanan WebView lokal; sampel tidak dikumpulkan saat mode demo atau root tidak tersedia. Estimasi SOH mengikuti data node yang tersedia dan bukan pengukuran laboratorium.
@@ -99,7 +106,7 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Sampel tiap 30 detik mencakup SOC, SOH, cycle count, tegangan/arus/daya baterai, USB input voltage/current/power, suhu baterai, dan tipe charger/PD/QC yang diekspos perangkat.
 * Riwayat sesi terpisah ketika status berubah atau telemetry terputus lebih dari 2 menit; grafik SOC dan suhu serta ringkasan durasi, perubahan SOC, daya input, dan rentang suhu.
 * Maksimal 24 sesi dan 300 sampel per sesi, tersimpan lokal; ekspor CSV untuk analisis.
-* Tidak berjalan di background, tidak mengarang data sensor yang tidak tersedia, dan tidak mengubah batas atau perilaku charging.
+* Tidak berjalan di background dan tidak mengarang data sensor yang tidak tersedia. Logger ini sendiri tidak mengubah batas atau perilaku charging.
 
 
 ## Fitur 2.3.0 — Data Vault (Backup / Restore)
