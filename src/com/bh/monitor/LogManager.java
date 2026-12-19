@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -16,7 +18,7 @@ import org.json.JSONObject;
 public class LogManager {
 
     public static final String LOG_DIR = "/storage/emulated/0/pengetesan baterai";
-    private static final long ROOT_TIMEOUT_MS = 3000L;
+    private static final long ROOT_TIMEOUT_MS = 2500L;
     private static final int CSV_FLUSH_THRESHOLD = 25;
 
     private final Context context;
@@ -62,7 +64,7 @@ public class LogManager {
             JSONObject safeSnap = (snap != null) ? snap : new JSONObject();
             String jsonStr = safeSnap.toString(2);
 
-            List<String> existingFiles = queryLogNames();
+            List<String> existingFiles = queryLogNamesSafe();
             String txtContent = buildTxtReport(base, ts, safeSnap, jsonStr, existingFiles);
             String htmlContent = buildHtmlReport(base, ts, safeSnap, jsonStr, existingFiles);
 
@@ -161,8 +163,7 @@ public class LogManager {
 
     public JSONObject listLogs() {
         try {
-            ensureTargetDir();
-            List<String> files = queryLogNames();
+            List<String> files = queryLogNamesSafe();
             JSONArray arr = new JSONArray();
             for (String f : files) {
                 arr.put(f);
@@ -222,7 +223,6 @@ public class LogManager {
         File cacheFile = new File(context.getCacheDir(), "batch_" + targetFileName);
         File target = new File(LOG_DIR, targetFileName);
         try {
-            ensureTargetDir();
             writeUtf8(cacheFile, pendingCsvBuffer.toString());
             String cmd = "cat " + shQuote(cacheFile.getAbsolutePath())
                     + " >> " + shQuote(target.getAbsolutePath())
@@ -242,17 +242,35 @@ public class LogManager {
         }
     }
 
-    private List<String> queryLogNames() throws IOException {
-        ShellResult res = runRoot("ls -1t " + shQuote(LOG_DIR) + " 2>&1");
-        if (!res.ok) {
-            throw new IOException("ls gagal: " + summarizeOutput(res.output));
-        }
+    private List<String> queryLogNamesSafe() {
         List<String> files = new ArrayList<>();
-        if (res.output != null) {
-            for (String line : res.output.split("\\r?\\n")) {
-                String t = line.trim();
-                if (!t.isEmpty() && !t.startsWith("ls:") && !".probe".equals(t)) {
-                    files.add(t);
+        try {
+            ShellResult res = runRoot("ls -1t " + shQuote(LOG_DIR) + " 2>/dev/null");
+            if (res.ok && res.output != null && !res.output.trim().isEmpty()) {
+                for (String line : res.output.split("\\r?\\n")) {
+                    String t = line.trim();
+                    if (!t.isEmpty() && !t.startsWith("ls:") && !".probe".equals(t)) {
+                        files.add(t);
+                    }
+                }
+                return files;
+            }
+        } catch (Exception ignored) {
+        }
+
+        File dir = new File(LOG_DIR);
+        File[] list = dir.listFiles();
+        if (list != null) {
+            Arrays.sort(list, new Comparator<File>() {
+                @Override
+                public int compare(File a, File b) {
+                    return Long.compare(b.lastModified(), a.lastModified());
+                }
+            });
+            for (File f : list) {
+                String name = f.getName();
+                if (!".probe".equals(name)) {
+                    files.add(name);
                 }
             }
         }
