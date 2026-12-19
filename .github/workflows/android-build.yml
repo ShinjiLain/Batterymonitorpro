@@ -32,3 +32,11 @@ jobs:
         run: |
           chmod +x ./build_local.sh
           ./build_local.sh
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryMonitorPro-debug
+          path: build/BatteryMonitorPro.apk
+          if-no-files-found: error
+          retention-days: 14
