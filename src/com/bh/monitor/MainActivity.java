@@ -91,7 +91,6 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
-                MainActivitySceneHook.attach(MainActivity.this);
                 pushStatus();
             }
         });
