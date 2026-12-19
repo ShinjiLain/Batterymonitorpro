@@ -57,6 +57,13 @@ public class SceneOverlayService extends Service {
     private boolean miniMode = false;
     private String lastPkg = "unknown";
     private long lastPkgCheckMs = 0L;
+    private volatile boolean sfTimestatsEnabled = false;
+    private long lastFpsDumpMs = 0L;
+    private long lastFpsHistogramMs = 0L;
+    private String lastFpsPackage = "";
+    private long[] previousFpsHistogram = new long[1001];
+    private boolean hasPreviousFpsHistogram = false;
+    private double surfaceFlingerFps = -1.0;
 
     private long[] prevCpuTotal = null;
     private long[] prevCpuIdle = null;
@@ -271,6 +278,11 @@ public class SceneOverlayService extends Service {
             overlayAttached = true;
             notifyHudState(true);
             syncTouchStateAsync();
+            try {
+                hudExecutor.execute(new Runnable() {
+                    @Override public void run() { startFrameStatsCapture(); }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {}
             handler.removeCallbacks(pollRunnable);
             handler.post(pollRunnable);
         }
@@ -499,7 +511,7 @@ public class SceneOverlayService extends Service {
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
         int fpsColor = cleanTheme ? (s.fpsNum >= 55 ? 0xFF4ADE80 : (s.fpsNum >= 30 ? 0xFFFBBF24 : 0xFFF87171)) : (s.fpsNum >= 55 ? 0xFF087A43 : (s.fpsNum >= 30 ? 0xFF9A5B00 : 0xFFB42335));
         if (hudMode == MODE_STRIP) {
-            appendColored(b, String.format(Locale.US, "FPS %s", s.fpsStr), fpsColor, true);
+            appendColored(b, String.format(Locale.US, "FPS (SF) %s", s.fpsStr), fpsColor, true);
             appendColored(b, "  │  ", cleanTheme ? 0xFF94A3B8 : 0xFF426B65, false);
             appendColored(b, String.format(Locale.US, "CPU %.0f%%", s.cpuPct), cleanTheme ? materialPrimary : 0xFF075B78, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
@@ -507,7 +519,7 @@ public class SceneOverlayService extends Service {
             return b;
         }
         if (hudMode == MODE_MINI) {
-            appendColored(b, String.format(Locale.US, "FPS %s / %dHz", s.fpsStr, s.hz), fpsColor, true);
+            appendColored(b, String.format(Locale.US, "FPS (SF) %s / %dHz", s.fpsStr, s.hz), fpsColor, true);
             appendColored(b, "  │  ", 0xFF94A3B8, false);
             appendColored(b, String.format(Locale.US, "CPU %.0f%%\n", s.cpuPct), cleanTheme ? 0xFF7DD3FC : 0xFF075B78, true);
             appendColored(b, String.format(Locale.US, "GPU %.0f%%", s.gpuPct), cleanTheme ? 0xFFD8B4FE : 0xFF5C3B91, true);
@@ -847,7 +859,18 @@ public class SceneOverlayService extends Service {
         double cpuFreqMhz = parseCpuFreqMhz(batch);
         GpuInfo gpu = parseGpu(batch);
         BatInfo bat = parseBat(batch);
-        String realFps = parseMeasuredFpsSafe(batch);
+        String realFps;
+        if (sfTimestatsEnabled) {
+            if (now - lastFpsDumpMs >= 2000L) {
+                lastFpsDumpMs = now;
+                String sfDump = shell.exec("dumpsys SurfaceFlinger --timestats -dump 2>/dev/null", 3500L);
+                surfaceFlingerFps = parseSurfaceFlingerFps(sfDump, lastPkg, now);
+            }
+            realFps = surfaceFlingerFps >= 0.0
+                    ? String.format(Locale.US, "%.1f", surfaceFlingerFps) : "--";
+        } else {
+            realFps = parseMeasuredFpsSafe(batch);
+        }
         int realHz = parseDynamicHzSafe(batch, currentRefreshHz);
         double fpsNum = -1.0;
         try { fpsNum = Double.parseDouble(realFps); } catch (Exception ignored) {}
@@ -887,7 +910,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, String.format(Locale.US, "%.0f°C", bat.tempC), tempCol, true);
         } else if (hudMode == MODE_MINI) {
             // Baris 1: Game / Display / Touch
-            appendColored(sb, "🎮 ", fpsCol, true);
+            appendColored(sb, "🎮 SF ", fpsCol, true);
             appendColored(sb, realFps + " fps", fpsCol, true);
             appendColored(sb, " (" + realHz + "Hz) · ", 0xFF94A3B8, false);
             appendColored(sb, "👆" + touchLabel, tCol, true);
@@ -908,7 +931,7 @@ public class SceneOverlayService extends Service {
             appendColored(sb, "👆" + touchLabel, tCol, true);
             appendColored(sb, ")\n", 0xFFE2E8F0, false);
 
-            appendColored(sb, "🎮 FPS  : ", 0xFF4ADE80, true);
+            appendColored(sb, "🎮 FPS (SF) : ", 0xFF4ADE80, true);
             appendColored(sb, realFps + " fps", fpsCol, true);
             appendColored(sb, " (" + realHz + "Hz)\n", 0xFFCBD5E1, false);
 
@@ -1211,6 +1234,8 @@ public class SceneOverlayService extends Service {
         final String nodeCopy = cachedTouchNode;
         final String valCopy = savedTouchOrigVal;
         final RootShell shellRef = shell;
+        final boolean stopFrameStats = sfTimestatsEnabled;
+        sfTimestatsEnabled = false;
         final boolean heldCopy = limitHeld;
         final String limNode = limitNode, limAllow = limitAllow;
         chargeLimit = 0;
@@ -1224,6 +1249,7 @@ public class SceneOverlayService extends Service {
             Thread cleanup = new Thread(new Runnable() {
                 @Override public void run() {
                     try {
+                        if (stopFrameStats) shellRef.exec("dumpsys SurfaceFlinger --timestats -disable 2>/dev/null", 2500L);
                         if (restoreTouch) {
                             String rv = valCopy.isEmpty() ? "0" : cleanPath(valCopy);
                             shellRef.exec("echo '" + rv + "' > '" + cleanPath(nodeCopy) + "' 2>/dev/null", 1000L);
@@ -1259,6 +1285,92 @@ public class SceneOverlayService extends Service {
             i.putExtra(EXTRA_RUNNING, running);
             sendBroadcast(i);
         } catch (Exception ignored) {}
+    }
+
+    private void startFrameStatsCapture() {
+        if (destroyed || shell == null) return;
+        String out = shell.exec("dumpsys SurfaceFlinger --timestats -clear -enable 2>/dev/null", 3500L);
+        sfTimestatsEnabled = out != null && !out.startsWith("__ERR__");
+        lastFpsDumpMs = 0L;
+        lastFpsHistogramMs = 0L;
+        lastFpsPackage = "";
+        hasPreviousFpsHistogram = false;
+        surfaceFlingerFps = -1.0;
+    }
+
+    private double parseSurfaceFlingerFps(String dump, String pkg, long nowMs) {
+        if (dump == null || dump.startsWith("__ERR__") || pkg == null || pkg.isEmpty()) return -1.0;
+        String[] lines = dump.split("\\r?\\n");
+        long[] bestBins = null;
+        long bestFrames = -1L;
+        String layerName = "";
+        long[] bins = null;
+        long frames = 0L;
+        boolean inHistogram = false;
+
+        for (int i = 0; i <= lines.length; i++) {
+            String line = i < lines.length ? lines[i].trim() : "layerName = __END__";
+            if (line.startsWith("layerName")) {
+                if (!layerName.isEmpty() && layerName.contains(pkg) && bins != null && frames > bestFrames) {
+                    bestBins = bins;
+                    bestFrames = frames;
+                }
+                layerName = line.substring(line.indexOf('=') + 1).trim();
+                bins = new long[1001];
+                frames = 0L;
+                inHistogram = false;
+                continue;
+            }
+            if (layerName.isEmpty()) continue;
+            if (line.startsWith("presentToPresent histogram")) { inHistogram = true; continue; }
+            if (line.startsWith("averageFPS")) { inHistogram = false; continue; }
+            if (line.startsWith("totalFrames")) {
+                java.util.regex.Matcher fm = java.util.regex.Pattern.compile("(\\d+)").matcher(line);
+                if (fm.find()) try { frames = Long.parseLong(fm.group(1)); } catch (Exception ignored) {}
+            }
+            if (inHistogram) {
+                java.util.regex.Matcher hm = java.util.regex.Pattern.compile("(\\d+)ms=(\\d+)").matcher(line);
+                while (hm.find()) {
+                    try {
+                        int ms = Integer.parseInt(hm.group(1));
+                        long count = Long.parseLong(hm.group(2));
+                        if (ms >= 0 && ms < bins.length) bins[ms] = count;
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        if (bestBins == null || bestFrames <= 0L) {
+            hasPreviousFpsHistogram = false;
+            lastFpsPackage = pkg;
+            return -1.0;
+        }
+
+        if (!pkg.equals(lastFpsPackage) || !hasPreviousFpsHistogram || nowMs <= lastFpsHistogramMs) {
+            System.arraycopy(bestBins, 0, previousFpsHistogram, 0, previousFpsHistogram.length);
+            hasPreviousFpsHistogram = true;
+            lastFpsPackage = pkg;
+            lastFpsHistogramMs = nowMs;
+            return -1.0;
+        }
+
+        long frameIntervals = 0L;
+        double intervalTotalMs = 0.0;
+        boolean resetDetected = false;
+        for (int i = 1; i < bestBins.length; i++) {
+            long current = bestBins[i];
+            long previous = previousFpsHistogram[i];
+            if (current < previous) { resetDetected = true; break; }
+            long delta = current - previous;
+            if (delta > 0L) {
+                frameIntervals += delta;
+                intervalTotalMs += (double) i * delta;
+            }
+        }
+        System.arraycopy(bestBins, 0, previousFpsHistogram, 0, previousFpsHistogram.length);
+        lastFpsHistogramMs = nowMs;
+        if (resetDetected) return -1.0;
+        if (frameIntervals == 0L || intervalTotalMs <= 0.0) return 0.0;
+        return Math.min(240.0, Math.max(0.0, frameIntervals * 1000.0 / intervalTotalMs));
     }
 
     private String parseMeasuredFpsSafe(String batch) {
