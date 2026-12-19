@@ -333,7 +333,20 @@ public class SceneOverlayService extends Service {
         });
         if (btnAlphaRef != null) btnAlphaRef.setVisibility(View.GONE);
         if (alphaSliderRef != null) { alphaSliderRef.setMax(9); alphaSliderRef.setProgress(8); alphaSliderRef.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() { public void onStartTrackingTouch(android.widget.SeekBar b) {} public void onStopTrackingTouch(android.widget.SeekBar b) {} public void onProgressChanged(android.widget.SeekBar b,int p,boolean user) { hudAlpha=(p+1)/10.0f; applyCardPolish(); } }); }
-        if (btnResizeRef != null) btnResizeRef.setVisibility(View.GONE);
+        if (btnResizeRef != null) {
+            btnResizeRef.setVisibility(View.VISIBLE);
+            btnResizeRef.setText("RESIZE");
+            btnResizeRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    boolean show = leftEdge != null && leftEdge.getVisibility() != View.VISIBLE;
+                    if (leftEdge != null) leftEdge.setVisibility(show ? View.VISIBLE : View.GONE);
+                    if (rightEdge != null) rightEdge.setVisibility(show ? View.VISIBLE : View.GONE);
+                    btnResizeRef.setText(show ? "DONE" : "RESIZE");
+                }
+            });
+        }
+        if (leftEdge != null) attachEdgeResizeListener(leftEdge, true);
+        if (rightEdge != null) attachEdgeResizeListener(rightEdge, false);
         if (btnSilentRef != null) btnSilentRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleSilentMode(); }});
         if (btnDndRef != null) btnDndRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleDndMode(); }});
         if (btnLockRef != null) btnLockRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ if(shell!=null) shell.exec("input keyevent 26",2000L); }});
@@ -360,8 +373,31 @@ public class SceneOverlayService extends Service {
                     }
                 });
         target.setOnTouchListener(new View.OnTouchListener() {
+            private float lastX, lastY;
             @Override public boolean onTouch(View v, MotionEvent event) {
                 detector.onTouchEvent(event);
+                if (params == null || wm == null || hudView == null) return false;
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        lastX = event.getRawX(); lastY = event.getRawY();
+                        return true;
+                    case MotionEvent.ACTION_POINTER_DOWN:
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (event.getPointerCount() == 1 && !detector.isInProgress()) {
+                            float x = event.getRawX(), y = event.getRawY();
+                            float dx = x - lastX, dy = y - lastY;
+                            params.x = Math.max(0, Math.min(getResources().getDisplayMetrics().widthPixels - hudView.getWidth(), params.x + Math.round(dx)));
+                            params.y = Math.max(0, Math.min(getResources().getDisplayMetrics().heightPixels - hudView.getHeight(), params.y + Math.round(dy)));
+                            lastX = x; lastY = y;
+                            try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                        }
+                        return true;
+                    case MotionEvent.ACTION_POINTER_UP:
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        return true;
+                }
                 return true;
             }
         });
@@ -502,17 +538,13 @@ public class SceneOverlayService extends Service {
                         int dx = Math.round(e.getRawX() - downRawX);
                         int dy = Math.round(e.getRawY() - downRawY);
                         if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
-                        params.x = Math.max(0, startX + dx);
-                        params.y = Math.max(0, startY + dy);
+                        int sw = getResources().getDisplayMetrics().widthPixels;
+                        int sh = getResources().getDisplayMetrics().heightPixels;
+                        params.x = Math.max(0, Math.min(sw - hudView.getWidth(), startX + dx));
+                        params.y = Math.max(0, Math.min(sh - hudView.getHeight(), startY + dy));
                         try { wm.updateViewLayout(hudView, params); } catch (IllegalArgumentException | IllegalStateException ignored) {}
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (moved) {
-                            int sw = getResources().getDisplayMetrics().widthPixels;
-                            int w = hudView.getWidth();
-                            params.x = (params.x + w / 2 < sw / 2) ? 12 : Math.max(12, sw - w - 12);
-                            try { wm.updateViewLayout(hudView, params); } catch (IllegalArgumentException | IllegalStateException ignored) {}
-                        }
                         return true;
                     default: return false;
                 }
