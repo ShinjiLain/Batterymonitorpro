@@ -28,6 +28,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private RootShell shell;
     private RootTuningController tuning;
+    private ZramController zramController;
     private TelemetryCollector collector;
     private LogManager logManager;
     private ExecutorService worker;
@@ -73,6 +74,7 @@ public class MainActivity extends Activity {
 
         shell = new RootShell();
         tuning = new RootTuningController(shell);
+        zramController = new ZramController(shell);
         collector = new TelemetryCollector(shell);
         logManager = new LogManager(this, shell);
         worker = Executors.newSingleThreadExecutor();
@@ -315,6 +317,26 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     String result = MemoryTestLab.run();
                     sendToJs("onMemoryTestResult", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void inspectZram() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = shell.connect() ? zramController.inspect() : "{\\"available\\":false,\\"raw\\":\\"Root permission unavailable\\"}";
+                    sendToJs("onZramInspection", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setZramAlgorithm(final String algorithm) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = shell.connect() ? zramController.setAlgorithm(algorithm) : "ROOT_PERMISSION_UNAVAILABLE";
+                    sendToJs("onZramWriteResult", JSONObject.quote(result));
                 }
             });
         }
