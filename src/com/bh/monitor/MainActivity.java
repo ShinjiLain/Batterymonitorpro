@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private TelemetryCollector collector;
     private LogManager logManager;
     private ExecutorService worker;
+    private ExecutorService benchmarkWorker;
     private Thread pollThread;
 
     private volatile boolean alive = false;
@@ -78,6 +79,7 @@ public class MainActivity extends Activity {
         collector = new TelemetryCollector(shell);
         logManager = new LogManager(this, shell);
         worker = Executors.newSingleThreadExecutor();
+        benchmarkWorker = Executors.newSingleThreadExecutor();
 
         webView = new WebView(this);
         webView.setBackgroundColor(0xFF05070B);
@@ -295,6 +297,7 @@ public class MainActivity extends Activity {
         if (worker != null) {
             worker.shutdownNow();
         }
+        if (benchmarkWorker != null) benchmarkWorker.shutdownNow();
         if (shell != null) {
             shell.disconnect();
         }
@@ -313,10 +316,38 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void runMemoryTest() {
-            worker.execute(new Runnable() {
+            benchmarkWorker.execute(new Runnable() {
                 @Override public void run() {
                     String result = MemoryTestLab.run();
                     sendToJs("onMemoryTestResult", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void runDeviceHealthScan() {
+            benchmarkWorker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = DeviceHealthCenter.scan(MainActivity.this, shell.isConnected(), shell.getUid());
+                    sendToJs("onDeviceHealthResult", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareDeviceHealthReport() {
+            benchmarkWorker.execute(new Runnable() {
+                @Override public void run() {
+                    final String report = DeviceHealthCenter.report(MainActivity.this, shell.isConnected(), shell.getUid());
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            Intent send = new Intent(Intent.ACTION_SEND);
+                            send.setType("text/plain");
+                            send.putExtra(Intent.EXTRA_SUBJECT, "Battery Monitor Pro - Device Health Report");
+                            send.putExtra(Intent.EXTRA_TEXT, report);
+                            startActivity(Intent.createChooser(send, "Bagikan laporan diagnostik"));
+                        }
+                    });
                 }
             });
         }
