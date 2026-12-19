@@ -136,3 +136,12 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Adds SOC percentage change per elapsed hour and exports the estimated ratio to CSV.
 * Ratio is explicitly an estimate from device sysfs readings, not laboratory charger efficiency; system power consumption and sensor quality can affect it.
 * Read-only; no charging policy or hardware setting is changed.
+
+
+## Fitur 2.6.0 — Telemetry Quality & Sensor Coverage
+
+* Rolling 30-minute sample window (up to 180 samples, one per 10 seconds) for source availability.
+* Coverage for battery, USB input, CPU delta counters, GPU clock, RAM, storage, and thermal zones.
+* Average sysfs node count and sample interval average/maximum.
+* Coverage is explicitly source availability, not sensor accuracy. GPU availability requires a readable clock node; USB requires voltage and current; CPU requires a ready delta sample.
+* Quality window is in-memory only and is not added to backup exports. Read-only diagnostics.

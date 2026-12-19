@@ -354,6 +354,7 @@ body{padding-bottom:124px}
       </div>
     </div>
 
+    <div id="telemetryQualityLab" class="card c-blue"></div>
     <div class="card c-purple">
       <div class="card-h"><span>Data Vault · Backup / Restore</span><span class="pill ok">LOCAL</span></div>
       <div class="card-b">
@@ -430,6 +431,8 @@ body{padding-bottom:124px}
   var chargeSessions = [];
   var chargeLastWrite = 0;
   var chargeSelectedIndex = -1;
+  var telemetryQualitySamples = [];
+  var qualityLastWrite = 0;
   var perfSessions = [];
   var perfLastWrite = 0;
   var perfSelectedIndex = -1;
@@ -442,6 +445,49 @@ body{padding-bottom:124px}
   try { chargeSessions = JSON.parse(localStorage.getItem("bmp_charge_sessions_v1") || "[]"); if (!Array.isArray(chargeSessions)) chargeSessions=[]; } catch(e) { chargeSessions=[]; }
   var demoTimer = null;
   var demoTick = 0;
+
+  function recordTelemetryQuality(d,cap,el,ls,usb,th,hw){
+    var now=Date.now();if(qualityLastWrite&&now-qualityLastWrite<10000)return;
+    var gpu=hw.gpu||{},storage=hw.storageDevices||[];
+    telemetryQualitySamples.push({
+      ts:now,mode:String(d.mode||"unknown"),sysfs:Math.max(0,Math.min(22,Number(d.sysfsOk)||0)),
+      battery:!!(Number(el.v)>0&&Number(ls.tempC)>0&&cap.sys!==null&&cap.sys!==undefined&&isFinite(Number(cap.sys))),
+      usb:!!(Number(ls.usbV)>0&&Number(ls.usbA)>0),
+      cpu:!!(hw.cpuUsageReady&&Number(hw.cpuUsageAvg)>=0),
+      gpu:!!(Number(gpu.curMhz)>0),
+      ram:!!(Number(hw.ramTotalGb)>0),
+      storage:Array.isArray(storage)&&storage.length>0,
+      thermal:Number(th.sensorCount)>0
+    });
+    if(telemetryQualitySamples.length>180)telemetryQualitySamples.shift();
+    qualityLastWrite=now;renderTelemetryQualityLab();
+  }
+  function renderTelemetryQualityLab(){
+    var el=$("telemetryQualityLab");if(!el)return;
+    var samples=telemetryQualitySamples,n=samples.length;
+    var keys=[["Battery","battery"],["USB input","usb"],["CPU usage","cpu"],["GPU","gpu"],["RAM","ram"],["Storage","storage"],["Thermal zones","thermal"]];
+    var coverageTotal=0,htmlRows="";
+    for(var i=0;i<keys.length;i++){
+      var count=0;for(var j=0;j<n;j++)if(samples[j][keys[i][1]])count++;
+      var pct=n?100*count/n:0;coverageTotal+=pct;
+      htmlRows+=kv(keys[i][0],n?count+"/"+n+" samples ("+f(pct,0)+"%)":"Menunggu data");
+    }
+    var gaps=[],sumSysfs=0;
+    for(var k=0;k<n;k++){sumSysfs+=samples[k].sysfs;if(k>0)gaps.push((samples[k].ts-samples[k-1].ts)/1000);}
+    var avgGap=gaps.length?gaps.reduce(function(a,b){return a+b;},0)/gaps.length:null;
+    var maxGap=gaps.length?Math.max.apply(null,gaps):null;
+    var coverage=n?coverageTotal/keys.length:0;
+    var mode=n?samples[n-1].mode:(state.last?state.last.mode:"waiting");
+    el.innerHTML="<div class='card-h'><span>Telemetry Quality & Sensor Coverage</span><span class='pill "+(coverage>=70?"ok":(n?"warn":""))+"'>"+(n?f(coverage,0)+"% COVERAGE":"WAITING")+"</span></div>"+
+      "<div class='card-b'><div class='sec-sep'>Ketersediaan sumber data · rolling 30 menit</div>"+
+      kv("Mode telemetry",String(mode).toUpperCase())+
+      kv("Sampel dianalisis",String(n)+"/180")+
+      kv("Sysfs node rata-rata",n?f(sumSysfs/n,1)+" / 22":"N/A")+
+      kv("Interval sampel rata-rata / max",avgGap===null?"N/A":f(avgGap,1)+" / "+f(maxGap,1)+" detik")+
+      htmlRows+
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Coverage menunjukkan seberapa sering node/sumber data tersedia pada sampel yang diterima, bukan jaminan akurasi sensor. GPU dinilai tersedia jika clock node terbaca; USB memerlukan tegangan dan arus input; CPU memakai delta counter setelah baseline tersedia. Riwayat kualitas hanya di memori sesi aplikasi dan tidak disimpan ke backup.</div></div>";
+  }
+  renderTelemetryQualityLab();
 
   function renderDataVaultStats(){
     var el=$("dataVaultStats");if(!el)return;
@@ -1222,6 +1268,7 @@ body{padding-bottom:124px}
         usb = d.usb || {}, lim = d.limits || {}, th = d.thermal || {}, hw = d.hardware || {},
         net = d.network || {}, dr = d.drain || {}, sc = d.score || {};
 
+    recordTelemetryQuality(d, cap, el, ls, usb, th, hw);
     recordBatteryPoint(d, cap, hl, el, ls);
     recordChargeSession(d, cap, hl, el, ls, usb);
     renderDataVaultStats();
