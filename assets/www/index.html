@@ -325,6 +325,7 @@ body{padding-bottom:124px}
     <div id="card15" class="card c-red"></div>
     <div id="memoryLab" class="card c-cyan"></div>
     <div id="storageLab" class="card c-teal"></div>
+    <div id="gamingLab" class="card c-purple"></div>
   </section>
 
   <!-- TAB 4: LOGS & SPEC -->
@@ -1116,6 +1117,26 @@ body{padding-bottom:124px}
       "<div class='sec-sep'>UFS Health Descriptor</div>" + healthRows +
       "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Counter I/O bersifat kumulatif sejak boot dan dapat mencakup lapisan perangkat yang terlihat kernel. Kapasitas block dihitung dari sektor 512-byte. Lifetime/pre-EOL hanya tampil bila driver mengekspos descriptor; tidak dibuat-buat. Tidak menjalankan benchmark tulis atau mengubah storage.</div>" +
       "</div>";
+
+    var gameRaw = String(hw.foregroundActivity || "");
+    var gameMatch = gameRaw.match(/(?:u\d+\s+)?([A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+)/);
+    var gameName = gameMatch ? gameMatch[1] : "Tidak terdeteksi";
+    var gpuInfo = hw.gpu || {};
+    var thermalInfo = root.thermal || {};
+    var refreshInfo = String(hw.refreshRate || "").trim();
+    var thermalStatus = String(thermalInfo.statusRaw || "Tidak tersedia");
+    $("gamingLab").innerHTML =
+      "<div class='card-h'><span>Gaming Performance Center</span><span class='pill ok'>Live telemetry</span></div>" +
+      "<div class='card-b'><div class='sec-sep'>Foreground App</div>" +
+      kv("Activity / package", esc(gameName)) + kv("Status", gameMatch ? "Aktivitas foreground terbaca" : "Buka game untuk memantau") +
+      "<div class='sec-sep'>GPU &amp; Display</div>" +
+      kv("GPU clock", f(gpuInfo.curMhz,0) + " / " + f(gpuInfo.maxMhz,0) + " MHz") +
+      bar("GPU busy", f(gpuInfo.busyPct,1) + "%", gpuInfo.busyPct, "#a78bfa") +
+      kv("GPU governor", esc(gpuInfo.gov || "N/A")) + kv("Refresh rate target", esc(refreshInfo || "Tidak tersedia")) +
+      "<div class='sec-sep'>Thermal Guard</div>" +
+      kv("Thermal service", esc(thermalStatus)) + kv("Suhu zona tertinggi", f(thermalInfo.maxC,1) + " °C") +
+      kv("Suhu rata-rata zona", f(thermalInfo.avgC,1) + " °C") +
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>FPS/frame-time tidak dikarang: Android tidak menyediakan counter FPS universal yang aman untuk semua game. Modul ini menampilkan foreground activity, GPU, refresh target, dan sensor termal yang diekspos perangkat. Read-only; tidak mengubah governor atau batas termal.</div></div>";
 
     // TAB 4: [16], [7], RAW
     var wHtml = "";
