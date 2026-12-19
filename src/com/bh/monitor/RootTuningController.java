@@ -72,6 +72,11 @@ public final class RootTuningController {
         String max = shell.exec("cat '" + policy + "/cpuinfo_max_freq' 2>/dev/null", 1500L);
         long lo = parseLong(min), hi = parseLong(max);
         if (lo > 0 && khz < lo || hi > 0 && khz > hi) return false;
+        String currentMin = shell.exec("cat '" + policy + "/scaling_min_freq' 2>/dev/null", 1500L);
+        String currentMax = shell.exec("cat '" + policy + "/scaling_max_freq' 2>/dev/null", 1500L);
+        long activeMin = parseLong(currentMin), activeMax = parseLong(currentMax);
+        if ("scaling_min_freq".equals(node) && activeMax > 0 && khz > activeMax) return false;
+        if ("scaling_max_freq".equals(node) && activeMin > 0 && khz < activeMin) return false;
         return writeWithBackup(policy + "/" + node, Long.toString(khz));
     }
 
