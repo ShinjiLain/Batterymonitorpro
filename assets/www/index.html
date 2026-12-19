@@ -1485,7 +1485,7 @@ body{padding-bottom:124px}
     var psiFullVal = psiFull10 ? Number(psiFull10[1]) : 0;
     var memHealth = psiFullVal >= 5 ? "Tekanan memori berat" : (hw.ramPct >= 90 ? "RAM hampir penuh" : (psiSomeVal >= 10 ? "Tekanan memori meningkat" : "Normal"));
     var swapText = hw.swapDevices ? String(hw.swapDevices).trim().split(/\s+/).reduce(function(out,x,i,a){
-      if(i%4===0 && x) out.push(x + " · " + f(Number(a[i+2])||0,0) + "/" + f(Number(a[i+1])||0,0) + " KB · prio " + (a[i+3]||"0"));
+      if(i%4===0 && x) out.push(x + " · " + f(Number(a[i+2])||0,0) + "/" + f(Number(a[i+1])||0,0) + " KB terpakai/total · prio " + (a[i+3]||"0"));
       return out;
     },[]).join("<br>") : "Tidak ada perangkat swap terdeteksi";
     $("memoryLab").innerHTML =
@@ -1509,7 +1509,7 @@ body{padding-bottom:124px}
       kv("Perangkat swap", swapText) +
       kv("PSI Some avg10", psiSome10 ? psiSome10[1] + "%" : "Tidak tersedia") +
       kv("PSI Full avg10", psiFull10 ? psiFull10[1] + "%" : "Tidak tersedia") +
-      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Read-only · angka berasal dari /proc/meminfo, /proc/swaps, zram mm_stat dan /proc/pressure/memory. ZRAM savings adalah selisih indikatif, bukan ruang disk yang bisa dipakai kembali.</div>" +
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Telemetry kernel · RAM dari /proc/meminfo, swap dari kolom size/used/priority /proc/swaps, ZRAM dari mm_stat dan tekanan memori dari PSI. ZRAM savings adalah selisih indikatif, bukan ruang disk yang bisa dipakai kembali.</div>" +
       "</div>";
 
     var diskRows = "";

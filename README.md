@@ -156,3 +156,12 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * GPU clock, thermal sensor, thermal limit, charging policy, dan partisi storage tetap tidak ditulis.
 * Akses root tidak dapat diberikan diam-diam oleh aplikasi: KernelSU/Magisk harus menampilkan prompt dan pengguna menyetujui Battery Monitor Pro.
 * Tes I/O adalah benchmark ringan pada cache privat, bukan benchmark UFS mentah; hasil dipengaruhi cache, enkripsi, beban sistem, dan kondisi storage.
+
+
+## Fitur 2.8.0 — Memory & Swap Telemetry Repair
+
+* Memperbaiki parser `/proc/meminfo`: record Linux berbentuk `Key: value` sebelumnya tidak memiliki tanda `=`, sehingga dibuang parser dan seluruh RAM tampil 0.
+* Memperbaiki pemetaan kolom `/proc/swaps`: sekarang mengambil filename, size, used, dan priority; UI menampilkan used/total dalam urutan yang benar.
+* Statistik ZRAM tetap memakai field `mm_stat` dalam byte, dengan perhitungan rasio berdasarkan mem_used_total. Nilai tidak disamakan dengan ukuran disk virtual.
+* Tidak melakukan perubahan konfigurasi swap/ZRAM secara otomatis. Penulisan ke parameter kernel perlu validasi khusus per perangkat dan pemulihan.
+* Pengujian perlu dilakukan di perangkat fisik; nilai RAM, swap, ZRAM dan storage harus dibandingkan dengan `/proc/meminfo`, `/proc/swaps`, `/sys/block/zram0/mm_stat`, dan `/proc/partitions`.

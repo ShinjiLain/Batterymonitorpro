@@ -51,7 +51,7 @@ public class TelemetryCollector {
         "for _bl in /sys/class/backlight/*; do " +
         "[ -r \"$_bl/brightness\" ] && { echo \"BL=$(rd $_bl/brightness)|$(rd $_bl/max_brightness)\"; break; }; done; " +
         "while IFS= read -r _l; do case \"$_l\" in MemTotal:*|MemAvailable:*|MemFree:*|Buffers:*|Cached:*|SReclaimable:*|Shmem:*|Dirty:*|Writeback:*|SwapTotal:*|SwapFree:*|SwapCached:*) echo \"MI_$_l\";; esac; done < /proc/meminfo 2>/dev/null; " +
-        "echo \"SW_INFO=$(awk 'NR>1 {print $1, $2, $3, $4}' /proc/swaps 2>/dev/null)\"; " +
+        "echo \"SW_INFO=$(awk 'NR>1 {print $1, $3, $4, $5}' /proc/swaps 2>/dev/null)\"; " +
         "if [ -r /sys/block/zram0/mm_stat ]; then echo \"Z_MM=$(rd /sys/block/zram0/mm_stat)\"; echo \"Z_AL=$(rd /sys/block/zram0/comp_algorithm)\"; echo \"Z_DS=$(rd /sys/block/zram0/disksize)\"; fi; " +
         "if [ -r /proc/pressure/memory ]; then while IFS= read -r _l; do echo \"PSI_$_l\"; done < /proc/pressure/memory 2>/dev/null; fi; " +
         "for _d in /sys/block/*; do [ -r \"$_d/stat\" ] || continue; _n=${_d##*/}; case \"$_n\" in loop*|ram*|zram*|dm-*) continue;; esac; echo \"DS=$_n|$(rd $_d/stat)|$(rd $_d/size)|$(rd $_d/queue/logical_block_size)|$(rd $_d/queue/rotational)\"; done; " +
@@ -208,6 +208,16 @@ public class TelemetryCollector {
             String line = lines[i];
             int eq = line.indexOf('=');
             if (eq <= 0) {
+                // /proc/meminfo records are emitted as MI_Key: value by FAST_CMD.
+                // Preserve the colon in the key because buildJson() requests MI_MemTotal: etc.
+                if (line.startsWith("MI_")) {
+                    int colon = line.indexOf(':');
+                    if (colon > 3) {
+                        String k = line.substring(0, colon + 1).trim();
+                        String v = line.substring(colon + 1).trim();
+                        fastMap.put(k, v);
+                    }
+                }
                 continue;
             }
             String k = line.substring(0, eq).trim();
