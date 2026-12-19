@@ -408,7 +408,7 @@ public class MainActivity extends Activity {
         public void scanChargingPower() {
             worker.execute(new Runnable() {
                 @Override public void run() {
-                    String result = shell.connect() ? chargingController.scan() : "{\\"error\\":\\"ROOT_PERMISSION_UNAVAILABLE\\"}";
+                    String result = shell.connect() ? chargingController.scan() : "{\"error\":\"ROOT_PERMISSION_UNAVAILABLE\"}";
                     sendToJs("onChargingPowerScan", JSONObject.quote(result));
                 }
             });
@@ -418,7 +418,7 @@ public class MainActivity extends Activity {
         public void applyChargingCurrent(final String path, final int milliAmps) {
             worker.execute(new Runnable() {
                 @Override public void run() {
-                    String result = shell.connect() ? chargingController.apply(path, milliAmps) : "{\\"ok\\":false,\\"error\\":\\"ROOT_PERMISSION_UNAVAILABLE\\"}";
+                    String result = shell.connect() ? chargingController.apply(path, milliAmps) : "{\"ok\":false,\"error\":\"ROOT_PERMISSION_UNAVAILABLE\"}";
                     sendToJs("onChargingPowerApply", JSONObject.quote(result));
                 }
             });
