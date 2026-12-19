@@ -90,7 +90,7 @@ public final class RootTuningController {
             String path = entry.getKey();
             String value = entry.getValue();
             String out = shell.exec("printf '%s' '" + value + "' > '" + path + "' 2>/dev/null && cat '" + path + "' 2>/dev/null", 2000L);
-            report.append(path).append('=').append(out == null ? "null" : out.trim()).append('\\n');
+            report.append(path).append('=').append(out == null ? "null" : out.trim()).append('\n');
         }
         originalValues.clear();
         return report.toString();
