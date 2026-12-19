@@ -324,6 +324,7 @@ body{padding-bottom:124px}
     <div id="card14" class="card c-pink"></div>
     <div id="card15" class="card c-red"></div>
     <div id="memoryLab" class="card c-cyan"></div>
+    <div id="storageLab" class="card c-teal"></div>
   </section>
 
   <!-- TAB 4: LOGS & SPEC -->
@@ -1089,6 +1090,31 @@ body{padding-bottom:124px}
       kv("PSI Some avg10", psiSome10 ? psiSome10[1] + "%" : "Tidak tersedia") +
       kv("PSI Full avg10", psiFull10 ? psiFull10[1] + "%" : "Tidak tersedia") +
       "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Read-only · angka berasal dari /proc/meminfo, /proc/swaps, zram mm_stat dan /proc/pressure/memory. ZRAM savings adalah selisih indikatif, bukan ruang disk yang bisa dipakai kembali.</div>" +
+      "</div>";
+
+    var diskRows = "";
+    var diskList = hw.storageDevices || [];
+    for (var si=0;si<diskList.length;si++) {
+      var sd=diskList[si];
+      diskRows += kv(esc(sd.name) + " · " + f(sd.capacityGb,1) + " GB" + (sd.rotational ? " · HDD" : " · non-rotational"),
+        "R " + f(sd.readGb,2) + " GB / W " + f(sd.writeGb,2) + " GB") +
+        kv("I/O ops · in-flight", f(sd.readOps,0) + " read / " + f(sd.writeOps,0) + " write · " + f(sd.inFlight,0) + " aktif");
+    }
+    if(!diskRows) diskRows = "<div class='muted'>Block device tidak terbaca melalui sysfs.</div>";
+    var fsParts = String(hw.dataFilesystem||"").trim().split(/\\s+/);
+    var fsHtml = fsParts.length>=4 ? kv("Data partition · total / used / free", f(Number(fsParts[0])/1048576,1) + " / " + f(Number(fsParts[1])/1048576,1) + " / " + f(Number(fsParts[2])/1048576,1) + " GB · " + fsParts[3]) : kv("Data partition","Tidak tersedia");
+    var healthRows = "";
+    var healthList = hw.ufsHealth || [];
+    for(var hi=0;hi<healthList.length;hi++) healthRows += kv(esc(healthList[hi].metric),esc(healthList[hi].value));
+    if(!healthRows) healthRows = "<div class='muted'>UFS lifetime / pre-EOL descriptor tidak diekspos kernel atau vendor.</div>";
+    $("storageLab").innerHTML =
+      "<div class='card-h'><span>UFS Health &amp; Storage I/O Laboratory</span><span class='pill ok'>Read-only</span></div>" +
+      "<div class='card-b'>" +
+      "<div class='sec-sep'>Block Devices</div>" + diskRows +
+      kv("Total cumulative read / write", f(hw.storageReadGb,2) + " / " + f(hw.storageWriteGb,2) + " GB") +
+      fsHtml +
+      "<div class='sec-sep'>UFS Health Descriptor</div>" + healthRows +
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Counter I/O bersifat kumulatif sejak boot dan dapat mencakup lapisan perangkat yang terlihat kernel. Kapasitas block dihitung dari sektor 512-byte. Lifetime/pre-EOL hanya tampil bila driver mengekspos descriptor; tidak dibuat-buat. Tidak menjalankan benchmark tulis atau mengubah storage.</div>" +
       "</div>";
 
     // TAB 4: [16], [7], RAW
