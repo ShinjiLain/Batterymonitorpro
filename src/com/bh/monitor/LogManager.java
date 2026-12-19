@@ -1,461 +1,247 @@
 package com.bh.monitor;
 
-import android.content.Context;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Locale;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 
-public class LogManager {
+public class RootShell {
 
-    public static final String LOG_DIR = "/storage/emulated/0/pengetesan baterai";
-    private static final long ROOT_TIMEOUT_MS = 6000L;
-    private static final int CSV_FLUSH_THRESHOLD = 10;
-
-    private final Context context;
-    private final RootShell shell;
-
-    private boolean recording = false;
-    private long recStartMs = 0L;
-    private int recRows = 0;
-    private String recFileName = "";
-    private String recHeader = "";
-    private final StringBuilder pendingCsvBuffer = new StringBuilder();
-    private int pendingCsvCount = 0;
-
-    public LogManager(Context context, RootShell shell) {
-        this.context = context.getApplicationContext();
-        this.shell = shell;
-    }
-
-    public boolean isRecording() {
-        return recording;
-    }
-
-    public int getRecRows() {
-        return recRows;
-    }
-
-    public String getRecFileName() {
-        return recFileName;
-    }
-
-    public long getRecElapsedSec() {
-        if (!recording || recStartMs <= 0L) {
-            return 0L;
+    private static final ExecutorService EXEC_POOL = Executors.newCachedThreadPool(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "bh-rootshell");
+            t.setDaemon(true);
+            return t;
         }
-        return Math.max(0L, (System.currentTimeMillis() - recStartMs) / 1000L);
+    });
+
+    private final Object lock = new Object();
+    private Process shellProcess = null;
+    private BufferedWriter shellIn = null;
+    private BufferedReader shellOut = null;
+    private volatile boolean rootAvailable = false;
+    private volatile String lastError = "";
+
+    public boolean isRootAvailable() {
+        return rootAvailable;
     }
 
-    public JSONObject saveSnapshot(JSONObject snap) {
-        try {
-            ensureTargetDir();
-            String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
-            String base = "bh_" + ts + "_snap";
-            JSONObject safeSnap = (snap != null) ? snap : new JSONObject();
-            String jsonStr = safeSnap.toString(2);
+    public String getLastError() {
+        return lastError;
+    }
 
-            List<String> existingFiles = queryLogNames();
-            String txtContent = buildTxtReport(base, ts, safeSnap, jsonStr, existingFiles);
-            String htmlContent = buildHtmlReport(base, ts, safeSnap, jsonStr, existingFiles);
+    public boolean checkRoot(boolean forceRefresh) {
+        boolean ok = RootFastDetector.isRootAvailableFast(forceRefresh);
+        rootAvailable = ok;
+        if (!ok) {
+            lastError = "Cannot run su or permission denied";
+            closeSessionLocked();
+        } else {
+            lastError = "";
+        }
+        return ok;
+    }
 
-            publishFile(base + ".txt", txtContent);
-            publishFile(base + ".html", htmlContent);
-
-            JSONObject out = okJson("Saved snapshot (txt + html)", LOG_DIR + "/" + base + ".txt");
-            out.put("txt_path", LOG_DIR + "/" + base + ".txt");
-            out.put("html_path", LOG_DIR + "/" + base + ".html");
-            return out;
-        } catch (Exception e) {
-            return errJson(formatError(e));
+    public void resetSession() {
+        synchronized (lock) {
+            RootFastDetector.invalidateCache();
+            closeSessionLocked();
+            rootAvailable = false;
         }
     }
 
-    public JSONObject startCsvRecording() {
-        try {
-            ensureTargetDir();
-            pendingCsvBuffer.setLength(0);
-            pendingCsvCount = 0;
-
-            String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
-            recFileName = "bh_" + ts + "_rec.csv";
-            recRows = 0;
-            recStartMs = System.currentTimeMillis();
-            recHeader = "Timestamp,status,soc_sys,pct_full,pct_design,soh_pct,deg_pct,voltage_v,ocv_v,current_ma_signed,power_w,temp_c,r_mohm,joule_w,usb_in_w,c_rate,energy_wh,ram_used_gb,gpu_mhz,score,grade";
-            recording = true;
-
-            File cacheFile = new File(context.getCacheDir(), "hdr_" + recFileName);
-            writeUtf8(cacheFile, recHeader + "\n");
-            File target = new File(LOG_DIR, recFileName);
-
-            String cmd = "mv -f " + shQuote(cacheFile.getAbsolutePath()) + " " + shQuote(target.getAbsolutePath())
-                    + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
-                    + " && chmod 0664 " + shQuote(target.getAbsolutePath());
-            ShellResult res = runRoot(cmd);
-            if (!res.ok) {
-                safeDelete(cacheFile);
-                recording = false;
-                recStartMs = 0L;
-                return errJson("RootShell: " + summarizeOutput(res.output));
-            }
-            return okJson("Recording started", target.getAbsolutePath());
-        } catch (Exception e) {
-            recording = false;
-            recStartMs = 0L;
-            return errJson(formatError(e));
-        }
-    }
-
-    public JSONObject stopCsvRecording() {
-        String lastFile = recFileName;
-        int total = recRows;
-        String flushErr = null;
-
-        if (!lastFile.isEmpty() && pendingCsvCount > 0) {
-            flushErr = flushPendingCsvLocked(lastFile);
-        }
-
-        recording = false;
-        recStartMs = 0L;
-        recFileName = "";
-        recRows = 0;
-        pendingCsvBuffer.setLength(0);
-        pendingCsvCount = 0;
-
-        if (flushErr != null) {
-            return errJson("Flush gagal: " + flushErr);
-        }
-
-        JSONObject res = okJson("Recording stopped", LOG_DIR + "/" + lastFile);
-        try {
-            res.put("rows", total);
-        } catch (Exception ignored) {
-        }
-        return res;
-    }
-
-    public JSONObject appendCsvRow(JSONObject sample) {
-        if (!recording || recFileName.isEmpty()) {
-            return errJson("Not recording");
-        }
-        String rowLine = formatCsvRow(sample);
-        pendingCsvBuffer.append(rowLine).append('\n');
-        pendingCsvCount++;
-        recRows++;
-
-        if (pendingCsvCount >= CSV_FLUSH_THRESHOLD) {
-            String err = flushPendingCsvLocked(recFileName);
-            if (err != null) {
-                return errJson("RootShell: " + err);
-            }
-        }
-        return okJson("Row buffered", LOG_DIR + "/" + recFileName);
-    }
-
-    public JSONObject listLogs() {
-        try {
-            ensureTargetDir();
-            List<String> files = queryLogNames();
-            JSONArray arr = new JSONArray();
-            for (String f : files) {
-                arr.put(f);
-            }
-            JSONObject out = new JSONObject();
-            out.put("ok", true);
-            out.put("dir", LOG_DIR);
-            out.put("files", arr);
-            return out;
-        } catch (Exception e) {
-            return errJson(formatError(e));
-        }
-    }
-
-    public JSONObject readLog(String name) {
-        try {
-            String safeName = new File(name != null ? name : "").getName();
-            if (safeName.isEmpty()) {
-                return errJson("Nama file kosong");
-            }
-            String target = LOG_DIR + "/" + safeName;
-            ShellResult res = runRoot("cat " + shQuote(target) + " 2>&1");
-            if (!res.ok) {
-                return errJson("cat gagal: " + summarizeOutput(res.output));
-            }
-            JSONObject out = new JSONObject();
-            out.put("ok", true);
-            out.put("name", safeName);
-            out.put("content", res.output != null ? res.output : "");
-            return out;
-        } catch (Exception e) {
-            return errJson(formatError(e));
-        }
-    }
-
-    public JSONObject deleteLog(String name) {
-        try {
-            String safeName = new File(name != null ? name : "").getName();
-            if (safeName.isEmpty()) {
-                return errJson("Nama file kosong");
-            }
-            String target = LOG_DIR + "/" + safeName;
-            ShellResult res = runRoot("rm -f " + shQuote(target) + " 2>&1");
-            if (!res.ok) {
-                return errJson("rm gagal: " + summarizeOutput(res.output));
-            }
-            return okJson("Deleted", target);
-        } catch (Exception e) {
-            return errJson(formatError(e));
-        }
-    }
-
-    private String flushPendingCsvLocked(String targetFileName) {
-        if (pendingCsvCount == 0 || pendingCsvBuffer.length() == 0) {
-            return null;
-        }
-        File cacheFile = new File(context.getCacheDir(), "batch_" + targetFileName);
-        File target = new File(LOG_DIR, targetFileName);
-        try {
-            ensureTargetDir();
-            writeUtf8(cacheFile, pendingCsvBuffer.toString());
-            String cmd = "cat " + shQuote(cacheFile.getAbsolutePath())
-                    + " >> " + shQuote(target.getAbsolutePath())
-                    + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
-                    + " && chmod 0664 " + shQuote(target.getAbsolutePath());
-            ShellResult res = runRoot(cmd);
-            safeDelete(cacheFile);
-            if (!res.ok) {
-                return summarizeOutput(res.output);
-            }
-            pendingCsvBuffer.setLength(0);
-            pendingCsvCount = 0;
-            return null;
-        } catch (Exception e) {
-            safeDelete(cacheFile);
-            return formatError(e);
-        }
-    }
-
-    private List<String> queryLogNames() throws IOException {
-        ShellResult res = runRoot("ls -1t " + shQuote(LOG_DIR) + " 2>&1");
-        if (!res.ok) {
-            throw new IOException("ls gagal: " + summarizeOutput(res.output));
-        }
-        List<String> files = new ArrayList<>();
-        if (res.output != null) {
-            for (String line : res.output.split("\\r?\\n")) {
-                String t = line.trim();
-                if (!t.isEmpty() && !t.startsWith("ls:") && !".probe".equals(t)) {
-                    files.add(t);
-                }
-            }
-        }
-        return files;
-    }
-
-    private String formatCsvRow(JSONObject s) {
-        if (s == null) {
-            return String.valueOf(System.currentTimeMillis());
-        }
-        String[] keys = {
-            "timestamp", "status", "soc_sys", "pct_full", "pct_design",
-            "soh_pct", "deg_pct", "voltage_v", "ocv_v", "current_ma_signed",
-            "power_w", "temp_c", "r_mohm", "joule_w", "usb_in_w",
-            "c_rate", "energy_wh", "ram_used_gb", "gpu_mhz", "score", "grade"
-        };
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < keys.length; i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            Object v = s.opt(keys[i]);
-            if (i == 0 && (v == null || JSONObject.NULL.equals(v))) {
-                sb.append(System.currentTimeMillis());
-            } else {
-                String text = (v == null || JSONObject.NULL.equals(v)) ? "" : String.valueOf(v);
-                if (text.contains(",") || text.contains("\"") || text.contains("\n")) {
-                    text = "\"" + text.replace("\"", "\"\"") + "\"";
-                }
-                sb.append(text);
-            }
-        }
-        return sb.toString();
-    }
-
-    private void publishFile(String fileName, String content) throws IOException {
-        File cacheFile = new File(context.getCacheDir(), "stage_" + fileName);
-        File targetFile = new File(LOG_DIR, fileName);
-        writeUtf8(cacheFile, content);
-
-        String cmd = "mv -f " + shQuote(cacheFile.getAbsolutePath()) + " " + shQuote(targetFile.getAbsolutePath())
-                + " && chown media_rw:media_rw " + shQuote(targetFile.getAbsolutePath())
-                + " && chmod 0664 " + shQuote(targetFile.getAbsolutePath());
-
-        ShellResult res = runRoot(cmd);
-        if (!res.ok) {
-            safeDelete(cacheFile);
-            throw new IOException("mv gagal: " + summarizeOutput(res.output));
-        }
-    }
-
-    private void ensureTargetDir() throws IOException {
-        String cmd = "mkdir -p " + shQuote(LOG_DIR)
-                + " && chown media_rw:media_rw " + shQuote(LOG_DIR)
-                + " && chmod 2770 " + shQuote(LOG_DIR);
-        ShellResult res = runRoot(cmd);
-        if (!res.ok) {
-            throw new IOException("mkdir gagal: " + summarizeOutput(res.output));
-        }
-    }
-
-    private static void writeUtf8(File file, String content) throws IOException {
-        File parent = file.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new IOException("Gagal membuat cache dir");
-        }
-        try (FileOutputStream out = new FileOutputStream(file, false)) {
-            out.write(content.getBytes(StandardCharsets.UTF_8));
-            out.flush();
-        }
-    }
-
-    private static void safeDelete(File file) {
-        if (file != null && file.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            file.delete();
-        }
-    }
-
-    private static String buildTxtReport(String base, String ts, JSONObject snap, String jsonStr, List<String> files) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("=== BATTERY MONITOR PRO SNAPSHOT ===\n");
-        sb.append("ID        : ").append(base).append('\n');
-        sb.append("Timestamp : ").append(ts).append('\n');
-        sb.append("Folder    : ").append(LOG_DIR).append('\n');
-        sb.append("Log Count : ").append(files.size()).append('\n');
-        sb.append("\n--- METRICS ---\n");
-        Iterator<String> keys = snap.keys();
-        while (keys.hasNext()) {
-            String k = keys.next();
-            sb.append(k).append(" = ").append(snap.opt(k)).append('\n');
-        }
-        sb.append("\n--- EXISTING LOGS ---\n");
-        for (String f : files) {
-            sb.append(" - ").append(f).append('\n');
-        }
-        sb.append("\n--- JSON ---\n");
-        sb.append(jsonStr).append('\n');
-        return sb.toString();
-    }
-
-    private static String buildHtmlReport(String base, String ts, JSONObject snap, String jsonStr, List<String> files) {
-        StringBuilder rows = new StringBuilder();
-        Iterator<String> keys = snap.keys();
-        while (keys.hasNext()) {
-            String k = keys.next();
-            rows.append("<tr><td>").append(escapeHtml(k)).append("</td><td>")
-                .append(escapeHtml(String.valueOf(snap.opt(k)))).append("</td></tr>");
-        }
-
-        StringBuilder fileItems = new StringBuilder();
-        for (String f : files) {
-            fileItems.append("<li>").append(escapeHtml(f)).append("</li>");
-        }
-
-        return "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(base) + "</title>"
-                + "<style>body{background:#0b0f14;color:#e6edf3;font-family:monospace;padding:16px}"
-                + "table{border-collapse:collapse;width:100%;margin:12px 0}"
-                + "td,th{border:1px solid #263241;padding:6px 8px;text-align:left}"
-                + "pre{background:#111822;padding:12px;border-radius:6px;overflow:auto}</style></head><body>"
-                + "<h2>" + escapeHtml(base) + "</h2>"
-                + "<p>Waktu: " + escapeHtml(ts) + " | Folder: " + escapeHtml(LOG_DIR) + "</p>"
-                + "<h3>Ringkasan Metrik</h3><table><tr><th>Key</th><th>Value</th></tr>" + rows + "</table>"
-                + "<h3>Daftar Log (" + files.size() + ")</h3><ul>" + fileItems + "</ul>"
-                + "<h3>Raw JSON</h3><pre>" + escapeHtml(jsonStr) + "</pre>"
-                + "</body></html>";
-    }
-
-    private static String escapeHtml(String s) {
-        if (s == null) {
+    public String exec(final String command, long timeoutMs) {
+        if (command == null || command.trim().isEmpty()) {
             return "";
         }
-        return s.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;");
+        long effectiveTimeout = timeoutMs > 0L ? timeoutMs : 4000L;
+
+        synchronized (lock) {
+            if (!ensureSessionLocked(effectiveTimeout)) {
+                return "__ERR__:" + (lastError.isEmpty() ? "su unavailable" : lastError);
+            }
+
+            final String marker = "__BH_END_" + UUID.randomUUID().toString().replace("-", "") + "__";
+            Future<String> future = EXEC_POOL.submit(new Callable<String>() {
+                @Override
+                public String call() throws Exception {
+                    shellIn.write(command);
+                    shellIn.newLine();
+                    shellIn.write("echo " + marker + ":$?");
+                    shellIn.newLine();
+                    shellIn.flush();
+
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = shellOut.readLine()) != null) {
+                        int idx = line.indexOf(marker + ":");
+                        if (idx >= 0) {
+                            String prefix = line.substring(0, idx);
+                            if (!prefix.isEmpty()) {
+                                sb.append(prefix).append('\n');
+                            }
+                            String codeStr = line.substring(idx + marker.length() + 1).trim();
+                            int exitCode = parseExitCode(codeStr);
+                            if (exitCode != 0 && sb.length() == 0) {
+                                return "__ERR__:exit=" + exitCode;
+                            }
+                            return sb.toString().trim();
+                        }
+                        sb.append(line).append('\n');
+                    }
+                    return "__ERR__:EOF";
+                }
+            });
+
+            try {
+                String result = future.get(effectiveTimeout, TimeUnit.MILLISECONDS);
+                if (result != null && result.startsWith("__ERR__:EOF")) {
+                    closeSessionLocked();
+                    return execOnceFallback(command, effectiveTimeout);
+                }
+                return result != null ? result : "";
+            } catch (Exception e) {
+                future.cancel(true);
+                closeSessionLocked();
+                lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+                return "__ERR__:" + lastError;
+            }
+        }
     }
 
-    private static JSONObject okJson(String msg, String path) {
-        JSONObject o = new JSONObject();
+    public String readPowerSupplyBatch() {
+        return exec(RootFastDetector.buildBatchSysfsCommand(), 2500L);
+    }
+
+    private boolean ensureSessionLocked(long timeoutMs) {
+        if (shellProcess != null && shellProcess.isAlive() && shellIn != null && shellOut != null) {
+            return true;
+        }
+        closeSessionLocked();
+
+        if (!RootFastDetector.isRootAvailableFast(false) && !RootFastDetector.isRootAvailableFast(true)) {
+            rootAvailable = false;
+            lastError = "Cannot run program \"su\": Permission denied";
+            return false;
+        }
+
+        final String suBin = RootFastDetector.findSuBinary();
+        Future<Boolean> startFuture = EXEC_POOL.submit(new Callable<Boolean>() {
+            @Override
+            public Boolean call() throws Exception {
+                ProcessBuilder pb = new ProcessBuilder(suBin);
+                pb.redirectErrorStream(true);
+                Process p = pb.start();
+                BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8));
+                BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+
+                String probeMarker = "__BH_READY__";
+                bw.write("id -u; echo " + probeMarker);
+                bw.newLine();
+                bw.flush();
+
+                String uid = null;
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (probeMarker.equals(trimmed)) {
+                        break;
+                    }
+                    if (!trimmed.isEmpty()) {
+                        uid = trimmed;
+                    }
+                }
+                if (!"0".equals(uid)) {
+                    p.destroyForcibly();
+                    return Boolean.FALSE;
+                }
+                shellProcess = p;
+                shellIn = bw;
+                shellOut = br;
+                return Boolean.TRUE;
+            }
+        });
+
         try {
-            o.put("ok", true);
-            o.put("message", msg);
-            o.put("path", path);
+            Boolean ok = startFuture.get(Math.min(Math.max(timeoutMs, 1500L), 5000L), TimeUnit.MILLISECONDS);
+            boolean granted = Boolean.TRUE.equals(ok);
+            rootAvailable = granted;
+            if (!granted) {
+                lastError = "su session did not return UID 0";
+            } else {
+                lastError = "";
+            }
+            return granted;
+        } catch (Exception e) {
+            startFuture.cancel(true);
+            closeSessionLocked();
+            rootAvailable = false;
+            lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            return false;
+        }
+    }
+
+    private String execOnceFallback(String command, long timeoutMs) {
+        String suBin = RootFastDetector.findSuBinary();
+        Process p = null;
+        try {
+            ProcessBuilder pb = new ProcessBuilder(suBin, "-c", command);
+            pb.redirectErrorStream(true);
+            p = pb.start();
+            boolean ok = p.waitFor(Math.min(Math.max(timeoutMs, 1500L), 5000L), TimeUnit.MILLISECONDS);
+            if (!ok) {
+                p.destroyForcibly();
+                return "__ERR__:timeout";
+            }
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            if (p.exitValue() != 0 && out.isEmpty()) {
+                return "__ERR__:exit=" + p.exitValue();
+            }
+            return out;
+        } catch (Exception e) {
+            return "__ERR__:" + e.getClass().getSimpleName();
+        } finally {
+            if (p != null) {
+                p.destroy();
+            }
+        }
+    }
+
+    private void closeSessionLocked() {
+        try {
+            if (shellIn != null) {
+                shellIn.close();
+            }
         } catch (Exception ignored) {
         }
-        return o;
-    }
-
-    private static JSONObject errJson(String err) {
-        JSONObject o = new JSONObject();
         try {
-            o.put("ok", false);
-            o.put("error", err);
+            if (shellOut != null) {
+                shellOut.close();
+            }
         } catch (Exception ignored) {
         }
-        return o;
-    }
-
-    private static String shQuote(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
-    }
-
-    private static String formatError(Throwable t) {
-        String name = t.getClass().getSimpleName();
-        String msg = t.getMessage();
-        if (msg == null || msg.trim().isEmpty()) {
-            return name + " (no message)";
+        if (shellProcess != null) {
+            shellProcess.destroyForcibly();
         }
-        return name + ": " + msg.trim();
+        shellIn = null;
+        shellOut = null;
+        shellProcess = null;
     }
 
-    private static String summarizeOutput(String out) {
-        if (out == null || out.trim().isEmpty()) {
-            return "exit non-zero";
-        }
-        String compact = out.trim().replaceAll("\\s+", " ");
-        return compact.length() > 160 ? compact.substring(0, 160) + "..." : compact;
-    }
-
-    private ShellResult runRoot(String command) {
+    private static int parseExitCode(String raw) {
         try {
-            if (shell == null) {
-                return new ShellResult(false, "RootShell is null");
-            }
-            String out = shell.exec(command, ROOT_TIMEOUT_MS);
-            if (out != null && (out.startsWith("__ERR__") || out.contains("Permission denied"))) {
-                return new ShellResult(false, out);
-            }
-            return new ShellResult(true, out);
-        } catch (Throwable t) {
-            return new ShellResult(false, formatError(t));
-        }
-    }
-
-    private static final class ShellResult {
-        final boolean ok;
-        final String output;
-
-        ShellResult(boolean ok, String output) {
-            this.ok = ok;
-            this.output = output;
+            return Integer.parseInt(raw);
+        } catch (Exception e) {
+            return 1;
         }
     }
 }
