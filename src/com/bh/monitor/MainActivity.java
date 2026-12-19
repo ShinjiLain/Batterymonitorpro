@@ -313,7 +313,7 @@ public class MainActivity extends Activity {
         public void scanTuning() {
             worker.execute(new Runnable() {
                 @Override public void run() {
-                    String result = tuning.scan();
+                    String result = shell.connect() ? tuning.scan() : "__ERR__:root permission unavailable";
                     sendToJs("onTuningScan", JSONObject.quote(result));
                 }
             });
@@ -323,7 +323,7 @@ public class MainActivity extends Activity {
         public void setCpuGovernor(final String policy, final String governor) {
             worker.execute(new Runnable() {
                 @Override public void run() {
-                    boolean ok = shell.isConnected() && tuning.setCpuGovernor(policy, governor);
+                    boolean ok = shell.connect() && tuning.setCpuGovernor(policy, governor);
                     sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"governor\\"}");
                 }
             });
@@ -333,7 +333,7 @@ public class MainActivity extends Activity {
         public void setCpuMinFrequency(final String policy, final long khz) {
             worker.execute(new Runnable() {
                 @Override public void run() {
-                    boolean ok = shell.isConnected() && tuning.setCpuMinFrequency(policy, khz);
+                    boolean ok = shell.connect() && tuning.setCpuMinFrequency(policy, khz);
                     sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"cpu_min\\"}");
                 }
             });
@@ -343,7 +343,7 @@ public class MainActivity extends Activity {
         public void setCpuMaxFrequency(final String policy, final long khz) {
             worker.execute(new Runnable() {
                 @Override public void run() {
-                    boolean ok = shell.isConnected() && tuning.setCpuMaxFrequency(policy, khz);
+                    boolean ok = shell.connect() && tuning.setCpuMaxFrequency(policy, khz);
                     sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"cpu_max\\"}");
                 }
             });
