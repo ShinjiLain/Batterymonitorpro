@@ -58,3 +58,12 @@ export ANDROID_HOME=/path/ke/android/sdk
 ./build_local.sh
 ```
 Hasilnya ada di `build/BatteryMonitorPro.apk`.
+
+
+## Fitur 1.8.0 — Gaming Performance Center
+
+* Foreground activity/package untuk konteks aplikasi atau game aktif.
+* GPU clock, batas clock, busy percentage, dan governor jika diekspos driver.
+* Refresh-rate target dan ringkasan suhu thermal zone.
+* Read-only; tidak memaksa governor, frekuensi, refresh rate, atau batas thermal.
+* FPS/frame-time tidak ditampilkan sebagai angka palsu; dukungan frame metrics bergantung pada API dan izin perangkat.
