@@ -74,6 +74,17 @@ public class SceneOverlayService extends Service {
                 }
             });
 
+    private boolean isRecordingSession = false;
+    private long recStartMs = 0L, recLastSampleMs = 0L;
+    private String recPrimaryPkg = "";
+    private double recTotalMahUsed = 0.0, recTotalWhUsed = 0.0;
+    private double recStartTempC = 0.0, recMaxTempC = 0.0;
+    private double recSumCpu = 0.0, recSumGpu = 0.0, recSumWatt = 0.0;
+    private double recMaxCpu = 0.0, recMaxGpu = 0.0, recMaxWatt = 0.0;
+    private int recStartSoc = 0;
+    private final java.util.List<RecPoint> recPoints = new java.util.ArrayList<>();
+    private android.widget.TextView btnRecRef;
+
     private static final int MODE_FULL = 0;
     private static final int MODE_MINI = 1;
     private static final int MODE_STRIP = 2;
@@ -126,7 +137,21 @@ public class SceneOverlayService extends Service {
                                         }
                                         updateBubbleUi(sample);
                                         updateControlsUi();
-                                        syncModeButtonLabel();
+                                        if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
+            android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
+            int pos = bar.indexOfChild(btnModeRef);
+            btnRecRef = new android.widget.TextView(this);
+            btnRecRef.setText("● REC");
+            btnRecRef.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+            btnRecRef.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            btnRecRef.setTextColor(0xFF4ADE80);
+            btnRecRef.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
+            btnRecRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { toggleSessionRecord(); }
+            });
+            bar.addView(btnRecRef, Math.max(0, pos));
+        }
+        syncModeButtonLabel();
                                     }
                                 });
                             } finally { pollingBusy.set(false); }
@@ -1141,5 +1166,154 @@ public class SceneOverlayService extends Service {
                 cv.drawRoundRect(rc, rad, rad, flP);
             }
         }
+    }
+
+    private static final class RecPoint {
+        final double sec, fps, cpu, gpu, watt, tempC, mahCum;
+        final int hz; final String pkg;
+        RecPoint(double sec, double fps, double cpu, double gpu, double watt, double tempC, double mahCum, int hz, String pkg) {
+            this.sec = sec; this.fps = fps; this.cpu = cpu; this.gpu = gpu;
+            this.watt = watt; this.tempC = tempC; this.mahCum = mahCum; this.hz = hz; this.pkg = pkg;
+        }
+    }
+
+    private void toggleSessionRecord() {
+        if (isRecordingSession) { stopAndSaveSessionRecord(); return; }
+        isRecordingSession = true;
+        recStartMs = System.currentTimeMillis(); recLastSampleMs = recStartMs;
+        recPrimaryPkg = shortPkg(lastPkg);
+        recTotalMahUsed = 0; recTotalWhUsed = 0; recStartTempC = 0; recMaxTempC = 0;
+        recSumCpu = 0; recSumGpu = 0; recSumWatt = 0; recMaxCpu = 0; recMaxGpu = 0; recMaxWatt = 0; recStartSoc = 0;
+        synchronized (recPoints) { recPoints.clear(); }
+        if (btnRecRef != null) { btnRecRef.setText("■ STOP"); btnRecRef.setTextColor(0xFFFB7185); }
+        android.widget.Toast.makeText(this, "REC dimulai: " + recPrimaryPkg, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void pushRecSample(HudSample s, double tempC, int socPct, String pkg) {
+        if (!isRecordingSession) return;
+        long now = System.currentTimeMillis();
+        double dtSec = Math.max(0.05, (now - recLastSampleMs) / 1000.0);
+        recLastSampleMs = now;
+        double elapsedSec = (now - recStartMs) / 1000.0;
+        if (recPoints.isEmpty()) {
+            recStartTempC = tempC; recMaxTempC = tempC; recStartSoc = socPct;
+            if (pkg != null && !pkg.isEmpty()) recPrimaryPkg = pkg;
+        } else if (tempC > recMaxTempC) { recMaxTempC = tempC; }
+        double whDelta = (s.powerWMag * dtSec) / 3600.0;
+        recTotalWhUsed += whDelta;
+        recTotalMahUsed += (whDelta / 3.85) * 1000.0;
+        recSumCpu += s.cpuPct; recSumGpu += s.gpuPct; recSumWatt += s.powerWMag;
+        if (s.cpuPct > recMaxCpu) recMaxCpu = s.cpuPct;
+        if (s.gpuPct > recMaxGpu) recMaxGpu = s.gpuPct;
+        if (s.powerWMag > recMaxWatt) recMaxWatt = s.powerWMag;
+        synchronized (recPoints) {
+            recPoints.add(new RecPoint(elapsedSec, s.fpsNum >= 0 ? s.fpsNum : 0.0,
+                    s.cpuPct, s.gpuPct, s.powerWMag, tempC, recTotalMahUsed, s.hz, pkg));
+        }
+    }
+
+    private void stopAndSaveSessionRecord() {
+        isRecordingSession = false;
+        if (btnRecRef != null) { btnRecRef.setText("● REC"); btnRecRef.setTextColor(0xFF4ADE80); }
+        final java.util.List<RecPoint> snap;
+        synchronized (recPoints) { snap = new java.util.ArrayList<>(recPoints); }
+        if (snap.isEmpty()) {
+            android.widget.Toast.makeText(this, "REC dibatalkan: kosong.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String pkgSafe = (recPrimaryPkg == null || recPrimaryPkg.isEmpty()) ? "app" : recPrimaryPkg.replaceAll("[^a-zA-Z0-9._-]", "_");
+        final long startMs = recStartMs, endMs = System.currentTimeMillis();
+        final double totalMah = recTotalMahUsed, totalWh = recTotalWhUsed, tStart = recStartTempC, tMax = recMaxTempC;
+        final double sCpu = recSumCpu, sGpu = recSumGpu, sWatt = recSumWatt, mCpu = recMaxCpu, mGpu = recMaxGpu, mWatt = recMaxWatt;
+        hudExecutor.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    String ts = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new java.util.Date(startMs));
+                    java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale.US);
+                    String base = "bh_" + ts + "_" + pkgSafe + "_rec";
+                    int n = snap.size(), targetHz = snap.get(n - 1).hz > 0 ? snap.get(n - 1).hz : 60, stutters = 0;
+                    double dur = Math.max(0.1, (endMs - startMs) / 1000.0), sumFps = 0, minFps = 999, maxFps = 0;
+                    double[] fa = new double[n];
+                    for (int i = 0; i < n; i++) {
+                        double f = snap.get(i).fps; fa[i] = f; sumFps += f;
+                        if (f < minFps) minFps = f; if (f > maxFps) maxFps = f;
+                        if (f > 0 && f < targetHz * 0.8) stutters++;
+                    }
+                    java.util.Arrays.sort(fa);
+                    double avgFps = sumFps / n, lowSum = 0, var = 0;
+                    int lc = Math.max(1, (int) Math.ceil(n * 0.01));
+                    for (int i = 0; i < lc; i++) lowSum += fa[i];
+                    for (double f : fa) var += (f - avgFps) * (f - avgFps);
+                    double low1 = lowSum / lc, std = Math.sqrt(var / n);
+                    double aCpu = sCpu / n, aGpu = sGpu / n, aW = sWatt / n;
+                    StringBuilder h = new StringBuilder();
+                    h.append("<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
+                     .append("<title>REC ").append(pkgSafe).append("</title><style>")
+                     .append("body{margin:0;padding:14px;background:#020617;color:#e2e8f0;font-family:system-ui,sans-serif}")
+                     .append(".c{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:12px}")
+                     .append(".g{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}")
+                     .append(".k{background:#020617;border:1px solid #1e293b;border-radius:8px;padding:8px}.l{font-size:10px;color:#94a3b8}.v{font-size:16px;font-weight:700}")
+                     .append(".fps{color:#4ade80}.cpu{color:#38bdf8}.gpu{color:#c084fc}.bat{color:#fb923c}.tmp{color:#fb7185}")
+                     .append("table{width:100%;border-collapse:collapse;font-size:11px}th,td{padding:5px;border-bottom:1px solid #1e293b;text-align:right}")
+                     .append("svg{width:100%;height:auto;background:#020617;border-radius:8px;border:1px solid #1e293b}</style></head><body>");
+                    h.append("<div class='c'><h2 style='margin:0;color:#38bdf8'>📱 ").append(pkgSafe).append("</h2>")
+                     .append("<div class='l'>").append(df.format(new java.util.Date(startMs))).append(" | ").append(String.format(Locale.US, "%.1fs (%d sampel) | %dHz", dur, n, targetHz)).append("</div><br><div class='g'>")
+                     .append(kpi("Avg FPS", String.format(Locale.US, "%.1f", avgFps), "fps"))
+                     .append(kpi("1% Low", String.format(Locale.US, "%.1f", low1), "fps"))
+                     .append(kpi("Min/Max", String.format(Locale.US, "%.0f/%.0f", minFps, maxFps), "fps"))
+                     .append(kpi("StdDev σ", String.format(Locale.US, "±%.2f", std), "fps"))
+                     .append(kpi("Stutter", stutters + "x", "tmp"))
+                     .append(kpi("Δ mAh", String.format(Locale.US, "%.2f", totalMah), "bat"))
+                     .append(kpi("mAh/min", String.format(Locale.US, "%.1f", (totalMah/dur)*60.0), "bat"))
+                     .append(kpi("Avg/Pk W", String.format(Locale.US, "%.2f/%.2f", aW, mWatt), "bat"))
+                     .append(kpi("FPS/Watt", String.format(Locale.US, "%.2f", aW>0.05?avgFps/aW:0), "fps"))
+                     .append(kpi("CPU Avg/Pk", String.format(Locale.US, "%.0f/%.0f%%", aCpu, mCpu), "cpu"))
+                     .append(kpi("GPU Avg/Pk", String.format(Locale.US, "%.0f/%.0f%%", aGpu, mGpu), "gpu"))
+                     .append(kpi("Temp", String.format(Locale.US, "%.1f→%.1f°C", tStart, tMax), "tmp"))
+                     .append("</div></div>");
+                    h.append("<div class='c'><h3>🎮 Fluktuasi FPS</h3>").append(buildSvgFps(snap, 720, 200)).append("</div>");
+                    h.append("<div class='c'><h3>⚡ CPU / GPU / Watt</h3>").append(buildSvgDual(snap, 720, 180)).append("</div>");
+                    h.append("<div class='c' style='max-height:260px;overflow:auto'><table><tr><th>t</th><th>FPS</th><th>CPU%</th><th>GPU%</th><th>W</th><th>°C</th><th>ΔmAh</th></tr>");
+                    for (RecPoint rp : snap) {
+                        h.append(String.format(Locale.US, "<tr><td>%.1fs</td><td class='fps'>%.1f</td><td class='cpu'>%.0f</td><td class='gpu'>%.0f</td><td class='bat'>%.2f</td><td class='tmp'>%.1f</td><td>%.2f</td></tr>",
+                                rp.sec, rp.fps, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
+                    }
+                    h.append("</table></div></body></html>");
+                    StringBuilder csv = new StringBuilder("sec,app,fps,hz,cpu,gpu,watt,temp_c,mah\n");
+                    for (RecPoint rp : snap) csv.append(String.format(Locale.US, "%.2f,%s,%.2f,%d,%.1f,%.1f,%.3f,%.1f,%.4f\n", rp.sec, rp.pkg, rp.fps, rp.hz, rp.cpu, rp.gpu, rp.watt, rp.tempC, rp.mahCum));
+                    String dir = "/sdcard/Download/BatteryHealthLogs";
+                    java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv");
+                    writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString());
+                    if (shell != null) shell.exec("mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && chmod 0664 '" + dir + "/" + base + ".'*", 3000L);
+                    final String out = dir + "/" + base + ".html";
+                    handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, "Tersimpan: " + out, android.widget.Toast.LENGTH_LONG).show(); } });
+                } catch (Exception e) {
+                    final String m = e.getMessage();
+                    handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, "REC err: " + m, android.widget.Toast.LENGTH_LONG).show(); } });
+                }
+            }
+        });
+    }
+    private static void writeUtf8File(java.io.File f, String s) throws Exception { java.io.FileOutputStream o = new java.io.FileOutputStream(f); o.write(s.getBytes("UTF-8")); o.close(); }
+    private static String kpi(String l, String v, String c) { return "<div class='k'><div class='l'>" + l + "</div><div class='v " + c + "'>" + v + "</div></div>"; }
+    private static String buildSvgFps(java.util.List<RecPoint> pts, int W, int H) {
+        int pL=38,pR=14,pT=14,pB=24,cw=W-pL-pR,ch=H-pT-pB; double mxS=Math.max(1.0, pts.get(pts.size()-1).sec), mxY=120.0;
+        StringBuilder s=new StringBuilder("<svg viewBox='0 0 "+W+" "+H+"'>"), p=new StringBuilder(), a=new StringBuilder();
+        for(int i=0;i<=4;i++){ int y=pT+ch-(int)Math.round((i/4.0)*ch); s.append("<line x1='"+pL+"' y1='"+y+"' x2='"+(pL+cw)+"' y2='"+y+"' stroke='#1e293b'/><text x='"+(pL-5)+"' y='"+(y+4)+"' fill='#94a3b8' font-size='10' text-anchor='end'>"+(int)(mxY*i/4)+"</text>"); }
+        for(int i=0;i<pts.size();i++){ RecPoint r=pts.get(i); double x=pL+(r.sec/mxS)*cw, y=pT+ch-(Math.min(mxY,r.fps)/mxY)*ch; String pt=String.format(Locale.US,"%.1f,%.1f",x,y);
+            if(i==0){p.append("M"+pt);a.append("M"+String.format(Locale.US,"%.1f,%d",x,pT+ch)+" L"+pt);}else{p.append(" L"+pt);a.append(" L"+pt);}
+            if(i==pts.size()-1)a.append(" L"+String.format(Locale.US,"%.1f,%d",x,pT+ch)+" Z"); }
+        return s.append("<path d='"+a+"' fill='#16a34a' fill-opacity='.2'/><path d='"+p+"' fill='none' stroke='#4ade80' stroke-width='2'/></svg>").toString();
+    }
+    private static String buildSvgDual(java.util.List<RecPoint> pts, int W, int H) {
+        int pL=36,pR=36,pT=14,pB=22,cw=W-pL-pR,ch=H-pT-pB; double mxS=Math.max(1.0, pts.get(pts.size()-1).sec), mxW=8.0;
+        for(RecPoint r:pts) if(r.watt*1.15>mxW) mxW=r.watt*1.15;
+        StringBuilder s=new StringBuilder("<svg viewBox='0 0 "+W+" "+H+"'>"), pc=new StringBuilder(), pg=new StringBuilder(), pw=new StringBuilder();
+        for(int i=0;i<=4;i++){ int y=pT+ch-(int)Math.round((i/4.0)*ch); s.append("<line x1='"+pL+"' y1='"+y+"' x2='"+(pL+cw)+"' y2='"+y+"' stroke='#1e293b'/><text x='"+(pL-4)+"' y='"+(y+4)+"' fill='#94a3b8' font-size='9' text-anchor='end'>"+(i*25)+"%</text><text x='"+(pL+cw+4)+"' y='"+(y+4)+"' fill='#fb923c' font-size='9'>"+String.format(Locale.US,"%.1fW",mxW*i/4)+"</text>"); }
+        for(int i=0;i<pts.size();i++){ RecPoint r=pts.get(i); double x=pL+(r.sec/mxS)*cw; String c=(i==0)?"M":" L";
+            pc.append(c+String.format(Locale.US,"%.1f,%.1f",x,pT+ch-(Math.min(100,r.cpu)/100.0)*ch));
+            pg.append(c+String.format(Locale.US,"%.1f,%.1f",x,pT+ch-(Math.min(100,r.gpu)/100.0)*ch));
+            pw.append(c+String.format(Locale.US,"%.1f,%.1f",x,pT+ch-(Math.min(mxW,r.watt)/mxW)*ch)); }
+        return s.append("<path d='"+pc+"' fill='none' stroke='#38bdf8' stroke-width='1.7'/><path d='"+pg+"' fill='none' stroke='#c084fc' stroke-width='1.7'/><path d='"+pw+"' fill='none' stroke='#fb923c' stroke-width='1.9'/></svg>").toString();
     }
 }
