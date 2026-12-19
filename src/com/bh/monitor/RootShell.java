@@ -10,14 +10,18 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 
 public class RootShell {
 
-    private static final ExecutorService EXEC_POOL = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "bh-rootshell");
-        t.setDaemon(true);
-        return t;
+    private static final ExecutorService EXEC_POOL = Executors.newCachedThreadPool(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "bh-rootshell");
+            t.setDaemon(true);
+            return t;
+        }
     });
 
     private final Object lock = new Object();
@@ -26,6 +30,23 @@ public class RootShell {
     private BufferedReader shellOut = null;
     private volatile boolean rootAvailable = false;
     private volatile String lastError = "";
+    private volatile String cachedUid = null;
+    private volatile String cachedUserName = null;
+    private volatile String cachedSelinux = null;
+
+    public boolean connect() {
+        synchronized (lock) {
+            return ensureSessionLocked(3000L);
+        }
+    }
+
+    public boolean isConnected() {
+        return rootAvailable && shellProcess != null && shellProcess.isAlive();
+    }
+
+    public void disconnect() {
+        resetSession();
+    }
 
     public boolean isRootAvailable() {
         return rootAvailable;
@@ -33,6 +54,42 @@ public class RootShell {
 
     public String getLastError() {
         return lastError;
+    }
+
+    public String getUid() {
+        if (!isConnected()) {
+            return "";
+        }
+        if (cachedUid == null || cachedUid.isEmpty()) {
+            String out = exec("id -u 2>/dev/null", 1500L);
+            if (out != null && !out.startsWith("__ERR__")) {
+                cachedUid = out.trim();
+            }
+        }
+        return cachedUid != null ? cachedUid : "0";
+    }
+
+    public String getUserName() {
+        if (!isConnected()) {
+            return "";
+        }
+        if (cachedUserName == null || cachedUserName.isEmpty()) {
+            String out = exec("id -un 2>/dev/null", 1500L);
+            if (out != null && !out.startsWith("__ERR__")) {
+                cachedUserName = out.trim();
+            }
+        }
+        return cachedUserName != null ? cachedUserName : "root";
+    }
+
+    public String getSelinux() {
+        if (cachedSelinux == null || cachedSelinux.isEmpty()) {
+            String out = exec("getenforce 2>/dev/null", 1500L);
+            if (out != null && !out.startsWith("__ERR__")) {
+                cachedSelinux = out.trim();
+            }
+        }
+        return cachedSelinux != null ? cachedSelinux : "Unknown";
     }
 
     public boolean checkRoot(boolean forceRefresh) {
@@ -55,7 +112,7 @@ public class RootShell {
         }
     }
 
-    public String exec(String command, long timeoutMs) {
+    public String exec(final String command, long timeoutMs) {
         if (command == null || command.trim().isEmpty()) {
             return "";
         }
@@ -67,32 +124,35 @@ public class RootShell {
             }
 
             final String marker = "__BH_END_" + UUID.randomUUID().toString().replace("-", "") + "__";
-            Future<String> future = EXEC_POOL.submit((Callable<String>) () -> {
-                shellIn.write(command);
-                shellIn.newLine();
-                shellIn.write("echo " + marker + ":$?");
-                shellIn.newLine();
-                shellIn.flush();
+            Future<String> future = EXEC_POOL.submit(new Callable<String>() {
+                @Override
+                public String call() throws Exception {
+                    shellIn.write(command);
+                    shellIn.newLine();
+                    shellIn.write("echo " + marker + ":$?");
+                    shellIn.newLine();
+                    shellIn.flush();
 
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = shellOut.readLine()) != null) {
-                    int idx = line.indexOf(marker + ":");
-                    if (idx >= 0) {
-                        String prefix = line.substring(0, idx);
-                        if (!prefix.isEmpty()) {
-                            sb.append(prefix).append('\n');
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = shellOut.readLine()) != null) {
+                        int idx = line.indexOf(marker + ":");
+                        if (idx >= 0) {
+                            String prefix = line.substring(0, idx);
+                            if (!prefix.isEmpty()) {
+                                sb.append(prefix).append('\n');
+                            }
+                            String codeStr = line.substring(idx + marker.length() + 1).trim();
+                            int exitCode = parseExitCode(codeStr);
+                            if (exitCode != 0 && sb.length() == 0) {
+                                return "__ERR__:exit=" + exitCode;
+                            }
+                            return sb.toString().trim();
                         }
-                        String codeStr = line.substring(idx + marker.length() + 1).trim();
-                        int exitCode = parseExitCode(codeStr);
-                        if (exitCode != 0 && sb.length() == 0) {
-                            return "__ERR__:exit=" + exitCode;
-                        }
-                        return sb.toString().trim();
+                        sb.append(line).append('\n');
                     }
-                    sb.append(line).append('\n');
+                    return "__ERR__:EOF";
                 }
-                return "__ERR__:EOF";
             });
 
             try {
@@ -117,6 +177,7 @@ public class RootShell {
 
     private boolean ensureSessionLocked(long timeoutMs) {
         if (shellProcess != null && shellProcess.isAlive() && shellIn != null && shellOut != null) {
+            rootAvailable = true;
             return true;
         }
         closeSessionLocked();
@@ -127,49 +188,53 @@ public class RootShell {
             return false;
         }
 
-        String suBin = RootFastDetector.findSuBinary();
-        Future<Boolean> startFuture = EXEC_POOL.submit(() -> {
-            ProcessBuilder pb = new ProcessBuilder(suBin);
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8));
-            BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+        final String suBin = RootFastDetector.findSuBinary();
+        Future<Boolean> startFuture = EXEC_POOL.submit(new Callable<Boolean>() {
+            @Override
+            public Boolean call() throws Exception {
+                ProcessBuilder pb = new ProcessBuilder(suBin);
+                pb.redirectErrorStream(true);
+                Process p = pb.start();
+                BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8));
+                BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
 
-            String probeMarker = "__BH_READY__";
-            bw.write("id -u; echo " + probeMarker);
-            bw.newLine();
-            bw.flush();
+                String probeMarker = "__BH_READY__";
+                bw.write("id -u; echo " + probeMarker);
+                bw.newLine();
+                bw.flush();
 
-            String uid = null;
-            String line;
-            while ((line = br.readLine()) != null) {
-                String trimmed = line.trim();
-                if (probeMarker.equals(trimmed)) {
-                    break;
+                String uid = null;
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (probeMarker.equals(trimmed)) {
+                        break;
+                    }
+                    if (!trimmed.isEmpty()) {
+                        uid = trimmed;
+                    }
                 }
-                if (!trimmed.isEmpty()) {
-                    uid = trimmed;
+                if (!"0".equals(uid)) {
+                    p.destroyForcibly();
+                    return Boolean.FALSE;
                 }
+                shellProcess = p;
+                shellIn = bw;
+                shellOut = br;
+                return Boolean.TRUE;
             }
-            if (!"0".equals(uid)) {
-                p.destroyForcibly();
-                return false;
-            }
-            shellProcess = p;
-            shellIn = bw;
-            shellOut = br;
-            return true;
         });
 
         try {
-            boolean ok = startFuture.get(Math.min(Math.max(timeoutMs, 1500L), 5000L), TimeUnit.MILLISECONDS);
-            rootAvailable = ok;
-            if (!ok) {
+            Boolean ok = startFuture.get(Math.min(Math.max(timeoutMs, 1500L), 5000L), TimeUnit.MILLISECONDS);
+            boolean granted = Boolean.TRUE.equals(ok);
+            rootAvailable = granted;
+            if (!granted) {
                 lastError = "su session did not return UID 0";
             } else {
                 lastError = "";
             }
-            return ok;
+            return granted;
         } catch (Exception e) {
             startFuture.cancel(true);
             closeSessionLocked();
@@ -206,6 +271,9 @@ public class RootShell {
     }
 
     private void closeSessionLocked() {
+        cachedUid = null;
+        cachedUserName = null;
+        cachedSelinux = null;
         try {
             if (shellIn != null) {
                 shellIn.close();
