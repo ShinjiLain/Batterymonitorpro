@@ -6,9 +6,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,13 +17,17 @@ public class LogManager {
     private static final long ROOT_TIMEOUT_MS = 8000L;
 
     private final Context context;
+    private final RootShell shell;
+
     private boolean recording = false;
+    private long recStartMs = 0L;
     private int recRows = 0;
     private String recFileName = "";
     private String recHeader = "";
 
-    public LogManager(Context context) {
+    public LogManager(Context context, RootShell shell) {
         this.context = context.getApplicationContext();
+        this.shell = shell;
     }
 
     public boolean isRecording() {
@@ -38,6 +40,13 @@ public class LogManager {
 
     public String getRecFileName() {
         return recFileName;
+    }
+
+    public long getRecElapsedSec() {
+        if (!recording || recStartMs <= 0L) {
+            return 0L;
+        }
+        return Math.max(0L, (System.currentTimeMillis() - recStartMs) / 1000L);
     }
 
     public JSONObject saveSnapshot(JSONObject snap) {
@@ -61,7 +70,8 @@ public class LogManager {
             String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
             recFileName = "bh_" + ts + "_rec.csv";
             recRows = 0;
-            recHeader = "Timestamp,status,soc_sys,voltage_v,current_ma_signed,power_w,temp_c";
+            recStartMs = System.currentTimeMillis();
+            recHeader = "Timestamp,status,soc_sys,pct_full,pct_design,soh_pct,deg_pct,voltage_v,ocv_v,current_ma_signed,power_w,temp_c,r_mohm,joule_w,usb_in_w,c_rate,energy_wh,ram_used_gb,gpu_mhz,score,grade";
             recording = true;
 
             File cacheFile = new File(context.getCacheDir(), "hdr_" + recFileName);
@@ -75,11 +85,13 @@ public class LogManager {
             if (!res.ok) {
                 safeDelete(cacheFile);
                 recording = false;
+                recStartMs = 0L;
                 return errJson("RootShell: " + summarizeOutput(res.output));
             }
             return okJson("Recording started", target.getAbsolutePath());
         } catch (Exception e) {
             recording = false;
+            recStartMs = 0L;
             return errJson(formatError(e));
         }
     }
@@ -88,6 +100,7 @@ public class LogManager {
         String lastFile = recFileName;
         int total = recRows;
         recording = false;
+        recStartMs = 0L;
         recFileName = "";
         recRows = 0;
         JSONObject res = okJson("Recording stopped", LOG_DIR + "/" + lastFile);
@@ -98,15 +111,16 @@ public class LogManager {
         return res;
     }
 
-    public JSONObject appendCsvRow(String rowLine) {
+    public JSONObject appendCsvRow(JSONObject sample) {
         if (!recording || recFileName.isEmpty()) {
             return errJson("Not recording");
         }
+        String rowLine = formatCsvRow(sample);
         File cacheFile = new File(context.getCacheDir(), "row_" + recFileName);
         File target = new File(LOG_DIR, recFileName);
         try {
             ensureTargetDir();
-            writeUtf8(cacheFile, (rowLine != null ? rowLine : "") + "\n");
+            writeUtf8(cacheFile, rowLine + "\n");
             String cmd = "cat " + shQuote(cacheFile.getAbsolutePath())
                     + " >> " + shQuote(target.getAbsolutePath())
                     + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
@@ -186,6 +200,35 @@ public class LogManager {
         } catch (Exception e) {
             return errJson(formatError(e));
         }
+    }
+
+    private String formatCsvRow(JSONObject s) {
+        if (s == null) {
+            return System.currentTimeMillis() + "";
+        }
+        String[] keys = {
+            "timestamp", "status", "soc_sys", "pct_full", "pct_design",
+            "soh_pct", "deg_pct", "voltage_v", "ocv_v", "current_ma_signed",
+            "power_w", "temp_c", "r_mohm", "joule_w", "usb_in_w",
+            "c_rate", "energy_wh", "ram_used_gb", "gpu_mhz", "score", "grade"
+        };
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < keys.length; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            Object v = s.opt(keys[i]);
+            if (i == 0 && (v == null || JSONObject.NULL.equals(v))) {
+                sb.append(System.currentTimeMillis());
+            } else {
+                String text = (v == null || JSONObject.NULL.equals(v)) ? "" : String.valueOf(v);
+                if (text.contains(",") || text.contains("\"") || text.contains("\n")) {
+                    text = "\"" + text.replace("\"", "\"\"") + "\"";
+                }
+                sb.append(text);
+            }
+        }
+        return sb.toString();
     }
 
     private void publishFile(String fileName, String content) throws IOException {
@@ -281,9 +324,12 @@ public class LogManager {
         return compact.length() > 160 ? compact.substring(0, 160) + "..." : compact;
     }
 
-    private static ShellResult runRoot(String command) {
+    private ShellResult runRoot(String command) {
         try {
-            String out = RootShell.exec(command, ROOT_TIMEOUT_MS);
+            if (shell == null) {
+                return new ShellResult(false, "RootShell is null");
+            }
+            String out = shell.exec(command, ROOT_TIMEOUT_MS);
             if (out != null && (out.startsWith("__ERR__") || out.contains("Permission denied"))) {
                 return new ShellResult(false, out);
             }
