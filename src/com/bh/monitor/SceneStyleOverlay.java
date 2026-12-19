@@ -97,6 +97,7 @@ final class SceneStyleOverlay {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final RectF r = new RectF();
+        private final RectF backHit = new RectF();
         private final Typeface mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
         private float lx, ly;
         private final GestureDetector gd = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
@@ -162,6 +163,13 @@ final class SceneStyleOverlay {
             p.setStyle(Paint.Style.FILL); p.setColor(C_BG); c.drawRoundRect(r, rad, rad, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp); p.setColor(C_LINE); c.drawRoundRect(r, rad, rad, p);
             if (style == BAR) bar(c, w, h); else if (style == CARD) card(c, w); else dock(c, w);
+        }
+
+        private void chip(Canvas c, float l, float t, float rt, float b) {
+            r.set(l, t, rt, b);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF16324A);
+            c.drawRoundRect(r, px(8), px(8), p);
+            txc(c, "\\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), C_CPU, 9f);
         }
 
         private void bar(Canvas c, float w, float h) {
