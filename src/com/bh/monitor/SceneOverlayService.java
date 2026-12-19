@@ -324,8 +324,9 @@ public class SceneOverlayService extends Service {
         btnDndRef = root.findViewById(R.id.btn_hud_dnd);
         View leftEdge = root.findViewById(R.id.hud_resize_left);
         View rightEdge = root.findViewById(R.id.hud_resize_right);
-        if (leftEdge != null) attachEdgeResizeListener(leftEdge, true);
-        if (rightEdge != null) attachEdgeResizeListener(rightEdge, false);
+        // Pinch gesture replaces the old visible edge-drag handles.
+        if (leftEdge != null) leftEdge.setVisibility(View.GONE);
+        if (rightEdge != null) rightEdge.setVisibility(View.GONE);
         refreshAudioControls();
         if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
