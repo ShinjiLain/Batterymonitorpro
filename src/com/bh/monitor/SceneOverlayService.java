@@ -672,7 +672,6 @@ public class SceneOverlayService extends Service {
         t.setText(text);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        t.setTextColor(color);
         t.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
         applyMaterialButton(t);
         return t;
@@ -770,11 +769,9 @@ public class SceneOverlayService extends Service {
         if (btn500 != null) {
             if (touch500Enabled) {
                 btn500.setText("480Hz ON");
-                btn500.setTextColor(0xFF287B48);
                 applyMaterialButton(btn500);
             } else {
                 btn500.setText("480Hz OFF");
-                btn500.setTextColor(0xFF8A641B);
                 applyMaterialButton(btn500);
             }
         }
@@ -782,9 +779,7 @@ public class SceneOverlayService extends Service {
 
     private void styleHz(TextView tv, boolean active) {
         if (tv == null) return;
-        tv.setTextColor(active ? 0xFF287B48 : 0xFF214D70);
         applyMaterialButton(tv);
-        if (active) tv.setTextColor(0xFF287B48);
     }
 
     private void attachDragListener(View dragTarget) {
@@ -1672,13 +1667,58 @@ public class SceneOverlayService extends Service {
 
     private void applyMaterialButton(TextView tv) {
         if (tv == null) return;
+        int id = tv.getId();
+        int bg = materialContainer;
+        int fg = materialOnSurface;
+        int stroke = materialOutline;
+
+        // Aksen semantik: warna latar dan teks selalu berpasangan dengan kontras tinggi.
+        if (id == R.id.btn_hud_close || id == R.id.btn_hud_shutdown) {
+            bg = 0xFF4A2028; fg = 0xFFFFB4AB; stroke = 0xFFB85C68;
+        } else if (id == R.id.btn_hud_reboot || id == R.id.btn_hud_500hz
+                || id == R.id.btn_hud_dnd) {
+            bg = 0xFF493516; fg = 0xFFFFD580; stroke = 0xFFB88735;
+        } else if (id == R.id.btn_hud_silent || id == R.id.btn_hud_graph
+                || id == R.id.btn_hud_lock || id == R.id.hud_resize_left
+                || id == R.id.hud_resize_right || id == R.id.hud_resize_top
+                || id == R.id.hud_resize_bottom || id == R.id.btn_hud_60
+                || id == R.id.btn_hud_90 || id == R.id.btn_hud_120) {
+            bg = 0xFF153A55; fg = 0xFFB8E6FF; stroke = 0xFF39769A;
+        } else if (id == R.id.btn_hud_theme || id == R.id.btn_hud_mini
+                || id == R.id.btnStyleRef) {
+            bg = 0xFF382B52; fg = 0xFFE0C7FF; stroke = 0xFF8062B5;
+        } else if (id == R.id.btn_hud_resize || id == R.id.btn_hud_alpha) {
+            bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096;
+        }
+
+        // Dynamic controls show their actual state, not just their function.
+        if (tv == btnLimitRef && chargeLimit > 0) {
+            bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666;
+        } else if (tv == btnLimitRef) {
+            bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096;
+        } else if (tv == btnStatsRef) {
+            bg = 0xFF493516; fg = 0xFFFFD580; stroke = 0xFFB88735;
+        } else if (tv == btn500) {
+            if (touch500Enabled) { bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666; }
+            else { bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096; }
+        } else if (tv == btnSilentRef && silentEnabled) {
+            bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666;
+        } else if (tv == btnDndRef && dndEnabled) {
+            bg = 0xFF493516; fg = 0xFFFFD580; stroke = 0xFFB88735;
+        } else if (tv == btn60 || tv == btn90 || tv == btn120) {
+            boolean active = (tv == btn60 && currentRefreshHz == 60)
+                    || (tv == btn90 && currentRefreshHz == 90)
+                    || (tv == btn120 && currentRefreshHz == 120);
+            if (active) { bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666; }
+        }
+
         android.graphics.drawable.GradientDrawable button = new android.graphics.drawable.GradientDrawable();
-        button.setColor(materialContainer);
+        button.setColor(bg);
         button.setCornerRadius(dpPx(7));
-        button.setStroke(dpPx(1), materialOutline);
+        button.setStroke(dpPx(1), stroke);
         tv.setBackground(button);
         tv.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-        tv.setTextColor(materialOnSurface);
+        tv.setTextColor(fg);
         tv.setShadowLayer(0, 0, 0, 0x00000000);
     }
 
