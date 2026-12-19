@@ -109,6 +109,9 @@ public class SceneOverlayService extends Service {
     private android.widget.TextView tvBubbleSub;
     private android.view.WindowManager.LayoutParams bubbleParams;
     private android.widget.TextView btnModeRef;
+    private android.widget.TextView btnGraphRef, btnSizeDownRef, btnSizeUpRef, btnAlphaRef;
+    private boolean graphVisible = true;
+    private float hudScale = 1.0f, hudAlpha = 0.90f;
 
     private final Runnable pollRunnable = new Runnable() {
         @Override public void run() {
@@ -297,6 +300,27 @@ public class SceneOverlayService extends Service {
             });
         }
         syncModeButtonLabel();
+        btnGraphRef = root.findViewById(R.id.btn_hud_graph);
+        btnSizeDownRef = root.findViewById(R.id.btn_hud_size_down);
+        btnSizeUpRef = root.findViewById(R.id.btn_hud_size_up);
+        btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
+        if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
+        });
+        if (btnSizeDownRef != null) btnSizeDownRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { hudScale = Math.max(0.70f, hudScale - 0.10f); applyCardPolish(); }
+        });
+        if (btnSizeUpRef != null) btnSizeUpRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { hudScale = Math.min(1.50f, hudScale + 0.10f); applyCardPolish(); }
+        });
+        if (btnAlphaRef != null) btnAlphaRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { hudAlpha = hudAlpha >= 0.90f ? 0.65f : (hudAlpha >= 0.65f ? 0.40f : 0.90f); applyCardPolish(); }
+        });
+    }
+
+    private void updateGraphVisibility() {
+        if (graphContainer != null) graphContainer.setVisibility(graphVisible && (hudMode == MODE_FULL || hudMode == MODE_MINI) ? View.VISIBLE : View.GONE);
+        if (btnGraphRef != null) btnGraphRef.setText(graphVisible ? "GRAPH ON" : "GRAPH OFF");
     }
 
     private View.OnClickListener hzListener(final int hz) {
@@ -836,7 +860,7 @@ public class SceneOverlayService extends Service {
             }
             ensureVisualWidgets();
             if (graphContainer != null) {
-                graphContainer.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
+                updateGraphVisibility();
             }
             if (miniBarView != null) {
                 miniBarView.setVisibility(hudMode == MODE_STRIP ? View.GONE : View.VISIBLE);
@@ -878,7 +902,7 @@ public class SceneOverlayService extends Service {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
         graphContainer.addView(miniGraphView, new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpPx(56)));
-        graphContainer.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
+        updateGraphVisibility();
         host.addView(graphContainer, idx, new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
     }
@@ -1122,6 +1146,8 @@ public class SceneOverlayService extends Service {
         bg.setColor(hudMode == MODE_STRIP ? 0xE60B1120 : 0xE80F172A);
         bg.setStroke(dpPx(1), hudMode == MODE_STRIP ? 0x8038BDF8 : 0x66475569);
         hudView.setBackground(bg);
+        hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
+        if (btnAlphaRef != null) btnAlphaRef.setText(String.format(Locale.US, "ALPHA %.0f%%", hudAlpha * 100f));
         if (android.os.Build.VERSION.SDK_INT >= 21) hudView.setElevation(dpPx(8));
     }
 
