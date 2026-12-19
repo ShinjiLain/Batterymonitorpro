@@ -775,7 +775,7 @@ public class SceneOverlayService extends Service {
             } else {
                 btn500.setText("480Hz OFF");
                 btn500.setTextColor(0xFF8A641B);
-                applyAeroButton(btn500);
+                applyMaterialButton(btn500);
             }
         }
     }
