@@ -320,6 +320,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void runStorageBenchmark(final int sizeMiB) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = StorageBenchmark.run(MainActivity.this, sizeMiB);
+                    sendToJs("onStorageBenchmarkResult", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void runRootDiagnostics() {
             worker.execute(new Runnable() {
                 @Override public void run() {
