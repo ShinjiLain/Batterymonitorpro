@@ -6,7 +6,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -14,7 +17,8 @@ import org.json.JSONObject;
 public class LogManager {
 
     public static final String LOG_DIR = "/storage/emulated/0/pengetesan baterai";
-    private static final long ROOT_TIMEOUT_MS = 8000L;
+    private static final long ROOT_TIMEOUT_MS = 6000L;
+    private static final int CSV_FLUSH_THRESHOLD = 10;
 
     private final Context context;
     private final RootShell shell;
@@ -24,6 +28,8 @@ public class LogManager {
     private int recRows = 0;
     private String recFileName = "";
     private String recHeader = "";
+    private final StringBuilder pendingCsvBuffer = new StringBuilder();
+    private int pendingCsvCount = 0;
 
     public LogManager(Context context, RootShell shell) {
         this.context = context.getApplicationContext();
@@ -54,11 +60,20 @@ public class LogManager {
             ensureTargetDir();
             String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
             String base = "bh_" + ts + "_snap";
-            String jsonStr = (snap != null) ? snap.toString(2) : "{}";
+            JSONObject safeSnap = (snap != null) ? snap : new JSONObject();
+            String jsonStr = safeSnap.toString(2);
 
-            publishFile(base + ".txt", jsonStr);
-            publishFile(base + ".html", buildHtml(base, jsonStr));
-            return okJson("Saved snapshot", LOG_DIR + "/" + base + ".txt");
+            List<String> existingFiles = queryLogNames();
+            String txtContent = buildTxtReport(base, ts, safeSnap, jsonStr, existingFiles);
+            String htmlContent = buildHtmlReport(base, ts, safeSnap, jsonStr, existingFiles);
+
+            publishFile(base + ".txt", txtContent);
+            publishFile(base + ".html", htmlContent);
+
+            JSONObject out = okJson("Saved snapshot (txt + html)", LOG_DIR + "/" + base + ".txt");
+            out.put("txt_path", LOG_DIR + "/" + base + ".txt");
+            out.put("html_path", LOG_DIR + "/" + base + ".html");
+            return out;
         } catch (Exception e) {
             return errJson(formatError(e));
         }
@@ -67,6 +82,9 @@ public class LogManager {
     public JSONObject startCsvRecording() {
         try {
             ensureTargetDir();
+            pendingCsvBuffer.setLength(0);
+            pendingCsvCount = 0;
+
             String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
             recFileName = "bh_" + ts + "_rec.csv";
             recRows = 0;
@@ -99,10 +117,23 @@ public class LogManager {
     public JSONObject stopCsvRecording() {
         String lastFile = recFileName;
         int total = recRows;
+        String flushErr = null;
+
+        if (!lastFile.isEmpty() && pendingCsvCount > 0) {
+            flushErr = flushPendingCsvLocked(lastFile);
+        }
+
         recording = false;
         recStartMs = 0L;
         recFileName = "";
         recRows = 0;
+        pendingCsvBuffer.setLength(0);
+        pendingCsvCount = 0;
+
+        if (flushErr != null) {
+            return errJson("Flush gagal: " + flushErr);
+        }
+
         JSONObject res = okJson("Recording stopped", LOG_DIR + "/" + lastFile);
         try {
             res.put("rows", total);
@@ -116,43 +147,26 @@ public class LogManager {
             return errJson("Not recording");
         }
         String rowLine = formatCsvRow(sample);
-        File cacheFile = new File(context.getCacheDir(), "row_" + recFileName);
-        File target = new File(LOG_DIR, recFileName);
-        try {
-            ensureTargetDir();
-            writeUtf8(cacheFile, rowLine + "\n");
-            String cmd = "cat " + shQuote(cacheFile.getAbsolutePath())
-                    + " >> " + shQuote(target.getAbsolutePath())
-                    + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
-                    + " && chmod 0664 " + shQuote(target.getAbsolutePath());
-            ShellResult res = runRoot(cmd);
-            safeDelete(cacheFile);
-            if (!res.ok) {
-                return errJson("RootShell: " + summarizeOutput(res.output));
+        pendingCsvBuffer.append(rowLine).append('\n');
+        pendingCsvCount++;
+        recRows++;
+
+        if (pendingCsvCount >= CSV_FLUSH_THRESHOLD) {
+            String err = flushPendingCsvLocked(recFileName);
+            if (err != null) {
+                return errJson("RootShell: " + err);
             }
-            recRows++;
-            return okJson("Row appended", target.getAbsolutePath());
-        } catch (Exception e) {
-            safeDelete(cacheFile);
-            return errJson(formatError(e));
         }
+        return okJson("Row buffered", LOG_DIR + "/" + recFileName);
     }
 
     public JSONObject listLogs() {
         try {
             ensureTargetDir();
-            ShellResult res = runRoot("ls -1t " + shQuote(LOG_DIR) + " 2>&1");
-            if (!res.ok) {
-                return errJson("ls gagal: " + summarizeOutput(res.output));
-            }
+            List<String> files = queryLogNames();
             JSONArray arr = new JSONArray();
-            if (res.output != null) {
-                for (String line : res.output.split("\\r?\\n")) {
-                    String t = line.trim();
-                    if (!t.isEmpty() && !t.startsWith("ls:")) {
-                        arr.put(t);
-                    }
-                }
+            for (String f : files) {
+                arr.put(f);
             }
             JSONObject out = new JSONObject();
             out.put("ok", true);
@@ -202,9 +216,53 @@ public class LogManager {
         }
     }
 
+    private String flushPendingCsvLocked(String targetFileName) {
+        if (pendingCsvCount == 0 || pendingCsvBuffer.length() == 0) {
+            return null;
+        }
+        File cacheFile = new File(context.getCacheDir(), "batch_" + targetFileName);
+        File target = new File(LOG_DIR, targetFileName);
+        try {
+            ensureTargetDir();
+            writeUtf8(cacheFile, pendingCsvBuffer.toString());
+            String cmd = "cat " + shQuote(cacheFile.getAbsolutePath())
+                    + " >> " + shQuote(target.getAbsolutePath())
+                    + " && chown media_rw:media_rw " + shQuote(target.getAbsolutePath())
+                    + " && chmod 0664 " + shQuote(target.getAbsolutePath());
+            ShellResult res = runRoot(cmd);
+            safeDelete(cacheFile);
+            if (!res.ok) {
+                return summarizeOutput(res.output);
+            }
+            pendingCsvBuffer.setLength(0);
+            pendingCsvCount = 0;
+            return null;
+        } catch (Exception e) {
+            safeDelete(cacheFile);
+            return formatError(e);
+        }
+    }
+
+    private List<String> queryLogNames() throws IOException {
+        ShellResult res = runRoot("ls -1t " + shQuote(LOG_DIR) + " 2>&1");
+        if (!res.ok) {
+            throw new IOException("ls gagal: " + summarizeOutput(res.output));
+        }
+        List<String> files = new ArrayList<>();
+        if (res.output != null) {
+            for (String line : res.output.split("\\r?\\n")) {
+                String t = line.trim();
+                if (!t.isEmpty() && !t.startsWith("ls:") && !".probe".equals(t)) {
+                    files.add(t);
+                }
+            }
+        }
+        return files;
+    }
+
     private String formatCsvRow(JSONObject s) {
         if (s == null) {
-            return System.currentTimeMillis() + "";
+            return String.valueOf(System.currentTimeMillis());
         }
         String[] keys = {
             "timestamp", "status", "soc_sys", "pct_full", "pct_design",
@@ -275,11 +333,63 @@ public class LogManager {
         }
     }
 
-    private static String buildHtml(String title, String jsonStr) {
-        String escaped = jsonStr.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-        return "<!doctype html><html><head><meta charset='utf-8'><title>" + title
-                + "</title></head><body style='background:#0b0f14;color:#e6edf3;font-family:monospace'>"
-                + "<h3>" + title + "</h3><pre>" + escaped + "</pre></body></html>";
+    private static String buildTxtReport(String base, String ts, JSONObject snap, String jsonStr, List<String> files) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== BATTERY MONITOR PRO SNAPSHOT ===\n");
+        sb.append("ID        : ").append(base).append('\n');
+        sb.append("Timestamp : ").append(ts).append('\n');
+        sb.append("Folder    : ").append(LOG_DIR).append('\n');
+        sb.append("Log Count : ").append(files.size()).append('\n');
+        sb.append("\n--- METRICS ---\n");
+        Iterator<String> keys = snap.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            sb.append(k).append(" = ").append(snap.opt(k)).append('\n');
+        }
+        sb.append("\n--- EXISTING LOGS ---\n");
+        for (String f : files) {
+            sb.append(" - ").append(f).append('\n');
+        }
+        sb.append("\n--- JSON ---\n");
+        sb.append(jsonStr).append('\n');
+        return sb.toString();
+    }
+
+    private static String buildHtmlReport(String base, String ts, JSONObject snap, String jsonStr, List<String> files) {
+        StringBuilder rows = new StringBuilder();
+        Iterator<String> keys = snap.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            rows.append("<tr><td>").append(escapeHtml(k)).append("</td><td>")
+                .append(escapeHtml(String.valueOf(snap.opt(k)))).append("</td></tr>");
+        }
+
+        StringBuilder fileItems = new StringBuilder();
+        for (String f : files) {
+            fileItems.append("<li>").append(escapeHtml(f)).append("</li>");
+        }
+
+        return "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(base) + "</title>"
+                + "<style>body{background:#0b0f14;color:#e6edf3;font-family:monospace;padding:16px}"
+                + "table{border-collapse:collapse;width:100%;margin:12px 0}"
+                + "td,th{border:1px solid #263241;padding:6px 8px;text-align:left}"
+                + "pre{background:#111822;padding:12px;border-radius:6px;overflow:auto}</style></head><body>"
+                + "<h2>" + escapeHtml(base) + "</h2>"
+                + "<p>Waktu: " + escapeHtml(ts) + " | Folder: " + escapeHtml(LOG_DIR) + "</p>"
+                + "<h3>Ringkasan Metrik</h3><table><tr><th>Key</th><th>Value</th></tr>" + rows + "</table>"
+                + "<h3>Daftar Log (" + files.size() + ")</h3><ul>" + fileItems + "</ul>"
+                + "<h3>Raw JSON</h3><pre>" + escapeHtml(jsonStr) + "</pre>"
+                + "</body></html>";
+    }
+
+    private static String escapeHtml(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
     }
 
     private static JSONObject okJson(String msg, String path) {
