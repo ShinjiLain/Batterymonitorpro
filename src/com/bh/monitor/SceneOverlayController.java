@@ -66,6 +66,14 @@ public final class SceneOverlayController {
         startServiceCompat(activity, intent);
     }
 
+    public static void setStyle(Activity activity, int style) {
+        if (activity == null) return;
+        Intent intent = new Intent(activity, SceneOverlayService.class);
+        intent.setAction(SceneOverlayService.ACTION_SET_STYLE);
+        intent.putExtra(SceneOverlayService.EXTRA_STYLE, style);
+        startServiceCompat(activity, intent);
+    }
+
     private static void startServiceCompat(Activity activity, Intent intent) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             activity.startForegroundService(intent);
