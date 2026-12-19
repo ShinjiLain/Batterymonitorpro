@@ -27,6 +27,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private WebView webView;
     private RootShell shell;
+    private RootTuningController tuning;
     private TelemetryCollector collector;
     private LogManager logManager;
     private ExecutorService worker;
@@ -71,6 +72,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         shell = new RootShell();
+        tuning = new RootTuningController(shell);
         collector = new TelemetryCollector(shell);
         logManager = new LogManager(this, shell);
         worker = Executors.newSingleThreadExecutor();
@@ -305,6 +307,56 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void requestRoot() {
             connectRootAsync();
+        }
+
+        @JavascriptInterface
+        public void scanTuning() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = tuning.scan();
+                    sendToJs("onTuningScan", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setCpuGovernor(final String policy, final String governor) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    boolean ok = shell.isConnected() && tuning.setCpuGovernor(policy, governor);
+                    sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"governor\\"}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setCpuMinFrequency(final String policy, final long khz) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    boolean ok = shell.isConnected() && tuning.setCpuMinFrequency(policy, khz);
+                    sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"cpu_min\\"}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setCpuMaxFrequency(final String policy, final long khz) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    boolean ok = shell.isConnected() && tuning.setCpuMaxFrequency(policy, khz);
+                    sendToJs("onTuningResult", "{\\"ok\\":" + ok + ",\\"action\\":\\"cpu_max\\"}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void restoreTuning() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = tuning.restore();
+                    sendToJs("onTuningRestore", JSONObject.quote(result));
+                }
+            });
         }
 
         @JavascriptInterface
