@@ -674,7 +674,7 @@ public class SceneOverlayService extends Service {
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         t.setTextColor(color);
         t.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
-        applyAeroButton(t);
+        applyMaterialButton(t);
         return t;
     }
 
@@ -701,8 +701,8 @@ public class SceneOverlayService extends Service {
             int visibility = btnLockRef.getVisibility();
             btnLimitRef.setVisibility(visibility);
             btnStatsRef.setVisibility(visibility);
-            applyAeroButton(btnLimitRef);
-            applyAeroButton(btnStatsRef);
+            applyMaterialButton(btnLimitRef);
+            applyMaterialButton(btnStatsRef);
         }
     }
 
@@ -771,7 +771,7 @@ public class SceneOverlayService extends Service {
             if (touch500Enabled) {
                 btn500.setText("480Hz ON");
                 btn500.setTextColor(0xFF287B48);
-                applyAeroButton(btn500);
+                applyMaterialButton(btn500);
             } else {
                 btn500.setText("480Hz OFF");
                 btn500.setTextColor(0xFF8A641B);
@@ -783,7 +783,7 @@ public class SceneOverlayService extends Service {
     private void styleHz(TextView tv, boolean active) {
         if (tv == null) return;
         tv.setTextColor(active ? 0xFF287B48 : 0xFF214D70);
-        applyAeroButton(tv);
+        applyMaterialButton(tv);
         if (active) tv.setTextColor(0xFF287B48);
     }
 
@@ -1196,7 +1196,7 @@ public class SceneOverlayService extends Service {
         btnStyleRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { setHudStyle(hudStyle >= 3 ? 0 : hudStyle + 1); }
         });
-        applyAeroButton(btnStyleRef);
+        applyMaterialButton(btnStyleRef);
         bar.addView(btnStyleRef, Math.max(0, bar.indexOfChild(btnModeRef)));
     }
 
@@ -1636,70 +1636,69 @@ public class SceneOverlayService extends Service {
         if (hudView == null) return;
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                cleanTheme ? new int[]{0xF52B3548, 0xF51E293B, 0xF5263449}
-                           : new int[]{0xF7D9FFF4, 0xF3A8E8D2, 0xF05CCB9A, 0xF03A9E91});
+                new int[]{0xF52B3548, 0xF51E293B, 0xF5263449});
         int rad = cleanTheme ? dpPx(18) : ((hudMode == MODE_STRIP) ? dpPx(16) : dpPx(13));
         bg.setCornerRadius(rad);
-        bg.setStroke(dpPx(2), cleanTheme ? 0xFF9DBED5 : 0xFFF2FFF9);
+        bg.setStroke(dpPx(1), materialOutline);
         hudView.setBackground(bg);
         if (tvTitle != null) {
-            tvTitle.setTextColor(cleanTheme ? materialOnSurface : 0xFF103B3B);
+            tvTitle.setTextColor(materialPrimary);
             tvTitle.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-            tvTitle.setShadowLayer(dpPx(1), 0, dpPx(1), 0xFFFFFFFF);
-            if (cleanTheme) {
-                android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0xFFFFFFFF, 0xFFE4FFF5, 0xFF9BE5C8});
-                titleBg.setCornerRadius(dpPx(8));
-                titleBg.setStroke(dpPx(1), materialOutline);
-                tvTitle.setBackground(titleBg); tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
-            } else {
-                tvTitle.setBackgroundColor(0x0015212F); tvTitle.setPadding(dpPx(8), dpPx(4), dpPx(8), dpPx(4));
-            }
+            tvTitle.setShadowLayer(0, 0, 0, 0x00000000);
+            android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable();
+            titleBg.setColor(materialContainer);
+            titleBg.setCornerRadius(dpPx(8));
+            titleBg.setStroke(dpPx(1), materialOutline);
+            tvTitle.setBackground(titleBg);
+            tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
         }
         if (tvHud != null) {
-            if (cleanTheme) {
-                android.graphics.drawable.GradientDrawable bodyBg = new android.graphics.drawable.GradientDrawable();
-                bodyBg.setColor(materialContainer); bodyBg.setCornerRadius(dpPx(16));
-                bodyBg.setStroke(dpPx(1), materialOutline);
-                tvHud.setBackground(bodyBg); tvHud.setPadding(dpPx(10), dpPx(8), dpPx(10), dpPx(8));
-            } else {
-                tvHud.setBackground(null); tvHud.setPadding(dpPx(3), dpPx(3), dpPx(3), dpPx(3));
-            }
+            android.graphics.drawable.GradientDrawable bodyBg = new android.graphics.drawable.GradientDrawable();
+            bodyBg.setColor(materialContainer);
+            bodyBg.setCornerRadius(dpPx(12));
+            bodyBg.setStroke(dpPx(1), materialOutline);
+            tvHud.setBackground(bodyBg);
+            tvHud.setPadding(dpPx(10), dpPx(8), dpPx(10), dpPx(8));
             tvHud.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-            tvHud.setTextColor(cleanTheme ? materialOnSurface : 0xFF103B3B);
-            tvHud.setShadowLayer(dpPx(1), 0, dpPx(1), cleanTheme ? 0x00000000 : 0xFFFFFFFF);
+            tvHud.setTextColor(materialOnSurface);
+            tvHud.setShadowLayer(0, 0, 0, 0x00000000);
             tvHud.setLineSpacing(dpPx(3), 1.04f);
         }
-        applyAeroControls();
+        applyMaterialControls();
         hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
         if (btnAlphaRef != null) btnAlphaRef.setText(String.format(Locale.US, "ALPHA %.0f%%", hudAlpha * 100f));
         if (android.os.Build.VERSION.SDK_INT >= 21) hudView.setElevation(dpPx(8));
     }
 
-    private void applyAeroButton(TextView tv) {
+    private void applyMaterialButton(TextView tv) {
         if (tv == null) return;
-        android.graphics.drawable.GradientDrawable button = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFFFFFFF, 0xFFF0FFF9, 0xFFB8F2D8, 0xFF77CFAF});
-        button.setCornerRadius(dpPx(7)); button.setStroke(dpPx(1), 0xFF4B9D87);
+        android.graphics.drawable.GradientDrawable button = new android.graphics.drawable.GradientDrawable();
+        button.setColor(materialContainer);
+        button.setCornerRadius(dpPx(7));
+        button.setStroke(dpPx(1), materialOutline);
         tv.setBackground(button);
         tv.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
-        tv.setTextColor(0xFF123C3A);
-        tv.setShadowLayer(dpPx(1), 0, dpPx(1), 0xFFFFFFFF);
+        tv.setTextColor(materialOnSurface);
+        tv.setShadowLayer(0, 0, 0, 0x00000000);
     }
 
-    private void applyAeroControls() {
+    private void applyMaterialControls() {
         if (hudView == null) return;
         int[] ids = { R.id.btn_hud_60, R.id.btn_hud_90, R.id.btn_hud_120, R.id.btn_hud_500hz,
                 R.id.btn_hud_mini, R.id.btn_hud_theme, R.id.btn_hud_close, R.id.btn_hud_graph,
                 R.id.btn_hud_resize, R.id.btn_hud_alpha, R.id.btn_hud_lock, R.id.btn_hud_reboot,
                 R.id.btn_hud_shutdown, R.id.btn_hud_silent, R.id.btn_hud_dnd, R.id.hud_resize_left,
                 R.id.hud_resize_right, R.id.hud_resize_top, R.id.hud_resize_bottom };
-        for (int id : ids) { View v = hudView.findViewById(id); if (v instanceof TextView) applyAeroButton((TextView) v); }
+        for (int id : ids) {
+            View v = hudView.findViewById(id);
+            if (v instanceof TextView) applyMaterialButton((TextView) v);
+        }
+        if (btnLimitRef != null) applyMaterialButton(btnLimitRef);
+        if (btnStatsRef != null) applyMaterialButton(btnStatsRef);
+        if (btnStyleRef != null) applyMaterialButton(btnStyleRef);
         if (alphaSliderRef != null && Build.VERSION.SDK_INT >= 21) {
-            alphaSliderRef.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF2D83B8));
-            alphaSliderRef.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFEAF7FF));
+            alphaSliderRef.setProgressTintList(android.content.res.ColorStateList.valueOf(materialPrimary));
+            alphaSliderRef.setThumbTintList(android.content.res.ColorStateList.valueOf(materialOnSurface));
         }
     }
 
