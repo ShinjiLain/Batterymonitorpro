@@ -146,6 +146,46 @@ body{padding-bottom:124px}
 /* Toast */
 #toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:99;background:#0f172a;border:1px solid var(--cyan);color:#e2e8f0;padding:7px 14px;border-radius:999px;font-size:11.5px;font-weight:700;display:none;max-width:90%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.6)}
 #toast.show{display:block}
+
+/* Home v2 */
+.hm-hero{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 16px 14px;margin-bottom:10px}
+.hm-soc{font-family:var(--mono);font-size:54px;font-weight:800;line-height:1;letter-spacing:-1px}
+.hm-state{font-size:12px;color:var(--mut);margin-top:7px}
+.hm-state b{color:var(--cyan);text-transform:capitalize}
+.hm-hero[data-st="charging"] .hm-state b{color:var(--green)}
+.hm-cells{display:grid;grid-template-columns:repeat(20,1fr);gap:3px;margin:14px 0 2px}
+.hm-cells i{height:14px;border-radius:3px;background:#131b26}
+.hm-cells i.on{background:var(--cyan)}
+.hm-hero[data-st="charging"] .hm-cells i.on{background:var(--green)}
+.hm-hero[data-st="mid"] .hm-cells i.on{background:var(--yellow)}
+.hm-hero[data-st="low"] .hm-cells i.on{background:var(--red)}
+.hm-hero[data-st="low"] .hm-soc{color:#f87171}
+.hm-strip{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;border-top:1px solid var(--line)}
+.hm-strip>div{padding:10px 0 0 12px;border-left:1px solid var(--line);min-width:0}
+.hm-strip>div:first-child{padding-left:0;border-left:0}
+.hm-l{font-size:11px;color:var(--mut)}
+.hm-v{font-family:var(--mono);font-size:19px;font-weight:800;margin-top:2px;white-space:nowrap}
+.hm-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.hm-nav button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;min-height:64px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font:inherit;cursor:pointer}
+.hm-nav button:active{background:#152033}
+.hm-nav b{font-size:13px}
+.hm-nav span{font-size:10.5px;color:var(--mut)}
+.hm-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.hm-tools .sbtn{padding:10px 4px;font-size:11px;text-align:center}
+.hm-h{font-size:12px;font-weight:800;color:var(--mut);margin:16px 2px 7px}
+.hm-lab{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:7px;overflow:hidden}
+.hm-lab summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px}
+.hm-lab summary::-webkit-details-marker{display:none}
+.hm-lab summary::after{content:"+";font-family:var(--mono);font-size:17px;color:var(--dim)}
+.hm-lab[open] summary::after{content:"\2013"}
+.hm-lab summary b{display:block;font-size:12.5px}
+.hm-lab summary small{display:block;margin-top:2px;font-size:10.5px;font-weight:400;color:var(--mut)}
+.hm-body{padding:0 14px 14px;border-top:1px solid var(--line)}
+.hm-body p{margin:10px 0 9px;font-size:10.5px;line-height:1.5;color:var(--mut)}
+.hm-btns{display:flex;flex-wrap:wrap;gap:6px}
+.hm-btns .sbtn{padding:8px 11px}
+.hm-res{margin-top:10px;font-size:10px;line-height:1.6;color:var(--mut)}
+.hm-nav button:focus-visible,.hm-lab summary:focus-visible,.hm-tools .sbtn:focus-visible,.hm-btns .sbtn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -180,56 +220,54 @@ body{padding-bottom:124px}
 <main class="container">
 
   <section id="tab-home" class="tab-pane active">
-    <div class="card c-cyan"><div class="card-h"><span>Battery Monitor Pro · Control Center</span><span class="mono">HOME</span></div><div class="card-b">
-      <div style="font-size:19px;font-weight:800;margin-bottom:5px">Device Command Center</div>
-      <div style="color:var(--mut);line-height:1.5">Ringkasan baterai, performa, suhu, dan perangkat dalam satu tempat.</div>
-      <div class="tiles" style="margin-top:12px">
-        <div class="tile"><div class="tile-l">Battery SOC</div><div id="homeSoc" class="tile-v">--%</div><div class="tile-s">Status baterai</div></div>
-        <div class="tile"><div class="tile-l">Battery SOH</div><div id="homeSoh" class="tile-v">--%</div><div class="tile-s">Estimasi kesehatan</div></div>
-        <div class="tile"><div class="tile-l">Temperature</div><div id="homeTemp" class="tile-v">--°C</div><div class="tile-s">Sensor baterai</div></div>
-        <div class="tile"><div class="tile-l">Power</div><div id="homePower" class="tile-v">-- W</div><div class="tile-s">Daya baterai live</div></div>
-      </div></div></div>
-    <div class="card c-green"><div class="card-h">Battery Intelligence</div><div class="card-b">
-      <button class="sbtn cyan" onclick="switchTab('live')">Live Telemetry</button>
-      <button class="sbtn" onclick="switchTab('power')">Charging &amp; Power Lab</button>
-      <button class="sbtn" onclick="switchTab('logs')">History &amp; Session Logs</button>
-      <div style="color:var(--mut);margin-top:8px;line-height:1.5">SOH, cycle count, charging rate, ETA, konsumsi daya, dan perbandingan sesi pengujian.</div>
-    </div></div>
-    <div class="card c-purple"><div class="card-h">Device Tuning Hub</div><div class="card-b">
-      <div class="kv"><span class="k">CPU Governor &amp; Cluster</span><span class="v">Monitor · planned control</span></div>
-      <div class="kv"><span class="k">GPU Frequency &amp; Busy</span><span class="v">Monitor · planned control</span></div>
-      <div class="kv"><span class="k">Thermal Profile &amp; Zones</span><span class="v">Live sensors</span></div>
-      <div class="kv"><span class="k">I/O Scheduler &amp; Storage</span><span class="v">Planned module</span></div>
-      <div class="kv"><span class="k">RAM, ZRAM &amp; PSI</span><span class="v">System telemetry</span></div>
-      <button class="sbtn cyan" style="margin-top:9px" onclick="switchTab('system')">Buka System Monitor</button>
-      <button class="sbtn" style="margin-top:7px" onclick="scanRootTuning()">Scan Root Tuning</button>
-      <button class="sbtn red" style="margin-top:7px" onclick="restoreRootTuning()">Restore CPU</button>
-      <button class="sbtn cyan" style="margin-top:7px" onclick="runRootDiagnostics()">Jalankan Root &amp; Storage Test</button>
-      <div id="rootDiagnosticsResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Test root, SELinux, akses sysfs, dan I/O storage privat 4 MiB. File sementara otomatis dihapus.</div>
-      <div class="sec-sep" style="margin-top:12px">DEVICE HEALTH &amp; RELIABILITY CENTER</div>
-<div style="color:var(--mut);font-size:10px;line-height:1.5">Pemeriksaan read-only: identitas OS/kernel, RAM &amp; PSI, storage, baterai, thermal zone, uptime, dan root. Laporan dapat dibagikan.</div>
-<button class="sbtn cyan" style="margin-top:8px" id="healthScanButton" onclick="runDeviceHealthScan()">Jalankan Full Device Health Scan</button>
-<button class="sbtn" style="margin-top:6px" onclick="shareDeviceHealthReport()">Bagikan Laporan Diagnostik</button>
-<div id="deviceHealthResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pemindaian.</div>
-<div class="sec-sep" style="margin-top:12px">MEMORY TEST LAB</div>
-      <div style="color:var(--mut);font-size:10px;line-height:1.5">Benchmark heap aplikasi maksimal 48 MiB atau 1/12 heap maksimum. Tidak mengubah RAM sistem, ZRAM, SWAP, atau parameter kernel.</div>
-      <button class="sbtn cyan" style="margin-top:8px" id="memoryTestButton" onclick="runMemoryTest()">Jalankan Memory Test</button>
-      <div id="memoryTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
-      <div class="sec-sep" style="margin-top:12px">STORAGE READ / WRITE BENCHMARK</div>
-      <div style="color:var(--mut);font-size:10px;line-height:1.5">Tes sequential write + fsync + read dengan SHA-256. File sementara berada di cache privat aplikasi dan dihapus otomatis. Maksimal 64 MiB.</div>
-      <button class="sbtn cyan" style="margin-top:8px" id="storageTestButton" onclick="runStorageBenchmark(16)">Jalankan Storage Test · 16 MiB</button>
-      <button class="sbtn" style="margin-top:6px" onclick="runStorageBenchmark(64)">Extended Test · 64 MiB</button>
-      <div id="storageTestResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada pengujian.</div>
-      <div class="sec-sep" style="margin-top:12px">ZRAM CONTROL / DIAGNOSTICS</div>
-      <div style="color:var(--mut);font-size:10px;line-height:1.5">Baca algoritma, disk limit, status swap, dan mm_stat. Penggantian algoritma hanya diizinkan jika zRAM belum diinisialisasi dan tidak aktif; aplikasi tidak akan swapoff atau reset zRAM.</div>
-      <button class="sbtn cyan" style="margin-top:8px" onclick="inspectZram()">Scan ZRAM</button>
-      <button class="sbtn red" style="margin-top:6px" onclick="changeZramAlgorithm()">Ubah Algoritma ZRAM (Root)</button>
-      <div id="zramControlResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum dipindai.</div>
-      <div id="tuningResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Root tuning siap dipindai. Perubahan CPU dibatasi pada node cpufreq yang terdeteksi dan didukung kernel; perubahan memerlukan konfirmasi. GPU/thermal tetap read-only.</div>
-    </div></div>
-    <div class="card c-orange"><div class="card-h">Tools &amp; Diagnostics</div><div class="card-b">
-      <button class="sbtn" onclick="doSnapshot()">Snapshot</button><button class="sbtn" onclick="doRec()">Record CSV</button><button class="sbtn" onclick="doHud()">Mini HUD</button><button class="sbtn" onclick="switchTab('logs')">File &amp; Compare</button>
-    </div></div>
+    <div id="homeHero" class="hm-hero">
+      <div id="homeSoc" class="hm-soc">--%</div>
+      <div class="hm-state">Status: <b id="homeState">menunggu data</b></div>
+      <div class="hm-cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="hm-strip">
+        <div><div class="hm-l">Kesehatan (SOH)</div><div id="homeSoh" class="hm-v">--%</div></div>
+        <div><div class="hm-l">Suhu</div><div id="homeTemp" class="hm-v">--°C</div></div>
+        <div><div class="hm-l">Daya</div><div id="homePower" class="hm-v">-- W</div></div>
+      </div>
+    </div>
+    <div class="hm-nav">
+      <button onclick="switchTab('live')"><b>Live</b><span>Grafik V, mA, W, °C</span></button>
+      <button onclick="switchTab('power')"><b>Power lab</b><span>Charging, ETA, konsumsi</span></button>
+      <button onclick="switchTab('system')"><b>System</b><span>CPU, GPU, RAM, thermal</span></button>
+      <button onclick="switchTab('logs')"><b>Logs</b><span>Riwayat &amp; bandingkan sesi</span></button>
+    </div>
+    <div class="hm-tools">
+      <button class="sbtn" onclick="doSnapshot()">Snapshot</button>
+      <button class="sbtn" onclick="doRec()">Record CSV</button>
+      <button class="sbtn" onclick="doHud()">Mini HUD</button>
+    </div>
+    <div class="hm-h">Alat diagnostik</div>
+    <details class="hm-lab"><summary><span><b>Root &amp; CPU tuning</b><small>Scan node cpufreq, pulihkan nilai CPU</small></span></summary><div class="hm-body">
+      <p>Perubahan CPU dibatasi pada node cpufreq yang didukung kernel dan perlu konfirmasi. GPU dan thermal tetap read-only.</p>
+      <div class="hm-btns"><button class="sbtn" onclick="scanRootTuning()">Scan Root Tuning</button><button class="sbtn red" onclick="restoreRootTuning()">Restore CPU</button><button class="sbtn cyan" onclick="runRootDiagnostics()">Root &amp; Storage Test</button></div>
+      <div id="rootDiagnosticsResult" class="hm-res">Test root, SELinux, akses sysfs, dan I/O storage privat 4 MiB. File sementara otomatis dihapus.</div>
+      <div id="tuningResult" class="hm-res">Root tuning siap dipindai. Perubahan CPU perlu konfirmasi.</div>
+    </div></details>
+    <details class="hm-lab"><summary><span><b>Device health</b><small>OS, RAM, storage, baterai, thermal</small></span></summary><div class="hm-body">
+      <p>Pemeriksaan read-only: OS/kernel, RAM &amp; PSI, storage, baterai, thermal zone, uptime, dan root. Laporan bisa dibagikan.</p>
+      <div class="hm-btns"><button class="sbtn cyan" id="healthScanButton" onclick="runDeviceHealthScan()">Jalankan Health Scan</button><button class="sbtn" onclick="shareDeviceHealthReport()">Bagikan laporan</button></div>
+      <div id="deviceHealthResult" class="hm-res">Belum ada pemindaian.</div>
+    </div></details>
+    <details class="hm-lab"><summary><span><b>Memory test</b><small>Benchmark heap aplikasi</small></span></summary><div class="hm-body">
+      <p>Maksimal 48 MiB atau 1/12 heap. Tidak mengubah RAM sistem, ZRAM, SWAP, atau parameter kernel.</p>
+      <div class="hm-btns"><button class="sbtn cyan" id="memoryTestButton" onclick="runMemoryTest()">Jalankan Memory Test</button></div>
+      <div id="memoryTestResult" class="hm-res">Belum ada pengujian.</div>
+    </div></details>
+    <details class="hm-lab"><summary><span><b>Storage benchmark</b><small>Write, fsync, dan read dengan SHA-256</small></span></summary><div class="hm-body">
+      <p>File sementara ada di cache privat aplikasi dan dihapus otomatis. Maksimal 64 MiB.</p>
+      <div class="hm-btns"><button class="sbtn cyan" id="storageTestButton" onclick="runStorageBenchmark(16)">Test 16 MiB</button><button class="sbtn" onclick="runStorageBenchmark(64)">Extended 64 MiB</button></div>
+      <div id="storageTestResult" class="hm-res">Belum ada pengujian.</div>
+    </div></details>
+    <details class="hm-lab"><summary><span><b>ZRAM</b><small>Algoritma, disk limit, status swap</small></span></summary><div class="hm-body">
+      <p>Baca algoritma, disk limit, swap, dan mm_stat. Algoritma hanya bisa diganti saat zRAM belum aktif; aplikasi tidak menjalankan swapoff atau reset.</p>
+      <div class="hm-btns"><button class="sbtn cyan" onclick="inspectZram()">Scan ZRAM</button><button class="sbtn red" onclick="changeZramAlgorithm()">Ubah algoritma (root)</button></div>
+      <div id="zramControlResult" class="hm-res">Belum dipindai.</div>
+    </div></details>
   </section>
 
   <!-- TAB 1: LIVE -->
@@ -1899,6 +1937,26 @@ window.scanRootTuning = function(){
     window.onTelemetry(makeDemo());
     restartDemoTimer();
   }
+})();
+</script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var cells=document.querySelectorAll(".hm-cells i");
+  function sync(){
+    var s=$("homeSoc"),p=$("statusPill"),h=$("homeHero"),t=$("homeState");
+    if(!s||!h)return;
+    var soc=parseFloat(s.textContent),ok=!isNaN(soc);
+    var st=((p&&p.textContent)||"").trim().toLowerCase();
+    var n=ok?Math.max(0,Math.min(20,Math.round(soc/5))):0;
+    for(var i=0;i<cells.length;i++)cells[i].className=i<n?"on":"";
+    h.setAttribute("data-st",st==="charging"?"charging":(ok&&soc<=15?"low":(ok&&soc<=30?"mid":"")));
+    if(t)t.textContent=(st&&st!=="--")?st:"menunggu data";
+  }
+  ["homeSoc","statusPill"].forEach(function(id){
+    var e=$(id); if(e)new MutationObserver(sync).observe(e,{childList:true,characterData:true,subtree:true});
+  });
+  sync();
 })();
 </script>
 </body>
