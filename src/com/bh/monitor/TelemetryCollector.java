@@ -40,6 +40,7 @@ public class TelemetryCollector {
         "echo \"U_VN=$(rd $U/voltage_now)\"; echo \"U_VM=$(rd $U/voltage_max)\"; " +
         "echo \"U_IN=$(rd $U/current_now)\"; echo \"U_IL=$(rd $U/input_current_limit)\"; " +
         "echo \"CPU_ON=$(rd /sys/devices/system/cpu/online)\"; " +
+        "while IFS= read -r _cs; do case \"$_cs\" in cpu[0-9]*) echo \"CPU_S=$_cs\";; esac; done < /proc/stat 2>/dev/null; " +
         "echo \"LOAD=$(rd /proc/loadavg)\"; " +
         "echo \"UPTIME=$(rd /proc/uptime)\"; " +
         "for _p in /sys/devices/system/cpu/cpufreq/policy*; do " +
@@ -118,6 +119,8 @@ public class TelemetryCollector {
     private final List<String> ueLines = new ArrayList<String>();
     private final Map<String, String> accMap = new LinkedHashMap<String, String>();
     private final List<String> cpuLines = new ArrayList<String>();
+    private final List<String> cpuStatLines = new ArrayList<String>();
+    private final Map<String, long[]> previousCpuTicks = new HashMap<String, long[]>();
     private final List<String> diskLines = new ArrayList<String>();
     private final List<String> ufsHealthLines = new ArrayList<String>();
     private final Map<Integer, String> pkgMap = new HashMap<Integer, String>();
@@ -197,6 +200,7 @@ public class TelemetryCollector {
     private void parseFast(String out) {
         fastMap.clear();
         cpuLines.clear();
+        cpuStatLines.clear();
         diskLines.clear();
         ufsHealthLines.clear();
         String[] lines = out.split("\\n");
@@ -210,6 +214,8 @@ public class TelemetryCollector {
             String v = line.substring(eq + 1).trim();
             if ("CPU_P".equals(k)) {
                 cpuLines.add(v);
+            } else if ("CPU_S".equals(k)) {
+                cpuStatLines.add(v);
             } else if ("DS".equals(k)) {
                 diskLines.add(v);
             } else if ("UFS_HEALTH".equals(k)) {
@@ -825,6 +831,42 @@ public class TelemetryCollector {
                 }
             }
             hw.put("cpuClusters", cpuArr);
+
+            JSONArray coreUsage = new JSONArray();
+            double usageSum = 0.0;
+            int usageCount = 0;
+            for (int i = 0; i < cpuStatLines.size(); i++) {
+                String[] f = cpuStatLines.get(i).trim().split("\\s+");
+                if (f.length < 5) continue;
+                String core = f[0];
+                long[] ticks = new long[f.length - 1];
+                long total = 0L;
+                for (int j = 1; j < f.length; j++) {
+                    try { ticks[j - 1] = Long.parseLong(f[j]); } catch (NumberFormatException ignored) { ticks[j - 1] = 0L; }
+                    total += ticks[j - 1];
+                }
+                long idle = ticks.length > 4 ? ticks[3] + ticks[4] : ticks[3];
+                long[] previous = previousCpuTicks.get(core);
+                JSONObject coreObj = new JSONObject();
+                coreObj.put("name", core);
+                if (previous != null && previous.length >= 4) {
+                    long oldTotal = 0L;
+                    for (int j = 0; j < previous.length; j++) oldTotal += previous[j];
+                    long oldIdle = previous.length > 4 ? previous[3] + previous[4] : previous[3];
+                    long deltaTotal = total - oldTotal;
+                    long deltaIdle = idle - oldIdle;
+                    double pct = deltaTotal > 0L ? (100.0 * (deltaTotal - deltaIdle) / deltaTotal) : -1.0;
+                    coreObj.put("usagePct", Math.max(0.0, Math.min(100.0, pct)));
+                    if (pct >= 0.0) { usageSum += pct; usageCount++; }
+                } else {
+                    coreObj.put("usagePct", -1.0);
+                }
+                coreUsage.put(coreObj);
+                previousCpuTicks.put(core, ticks);
+            }
+            hw.put("cpuCoreUsage", coreUsage);
+            hw.put("cpuUsageAvg", usageCount > 0 ? usageSum / usageCount : -1.0);
+            hw.put("cpuUsageReady", usageCount > 0);
 
             String gpuLine = pick(fastMap, "GPU");
             JSONObject gpu = new JSONObject();

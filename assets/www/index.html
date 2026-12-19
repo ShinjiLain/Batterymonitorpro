@@ -325,6 +325,7 @@ body{padding-bottom:124px}
     <div id="card15" class="card c-red"></div>
     <div id="memoryLab" class="card c-cyan"></div>
     <div id="storageLab" class="card c-teal"></div>
+    <div id="cpuLab" class="card c-sky"></div>
     <div id="gamingLab" class="card c-purple"></div>
   </section>
 
@@ -1117,6 +1118,34 @@ body{padding-bottom:124px}
       "<div class='sec-sep'>UFS Health Descriptor</div>" + healthRows +
       "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Counter I/O bersifat kumulatif sejak boot dan dapat mencakup lapisan perangkat yang terlihat kernel. Kapasitas block dihitung dari sektor 512-byte. Lifetime/pre-EOL hanya tampil bila driver mengekspos descriptor; tidak dibuat-buat. Tidak menjalankan benchmark tulis atau mengubah storage.</div>" +
       "</div>";
+
+    var cpuUsage = hw.cpuCoreUsage || [];
+    var cpuRows = "";
+    for(var ci=0;ci<cpuUsage.length;ci++){
+      var corePct = Number(cpuUsage[ci].usagePct);
+      cpuRows += corePct >= 0 ? bar(esc(cpuUsage[ci].name), f(corePct,1) + "%", corePct, "#38bdf8") : kv(esc(cpuUsage[ci].name), "Mengumpulkan sampel pertama");
+    }
+    if(!cpuRows) cpuRows = "<div class='muted'>Counter /proc/stat tidak tersedia.</div>";
+    var clusterRows = "";
+    var clusters = hw.cpuClusters || [];
+    for(var cj=0;cj<clusters.length;cj++){
+      clusterRows += kv(esc(clusters[cj].name), f(clusters[cj].curMhz,0) + " / " + f(clusters[cj].maxMhz,0) + " MHz · " + esc(clusters[cj].gov || "N/A"));
+    }
+    if(!clusterRows) clusterRows = "<div class='muted'>CPU policy tidak diekspos kernel.</div>";
+    var thermalZones = thermalInfo.zones || [];
+    var zoneRows = "";
+    for(var zi=0;zi<thermalZones.length;zi++){
+      zoneRows += kv(esc(thermalZones[zi].name || thermalZones[zi].type || ("Zone " + (zi+1))), f(thermalZones[zi].tempC,1) + " °C");
+    }
+    if(!zoneRows) zoneRows = "<div class='muted'>Detail sensor thermal tidak diekspos kernel.</div>";
+    $("cpuLab").innerHTML =
+      "<div class='card-h'><span>CPU Performance &amp; Thermal Analytics</span><span class='pill ok'>Read-only</span></div>" +
+      "<div class='card-b'><div class='sec-sep'>CPU utilization per-core</div>" +
+      bar("Rata-rata core", Number(hw.cpuUsageAvg) >= 0 ? f(hw.cpuUsageAvg,1) + "%" : "Menunggu sampel", hw.cpuUsageAvg, "#38bdf8") + cpuRows +
+      "<div class='sec-sep'>CPU policy / cluster</div>" + clusterRows +
+      kv("Core online", esc(hw.cpuOnline || "N/A")) + kv("Load average (1 / 5 / 15m)", esc(hw.loadAvg || "N/A")) +
+      "<div class='sec-sep'>Thermal sensors</div>" + zoneRows +
+      "<div style='font-size:10px;color:var(--mut);margin-top:8px'>Utilisasi dihitung dari delta counter kernel antar-poll; sampel pertama belum memiliki persentase. Sensor dan policy hanya ditampilkan bila tersedia. Tidak mengubah frekuensi, governor, atau thermal throttling.</div></div>";
 
     var gameRaw = String(hw.foregroundActivity || "");
     var gameMatch = gameRaw.match(/(?:u\d+\s+)?([A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+)/);
