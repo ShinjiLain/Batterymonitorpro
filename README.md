@@ -119,3 +119,11 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Posisi dan ukuran HUD disimpan lokal dan dipulihkan saat service dimulai lagi.
 * Drag/resize selalu dibatasi ke area layar yang tersedia sehingga HUD tidak mudah terseret keluar layar; perubahan ukuran juga mengoreksi posisi.
 * Perubahan hanya memengaruhi tampilan overlay, tidak mengubah kebijakan CPU/GPU/thermal atau charging.
+
+
+## Patch 2.4.1 — Dynamic Material You Colors
+
+* Clean HUD theme resolves Android system dynamic accent and neutral colors on Android 12+ (API 31+) using system palette resources.
+* Older Android versions use a consistent fallback palette.
+* Clean theme selection is remembered across HUD service restarts.
+* No changes to telemetry collection or system tuning behavior.
