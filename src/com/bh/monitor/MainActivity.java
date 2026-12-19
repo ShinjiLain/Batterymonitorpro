@@ -310,6 +310,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void runMemoryTest() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = MemoryTestLab.run();
+                    sendToJs("onMemoryTestResult", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void runRootDiagnostics() {
             worker.execute(new Runnable() {
                 @Override public void run() {
