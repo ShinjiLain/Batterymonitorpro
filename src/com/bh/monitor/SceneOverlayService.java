@@ -516,15 +516,13 @@ public class SceneOverlayService extends Service {
             return b;
         }
         appendColored(b, String.format(Locale.US, "FPS %s  ·  %d Hz\n", s.fpsStr, s.hz), fpsColor, true);
-        appendColored(b, String.format(Locale.US, "CPU %5.1f%%", s.cpuPct), materialPrimary, true);
+        appendColored(b, String.format(Locale.US, "CPU %5.1f%% @ %.0f MHz", s.cpuPct, s.cpuFreqMhz), materialPrimary, true);
         appendColored(b, "   │   ", 0xFF64748B, false);
-        appendColored(b, String.format(Locale.US, "GPU %5.1f%%\n", s.gpuPct), materialSecondary, true);
+        appendColored(b, String.format(Locale.US, "GPU %5.1f%% @ %.0f MHz\n", s.gpuPct, s.gpuFreqMhz), materialSecondary, true);
         appendColored(b, String.format(Locale.US, "RAM %5.1f%%", s.ramPct), 0xFFBFDBFE, true);
         appendColored(b, "   │   ", 0xFF64748B, false);
         appendColored(b, String.format(Locale.US, "PWR %6.2fW\n", s.powerWMag), 0xFFFED7AA, true);
-        appendColored(b, String.format(Locale.US, "TEMP %4.1fC", s.tempC), s.tempC >= 42.0 ? 0xFFFCA5A5 : 0xFFFDE68A, true);
-        appendColored(b, "   │   ", 0xFF64748B, false);
-        appendColored(b, String.format(Locale.US, "BAT %3d%%", s.socPct), 0xFFFBBF24, true);
+        appendColored(b, String.format(Locale.US, "BAT %3d%% | %.2f V | %+.0f mA | %.2f W | %.1f °C", s.socPct, s.voltageV, s.currentMa, s.powerWMag, s.tempC), 0xFFFBBF24, true);
         return b;
     }
 
@@ -676,31 +674,35 @@ public class SceneOverlayService extends Service {
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         t.setTextColor(color);
         t.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
+        applyAeroButton(t);
         return t;
     }
 
     private void ensureRootButtons() {
-        if (btnLockRef == null) return;
-        if (btnLimitRef == null && btnLockRef.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup row = (android.view.ViewGroup) btnLockRef.getParent();
-            int pos = row.indexOfChild(btnLockRef);
-            btnLimitRef = rootBtn("LIMIT OFF", 0xFF4ADE80);
+        if (btnResizeRef == null) return;
+        if (btnLimitRef == null && btnResizeRef.getParent() instanceof android.view.ViewGroup) {
+            android.view.ViewGroup row = (android.view.ViewGroup) btnResizeRef.getParent();
+            int pos = row.indexOfChild(btnResizeRef);
+            btnLimitRef = rootBtn("LIMIT OFF", 0xFF287B48);
             btnLimitRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
                 chargeLimit = chargeLimit == 0 ? 90 : (chargeLimit == 90 ? 80 : 0);
             }});
-            btnStatsRef = rootBtn("RESET STATS", 0xFFFBBF24);
+            btnStatsRef = rootBtn("RESET STATS", 0xFF8A641B);
             btnStatsRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
                 long now = System.currentTimeMillis();
                 if (now - statsConfirmAt < 5000L) { statsConfirmAt = 0L; resetBatteryStats(); }
                 else { statsConfirmAt = now; uiToast("Ketuk RESET STATS sekali lagi dalam 5 detik untuk konfirmasi"); }
             }});
-            row.addView(btnLimitRef, Math.max(0, pos));
-            row.addView(btnStatsRef, Math.min(row.getChildCount(), Math.max(0, pos + 1)));
+            row.addView(btnLimitRef, Math.min(row.getChildCount(), pos + 1));
+            row.addView(btnStatsRef, Math.min(row.getChildCount(), pos + 2));
         }
-        if (btnLimitRef != null) {
+        if (btnLimitRef != null && btnLockRef != null) {
             btnLimitRef.setText(chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " JEDA" : "") : "LIMIT OFF");
-            btnLimitRef.setVisibility(btnLockRef.getVisibility());
-            btnStatsRef.setVisibility(btnLockRef.getVisibility());
+            int visibility = btnLockRef.getVisibility();
+            btnLimitRef.setVisibility(visibility);
+            btnStatsRef.setVisibility(visibility);
+            applyAeroButton(btnLimitRef);
+            applyAeroButton(btnStatsRef);
         }
     }
 
@@ -835,6 +837,7 @@ public class SceneOverlayService extends Service {
         String batch = shell.exec(
                 "cat /proc/meminfo 2>/dev/null | head -n 3; "
                         + "echo '---CPU---'; cat /proc/stat 2>/dev/null | grep -E '^cpu[0-9]+ '; "
+                        + "echo '---CPUFREQ---'; cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null; "
                         + "echo '---GPU---'; cat /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null; "
                         + "cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null; "
                         + "echo '---FPS---'; cat /sys/class/drm/sde-crtc-0/measured_fps 2>/dev/null; "
@@ -845,6 +848,7 @@ public class SceneOverlayService extends Service {
                 1800L);
         RamInfo ram = parseRam(batch);
         CpuSummary cpu = parseCpu(batch);
+        double cpuFreqMhz = parseCpuFreqMhz(batch);
         GpuInfo gpu = parseGpu(batch);
         BatInfo bat = parseBat(batch);
         String realFps = parseMeasuredFpsSafe(batch);
@@ -920,13 +924,13 @@ public class SceneOverlayService extends Service {
             appendColored(sb, "(" + fmtDelta(dGpu, "%") + ")\n", deltaColor(dGpu, 0.5), true);
 
             appendColored(sb, "⚡ CPU  : ", 0xFF38BDF8, true);
-            appendColored(sb, String.format(Locale.US, "%5.1f%% ", cpu.avgPct), 0xFFE0F2FE, false);
+            appendColored(sb, String.format(Locale.US, "%5.1f%% @ %.0f MHz ", cpu.avgPct, cpuFreqMhz), 0xFFE0F2FE, false);
             appendColored(sb, fmtDelta(dCpu, "%") + " | 8C\n", deltaColor(dCpu, 0.5), true);
 
             appendColored(sb, isChg ? "🔌 BAT  : " : "🔋 BAT  : ", 0xFFFBBF24, true);
-            appendColored(sb, String.format(Locale.US, "%.2fV %+.0fmA %+.2fW | %.1fC | %d%%", bat.voltageV, showMa, showW, bat.tempC, bat.socPct), 0xFFFEF3C7, false);
+            appendColored(sb, String.format(Locale.US, "%.2f V | %+.0f mA | %+.2f W | %.1f °C | %d%%", bat.voltageV, showMa, showW, bat.tempC, bat.socPct), 0xFFFEF3C7, false);
         }
-        return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, ram.usedPct, pwrMag, dCpu, dGpu, dW, bat.tempC, bat.socPct);
+        return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, cpuFreqMhz, gpu.freqMhz, ram.usedPct, bat.voltageV, showMa, pwrMag, dCpu, dGpu, dW, bat.tempC, bat.socPct);
     }
 
     private void applyRefreshRate(final int hz) {
@@ -1080,6 +1084,13 @@ public class SceneOverlayService extends Service {
         return new CpuSummary(count > 0 ? sum / count : 0.0, sb.toString());
     }
 
+    private double parseCpuFreqMhz(String raw) {
+        String value = parseSectionFirstLine(raw, "---CPUFREQ---");
+        long khz = pLong(value);
+        if (khz <= 0L) return 0.0;
+        return khz >= 100000L ? khz / 1000.0 : (double) khz;
+    }
+
     private GpuInfo parseGpu(String raw) {
         double busy = 0.0, freqMhz = 0.0;
         boolean inGpu = false;
@@ -1182,8 +1193,9 @@ public class SceneOverlayService extends Service {
         btnStyleRef.setTextColor(0xFF7DD3FC);
         btnStyleRef.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
         btnStyleRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setHudStyle(1); }
+            @Override public void onClick(View v) { setHudStyle(hudStyle >= 3 ? 0 : hudStyle + 1); }
         });
+        applyAeroButton(btnStyleRef);
         bar.addView(btnStyleRef, Math.max(0, bar.indexOfChild(btnModeRef)));
     }
 
@@ -1531,12 +1543,14 @@ public class SceneOverlayService extends Service {
         final String fpsStr;
         final double fpsNum;
         final int hz;
-        final double cpuPct, gpuPct, ramPct, powerWMag, dCpu, dGpu, dW, tempC;
+        final double cpuPct, gpuPct, cpuFreqMhz, gpuFreqMhz, ramPct, voltageV, currentMa, powerWMag, dCpu, dGpu, dW, tempC;
         final int socPct;
         HudSample(CharSequence hudText, String fpsStr, double fpsNum, int hz,
-                  double cpuPct, double gpuPct, double ramPct, double powerWMag, double dCpu, double dGpu, double dW, double tempC, int socPct) {
+                  double cpuPct, double gpuPct, double cpuFreqMhz, double gpuFreqMhz, double ramPct,
+                  double voltageV, double currentMa, double powerWMag, double dCpu, double dGpu, double dW, double tempC, int socPct) {
             this.hudText = hudText; this.fpsStr = fpsStr; this.fpsNum = fpsNum; this.hz = hz;
-            this.cpuPct = cpuPct; this.gpuPct = gpuPct; this.ramPct = ramPct; this.powerWMag = powerWMag;
+            this.cpuPct = cpuPct; this.gpuPct = gpuPct; this.cpuFreqMhz = cpuFreqMhz; this.gpuFreqMhz = gpuFreqMhz;
+            this.ramPct = ramPct; this.voltageV = voltageV; this.currentMa = currentMa; this.powerWMag = powerWMag;
             this.dCpu = dCpu; this.dGpu = dGpu; this.dW = dW; this.tempC = tempC; this.socPct = socPct;
         }
     }
@@ -1619,17 +1633,24 @@ public class SceneOverlayService extends Service {
 
     private void applyCardPolish() {
         if (hudView == null) return;
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        int rad = cleanTheme ? dpPx(22) : ((hudMode == MODE_STRIP) ? dpPx(20) : dpPx(14));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                cleanTheme ? new int[]{0xF7F5FBFF, 0xF0D8ECF8, 0xF2AFCFE6}
+                           : new int[]{0xF532709C, 0xF21C4E78, 0xF0326D98});
+        int rad = cleanTheme ? dpPx(18) : ((hudMode == MODE_STRIP) ? dpPx(16) : dpPx(13));
         bg.setCornerRadius(rad);
-        bg.setColor(cleanTheme ? materialSurface : (hudMode == MODE_STRIP ? 0xE60B1120 : 0xE80F172A));
-        bg.setStroke(dpPx(1), cleanTheme ? materialOutline : (hudMode == MODE_STRIP ? 0x8038BDF8 : 0x66475569));
+        bg.setStroke(dpPx(1), cleanTheme ? 0xFF9DBED5 : 0xFFE1F4FF);
         hudView.setBackground(bg);
         if (tvTitle != null) {
-            tvTitle.setTextColor(cleanTheme ? materialOnSurface : 0xFF48B5FF);
+            tvTitle.setTextColor(cleanTheme ? 0xFF214D70 : 0xFFF2FAFF);
+            tvTitle.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+            tvTitle.setShadowLayer(dpPx(1), 0, dpPx(1), cleanTheme ? 0xFFFFFFFF : 0xFF17456A);
             if (cleanTheme) {
-                android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable();
-                titleBg.setColor(materialContainer); titleBg.setCornerRadius(dpPx(12));
+                android.graphics.drawable.GradientDrawable titleBg = new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0xFFFFFFFF, 0xFFDCEFFC, 0xFFB8D9EF});
+                titleBg.setCornerRadius(dpPx(8));
+                titleBg.setStroke(dpPx(1), 0xFFFFFFFF);
                 tvTitle.setBackground(titleBg); tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
             } else {
                 tvTitle.setBackgroundColor(0x0015212F); tvTitle.setPadding(dpPx(8), dpPx(4), dpPx(8), dpPx(4));
@@ -1642,12 +1663,40 @@ public class SceneOverlayService extends Service {
                 bodyBg.setStroke(dpPx(1), materialOutline);
                 tvHud.setBackground(bodyBg); tvHud.setPadding(dpPx(10), dpPx(8), dpPx(10), dpPx(8));
             } else {
-                tvHud.setBackground(null); tvHud.setPadding(dpPx(2), dpPx(2), dpPx(2), dpPx(2));
+                tvHud.setBackground(null); tvHud.setPadding(dpPx(3), dpPx(3), dpPx(3), dpPx(3));
             }
+            tvHud.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            tvHud.setLineSpacing(dpPx(2), 1.0f);
         }
+        applyAeroControls();
         hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
         if (btnAlphaRef != null) btnAlphaRef.setText(String.format(Locale.US, "ALPHA %.0f%%", hudAlpha * 100f));
         if (android.os.Build.VERSION.SDK_INT >= 21) hudView.setElevation(dpPx(8));
+    }
+
+    private void applyAeroButton(TextView tv) {
+        if (tv == null) return;
+        android.graphics.drawable.GradientDrawable button = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFFFFFFFF, 0xFFE8F6FF, 0xFFB8D9EF, 0xFFDCEFFC});
+        button.setCornerRadius(dpPx(5)); button.setStroke(dpPx(1), 0xFF8FB6D1);
+        tv.setBackground(button);
+        tv.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        tv.setShadowLayer(dpPx(1), 0, dpPx(1), 0xFFFFFFFF);
+    }
+
+    private void applyAeroControls() {
+        if (hudView == null) return;
+        int[] ids = { R.id.btn_hud_60, R.id.btn_hud_90, R.id.btn_hud_120, R.id.btn_hud_500hz,
+                R.id.btn_hud_mini, R.id.btn_hud_theme, R.id.btn_hud_close, R.id.btn_hud_graph,
+                R.id.btn_hud_resize, R.id.btn_hud_alpha, R.id.btn_hud_lock, R.id.btn_hud_reboot,
+                R.id.btn_hud_shutdown, R.id.btn_hud_silent, R.id.btn_hud_dnd, R.id.hud_resize_left,
+                R.id.hud_resize_right, R.id.hud_resize_top, R.id.hud_resize_bottom };
+        for (int id : ids) { View v = hudView.findViewById(id); if (v instanceof TextView) applyAeroButton((TextView) v); }
+        if (alphaSliderRef != null && Build.VERSION.SDK_INT >= 21) {
+            alphaSliderRef.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF2D83B8));
+            alphaSliderRef.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFEAF7FF));
+        }
     }
 
     private static final class MiniBarView extends android.view.View {
