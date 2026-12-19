@@ -20,8 +20,8 @@ import java.util.Locale;
 final class SceneStyleOverlay {
     interface Host { void onNext(); void onClassic(); }
     static final int BAR = 1, CARD = 2, DOCK = 3;
-    private static final int C_BG = 0xFFF0FFF9, C_LINE = 0xFF4C9E88, C_TXT = 0xFF103B3B, C_MUT = 0xFF315F58,
-            C_CPU = 0xFF075B78, C_GPU = 0xFF5C3B91, C_PWR = 0xFF854A12, C_OK = 0xFF087A43, C_WARN = 0xFF9A5B00, C_BAD = 0xFFB42335;
+    private static final int C_BG = 0xFF1E293B, C_LINE = 0xFF64748B, C_TXT = 0xFFE0E7FF, C_MUT = 0xFF94A3B8,
+            C_CPU = 0xFF7DD3FC, C_GPU = 0xFFD8B4FE, C_PWR = 0xFFFED7AA, C_OK = 0xFF6EE7B7, C_WARN = 0xFFFBBF24, C_BAD = 0xFFFCA5A5;
 
     private final Context ctx; private final WindowManager wm; private final Host host;
     private final SharedPreferences prefs; private final float dp;
@@ -162,7 +162,7 @@ final class SceneStyleOverlay {
             r.set(0, 0, w, h);
             p.setStyle(Paint.Style.FILL);
             p.setShader(new android.graphics.LinearGradient(0, 0, w, h,
-                    new int[]{0xFFF0FFF9, 0xFFB8F2D8, 0xFF79D9C4, 0xFF7CC8B6}, null, android.graphics.Shader.TileMode.CLAMP));
+                    new int[]{0xFF334155, 0xFF263449, 0xFF1E293B}, null, android.graphics.Shader.TileMode.CLAMP));
             c.drawRoundRect(r, rad, rad, p);
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp); p.setColor(C_LINE); c.drawRoundRect(r, rad, rad, p);
@@ -173,10 +173,10 @@ final class SceneStyleOverlay {
             r.set(l, t, rt, b);
             p.setStyle(Paint.Style.FILL);
             p.setShader(new android.graphics.LinearGradient(l, t, rt, b,
-                    new int[]{0xFFFFFFFF, 0xFFE4FFF5, 0xFF9BE5C8}, null, android.graphics.Shader.TileMode.CLAMP));
+                    new int[]{0xFF334155, 0xFF263449, 0xFF1E293B}, null, android.graphics.Shader.TileMode.CLAMP));
             c.drawRoundRect(r, px(8), px(8), p);
             p.setShader(null);
-            txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), 0xFF103B3B, 9f);
+            txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), 0xFFE0E7FF, 9f);
         }
 
         private void bar(Canvas c, float w, float h) {
@@ -220,7 +220,7 @@ final class SceneStyleOverlay {
             float cx = dockOpen ? px(24) : w / 2f;
             txc(c, fpsStr(), cx, px(28), fpsCol(), 15f);
             txc(c, "FPS", cx, px(40), C_MUT, 8f);
-            p.setStyle(Paint.Style.FILL); p.setColor(0xFF1E293B);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF263449);
             c.drawRect(cx - px(14), px(47), cx + px(14), px(51), p);
             p.setColor(C_CPU);
             c.drawRect(cx - px(14), px(47), cx - px(14) + px(28) * (float) Math.min(100, cpu) / 100f, px(51), p);
