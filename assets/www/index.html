@@ -1058,8 +1058,8 @@ body{padding-bottom:124px}
       kv("Step 1% avg", dr.stepAvgMin > 0 ? f(dr.stepAvgMin,1) + "m (" + f(dr.stepMinMin,1) + "–" + f(dr.stepMaxMin,1) + "m)" : "N/A") +
       "<div class='sec-sep'>Top 6 Konsumen Daya</div>" + (appsHtml || "Belum ada data batterystats"));
 
-    var psiSome10 = (hw.psiSome || "").match(/avg10=([0-9.]+)/);
-    var psiFull10 = (hw.psiFull || "").match(/avg10=([0-9.]+)/);
+    var psiSome10 = (hw.psiSome || "").match(/(?:avg10=)?([0-9.]+)/);
+    var psiFull10 = (hw.psiFull || "").match(/(?:avg10=)?([0-9.]+)/);
     var psiSomeVal = psiSome10 ? Number(psiSome10[1]) : 0;
     var psiFullVal = psiFull10 ? Number(psiFull10[1]) : 0;
     var memHealth = psiFullVal >= 5 ? "Tekanan memori berat" : (hw.ramPct >= 90 ? "RAM hampir penuh" : (psiSomeVal >= 10 ? "Tekanan memori meningkat" : "Normal"));
