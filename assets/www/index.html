@@ -206,6 +206,18 @@ body{padding-bottom:124px}
       <button class="sbtn red" style="margin-top:7px" onclick="restoreRootTuning()">Restore CPU</button>
       <button class="sbtn cyan" style="margin-top:7px" onclick="runRootDiagnostics()">Jalankan Root &amp; Storage Test</button>
       <div id="rootDiagnosticsResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Test root, SELinux, akses sysfs, dan I/O storage privat 4 MiB. File sementara otomatis dihapus.</div>
+      <div class="sec-sep" style="margin-top:12px">CHARGING POWER CONTROLLER · ROOT</div>
+      <div style="color:var(--mut);font-size:10px;line-height:1.5">Scan jalur power_supply kernel. Daya aktual dihitung dari tegangan × arus terukur. Pengaturan hanya tersedia pada node batas arus yang terdeteksi; tegangan, charging enable, dan thermal protection tidak disentuh.</div>
+      <button class="sbtn cyan" style="margin-top:8px" id="chargingScanButton" onclick="scanChargingPower()">Scan Charging Hardware</button>
+      <div id="chargingLiveResult" style="color:var(--mut);font-size:11px;margin-top:8px;line-height:1.6">Belum dipindai.</div>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:8px">
+        <select class="inp" id="chargingNodeSelect" style="flex:1;min-width:0"><option value="">Scan dahulu</option></select>
+        <input class="inp" id="chargingCurrentInput" type="number" min="100" step="50" placeholder="mA" style="width:88px">
+      </div>
+      <button class="sbtn red" style="margin-top:7px" onclick="applyChargingPower()">Apply Current Limit (mA)</button>
+      <button class="sbtn" style="margin-top:6px" onclick="restoreChargingPower()">Restore Current Limit</button>
+      <div id="chargingControlResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.6">Belum ada perubahan.</div>
+      <div style="color:var(--mut);font-size:9px;margin-top:6px;line-height:1.5">Batas yang tidak diumumkan kernel otomatis dibatasi maksimal ke nilai saat ini (hanya boleh diturunkan). Nilai terapan diverifikasi dengan membaca ulang node.</div>
       <div class="sec-sep" style="margin-top:12px">DEVICE HEALTH &amp; RELIABILITY CENTER</div>
 <div style="color:var(--mut);font-size:10px;line-height:1.5">Pemeriksaan read-only: identitas OS/kernel, RAM &amp; PSI, storage, baterai, thermal zone, uptime, dan root. Laporan dapat dibagikan.</div>
 <button class="sbtn cyan" style="margin-top:8px" id="healthScanButton" onclick="runDeviceHealthScan()">Jalankan Full Device Health Scan</button>
@@ -1699,6 +1711,63 @@ body{padding-bottom:124px}
       $("scopeStats").innerHTML = "<span>MIN " + f(statObj.mn,dc) + " " + statLbl + "</span><span>AVG " + f(statObj.avg,dc) + "</span><span>MAX " + f(statObj.mx,dc) + "</span>";
     }
   }
+
+  window.scanChargingPower=function(){
+    if(!hasBridge){$("chargingLiveResult").textContent="Hanya tersedia di aplikasi Android.";return;}
+    var b=$("chargingScanButton");if(b){b.disabled=true;b.textContent="Memindai charging nodes...";}
+    $("chargingLiveResult").textContent="Membaca /sys/class/power_supply...";
+    AndroidBridge.scanChargingPower();
+  };
+  window.onChargingPowerScan=function(raw){
+    var d={};try{d=JSON.parse(raw||"{}");}catch(e){}
+    var b=$("chargingScanButton");if(b){b.disabled=false;b.textContent="Scan Charging Hardware";}
+    var sel=$("chargingNodeSelect");sel.innerHTML="";
+    var nodes=d.nodes||[];
+    if(!nodes.length){sel.innerHTML="<option value=''>Tidak ada node batas arus yang terdeteksi</option>";}
+    for(var i=0;i<nodes.length;i++){
+      var n=nodes[i],o=document.createElement("option");
+      o.value=n.path;o.textContent=n.supply+" / "+n.node+" · "+n.currentmA+" mA"+(n.writable?" · writable":" · read-only");
+      o.dataset.max=String(n.maxmA||n.currentmA);o.dataset.writable=n.writable?"1":"0";sel.appendChild(o);
+    }
+    var supplies=d.supplies||[],h="";
+    for(var j=0;j<supplies.length;j++){
+      var s=supplies[j],v=Number(s.voltageV||0),a=Number(s.currentA||0),w=Number(s.powerW||0);
+      if(!w&&v>0&&a>0)w=v*a;
+      h+="<div><b>"+esc(s.name)+"</b> ("+esc(s.type)+"): "+(v>0?v.toFixed(3)+" V":"V N/A")+" · "+(a>0?a.toFixed(3)+" A":"I N/A")+" · "+(w>0?w.toFixed(2)+" W":"P N/A")+"</div>";
+    }
+    $("chargingLiveResult").innerHTML=(h||"Tidak ada telemetri power_supply.")+
+      "<div style='margin-top:5px'>Node arus terdeteksi: "+nodes.length+"</div>"+
+      "<small>"+esc(d.note||d.error||"")+"</small>";
+    if(nodes.length){$("chargingCurrentInput").value=nodes[0].currentmA;$("chargingCurrentInput").max=nodes[0].maxmA;}
+  };
+  window.applyChargingPower=function(){
+    if(!hasBridge)return;
+    var sel=$("chargingNodeSelect"),opt=sel.options[sel.selectedIndex],ma=Number($("chargingCurrentInput").value);
+    if(!opt||!opt.value){alert("Pilih node yang terdeteksi.");return;}
+    if(opt.dataset.writable!=="1"){alert("Node ini tidak writable menurut kernel.");return;}
+    if(!isFinite(ma)||ma<100||ma>10000){alert("Masukkan arus 100–10000 mA.");return;}
+    var max=Number(opt.dataset.max||0);
+    if(max>0&&ma>max){alert("Nilai melebihi maksimum yang diumumkan kernel: "+max+" mA.");return;}
+    if(!confirm("Terapkan batas "+ma+" mA pada "+opt.value+"? Aplikasi akan memverifikasi nilai setelah penulisan."))return;
+    $("chargingControlResult").textContent="Menerapkan dan memverifikasi...";
+    AndroidBridge.applyChargingCurrent(opt.value,Math.round(ma));
+  };
+  window.onChargingPowerApply=function(raw){
+    var d={};try{d=JSON.parse(raw||"{}");}catch(e){}
+    $("chargingControlResult").innerHTML="<b>"+(d.ok?"BERHASIL":"GAGAL")+"</b> · "+esc(d.message||"")+
+      "<br>Nilai terbaca: "+Number(d.actualmA||0)+" mA · maksimum kernel: "+Number(d.maxmA||0)+" mA";
+  };
+  window.restoreChargingPower=function(){
+    if(!hasBridge)return;
+    if(!confirm("Pulihkan nilai batas arus sebelum perubahan dari sesi aplikasi ini?"))return;
+    $("chargingControlResult").textContent="Memulihkan nilai awal...";
+    AndroidBridge.restoreChargingCurrent();
+  };
+  window.onChargingPowerRestore=function(raw){
+    var s="";try{s=JSON.parse(raw||"\"\"");}catch(e){s=raw||"";}
+    $("chargingControlResult").textContent="Restore: "+s;
+    scanChargingPower();
+  };
 
   window.runDeviceHealthScan=function(){if(!hasBridge){$("deviceHealthResult").textContent="Hanya tersedia di aplikasi Android.";return;}var b=$("healthScanButton");if(b){b.disabled=true;b.textContent="Memindai perangkat...";} $("deviceHealthResult").textContent="Membaca sumber sistem (read-only)...";AndroidBridge.runDeviceHealthScan();};
 window.onDeviceHealthResult=function(raw){var d={};try{d=JSON.parse(raw||"{}");}catch(e){}var b=$("healthScanButton");if(b){b.disabled=false;b.textContent="Jalankan Full Device Health Scan";}var h="<b>Perangkat:</b> "+esc(d.device||"N/A")+" · "+esc(d.model||"N/A")+"<br><b>Android/SDK:</b> "+esc(d.android||"N/A")+"/"+esc(d.sdk||"N/A")+" · <b>Kernel:</b> "+esc(d.kernel||"N/A")+"<br><b>Uptime:</b> "+esc(d.uptime||"N/A")+" · <b>Root:</b> "+(d.root?"TERHUBUNG":"tidak terhubung")+"<br><b>RAM:</b> "+esc(d.ram||"N/A")+"<br><b>Memory PSI:</b> "+esc(d.psi||"N/A")+"<br><b>Storage:</b> "+esc(d.storage||"N/A")+"<br><b>Baterai:</b> "+esc(d.battery||"N/A")+"<br><b>Thermal:</b> "+esc(d.thermal||"N/A")+"<br><b>Temuan:</b> "+Number(d.findingCount||0)+" · <b>Sumber terbaca:</b> "+Number(d.sourcesRead||0);if(d.findings&&d.findings.length){h+="<br><b>Catatan:</b><ul>";for(var i=0;i<d.findings.length;i++)h+="<li>"+esc(d.findings[i])+"</li>";h+="</ul>";}h+="<br><small>Snapshot diagnostik, bukan sertifikasi kesehatan hardware. Node yang tidak tersedia tidak direka.</small>";$("deviceHealthResult").innerHTML=h;};
