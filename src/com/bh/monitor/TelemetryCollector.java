@@ -853,6 +853,7 @@ public class TelemetryCollector {
             hw.put("displaySize", wmSize);
             hw.put("displayDpi", wmDensity);
             hw.put("refreshRate", pick(slowMap, "PRR"));
+            hw.put("foregroundActivity", pick(slowMap, "GAME"));
             double blPct = 0.0;
             String blLine = pick(fastMap, "BL");
             if (blLine.contains("|")) {
