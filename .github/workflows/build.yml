@@ -1,0 +1,47 @@
+name: Build Battery Monitor Pro APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build and Sign APK (Android SDK)
+        run: |
+          set -euo pipefail
+          chmod +x build_local.sh
+          ./build_local.sh
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryMonitorPro-APK
+          path: build/BatteryMonitorPro.apk
+          retention-days: 30
+```[span_22](start_span)[span_22](end_span)[span_23](start_span)[span_23](end_span)[span_24](start_span)[span_24](end_span)
+4. Ketuk **Commit changes...** lalu **Commit changes**.
+
+### Langkah 5: Pantau Perakitan & Unduh APK
+Begitu file `build.yml` disimpan, server GitHub langsung bekerja otomatis (kamu tidak perlu instal Android Studio atau mengetik perintah apa pun)[span_25](start_span)[span_25](end_span)[span_26](start_span)[span_26](end_span):
+1. Di halaman repository `Batterymonitorpro`, ketuk menu **More** (sebelah kanan tab *Pull requests* pada layar HP) > pilih **Actions**[span_27](start_span)[span_27](end_span).
+2. Kamu akan melihat baris **Build Battery Monitor Pro APK** dengan lingkaran kuning berputar—tunggu sekitar 1–2 menit sampai berubah menjadi **ikon centang hijau**[span_28](start_span)[span_28](end_span). *(Jika belum muncul berjalan otomatis, ketuk nama workflow di daftar, lalu ketuk **Run workflow**.)*
+3. Ketuk baris yang sudah centang hijau tersebut, gulir ke bagian paling bawah ke kotak **Artifacts**, lalu ketuk **BatteryMonitorPro-APK** untuk mengunduh file `.zip`[span_29](start_span)[span_29](end_span).
+4. Buka file manager HP, ekstrak file `.zip` tersebut, lalu ketuk file `BatteryMonitorPro.apk` untuk memasangnya[span_30](start_span)[span_30](end_span)[span_31](start_span)[span_31](end_span).
+5. Setelah terpasang, buka **KernelSU Next** > **Superuser** > aktifkan izin root untuk aplikasi **Battery Monitor Pro** agar pembacaan sensor baterai berjalan[span_32](start_span)[span_32](end_span).
+
+Mulai dulu dari **Langkah 1** dan simpan `AndroidManifest.xml` serta `build_local.sh` secara terpisah. Kalau sudah selesai sampai langkah ke-13 dan kebetulan muncul ikon silang merah di tab **Actions**, kirim tangkapan layar pesan errornya ke sini supaya langsung kita perbaiki bareng.
