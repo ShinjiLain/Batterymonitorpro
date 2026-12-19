@@ -52,7 +52,10 @@ public class TelemetryCollector {
         "while IFS= read -r _l; do case \"$_l\" in MemTotal:*|MemAvailable:*|MemFree:*|Buffers:*|Cached:*|SReclaimable:*|Shmem:*|Dirty:*|Writeback:*|SwapTotal:*|SwapFree:*|SwapCached:*) echo \"MI_$_l\";; esac; done < /proc/meminfo 2>/dev/null; " +
         "echo \"SW_INFO=$(awk 'NR>1 {print $1, $2, $3, $4}' /proc/swaps 2>/dev/null)\"; " +
         "if [ -r /sys/block/zram0/mm_stat ]; then echo \"Z_MM=$(rd /sys/block/zram0/mm_stat)\"; echo \"Z_AL=$(rd /sys/block/zram0/comp_algorithm)\"; echo \"Z_DS=$(rd /sys/block/zram0/disksize)\"; fi; " +
-        "if [ -r /proc/pressure/memory ]; then while IFS= read -r _l; do echo \"PSI_$_l\"; done < /proc/pressure/memory 2>/dev/null; fi";
+        "if [ -r /proc/pressure/memory ]; then while IFS= read -r _l; do echo \"PSI_$_l\"; done < /proc/pressure/memory 2>/dev/null; fi; " +
+        "for _d in /sys/block/*; do [ -r \"$_d/stat\" ] || continue; _n=\${_d##*/}; case \"$_n\" in loop*|ram*|zram*|dm-*) continue;; esac; echo \"DS=$_n|$(rd $_d/stat)|$(rd $_d/size)|$(rd $_d/queue/logical_block_size)|$(rd $_d/queue/rotational)\"; done; " +
+        "echo \"DF_DATA=$(df -Pk /data 2>/dev/null | awk 'NR==2 {print $2, $3, $4, $5}')\"; " +
+        "for _x in /sys/class/scsi_device/*/device/life_time /sys/class/scsi_device/*/device/pre_eol_info /sys/block/sd*/device/life_time /sys/block/sd*/device/pre_eol_info; do [ -r \"$_x\" ] && echo \"UFS_HEALTH=\${_x##*/}|$(rd $_x)\"; done";
 
     private static final String MED_CMD =
         "rd(){ _v=''; [ -r \"$1\" ] && IFS= read -r _v < \"$1\" 2>/dev/null; printf '%s' \"$_v\"; }; " +
