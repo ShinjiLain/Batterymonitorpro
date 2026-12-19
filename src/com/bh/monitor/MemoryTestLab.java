@@ -12,7 +12,11 @@ public final class MemoryTestLab {
     private static volatile long checksumSink;
     private MemoryTestLab() {}
 
-    private static void put(JSONObject out, String key, Object value) {\n        try { out.put(key, value); } catch (Exception ignored) {}\n    }\n\n    public static String run() {
+    private static void put(JSONObject out, String key, Object value) {
+        try { out.put(key, value); } catch (Exception ignored) {}
+    }
+
+    public static String run() {
         JSONObject out = new JSONObject();
         Runtime rt = Runtime.getRuntime();
         long beforeFree = rt.freeMemory();
