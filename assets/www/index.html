@@ -501,6 +501,7 @@ body{padding-bottom:124px}
     reader.onerror=function(){toast("Tidak dapat membaca file backup.");input.value="";};
     reader.readAsText(file);
   };
+  renderDataVaultStats();
   function $(id){ return document.getElementById(id); }
   function esc(s){
     if(s === null || s === undefined) return "";
