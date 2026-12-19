@@ -310,6 +310,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void runRootDiagnostics() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = RootDiagnostics.run(MainActivity.this, shell);
+                    sendToJs("onRootDiagnostics", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void scanTuning() {
             worker.execute(new Runnable() {
                 @Override public void run() {

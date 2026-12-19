@@ -145,3 +145,14 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * Average sysfs node count and sample interval average/maximum.
 * Coverage is explicitly source availability, not sensor accuracy. GPU availability requires a readable clock node; USB requires voltage and current; CPU requires a ready delta sample.
 * Quality window is in-memory only and is not added to backup exports. Read-only diagnostics.
+
+
+## Fitur 2.7.0 — Root Diagnostics & Safe Write Controls
+
+* Root Diagnostics memeriksa UID root, status SELinux, akses baca/tulis node CPU cpufreq, serta ketersediaan beberapa sumber sistem.
+* Storage I/O Test menulis dan membaca file sementara 4 MiB hanya di direktori cache privat aplikasi, menghitung SHA-256, lalu menghapus file tersebut.
+* Pengubahan CPU governor dan batas frekuensi meminta konfirmasi eksplisit sebelum penulisan; node harus terdeteksi dan nilai harus didukung kernel.
+* Nilai CPU yang diubah dicadangkan di memori sesi aplikasi dan dapat dikembalikan melalui Restore CPU. Cadangan ini belum persisten setelah proses aplikasi dihentikan.
+* GPU clock, thermal sensor, thermal limit, charging policy, dan partisi storage tetap tidak ditulis.
+* Akses root tidak dapat diberikan diam-diam oleh aplikasi: KernelSU/Magisk harus menampilkan prompt dan pengguna menyetujui Battery Monitor Pro.
+* Tes I/O adalah benchmark ringan pada cache privat, bukan benchmark UFS mentah; hasil dipengaruhi cache, enkripsi, beban sistem, dan kondisi storage.

@@ -204,7 +204,9 @@ body{padding-bottom:124px}
       <button class="sbtn cyan" style="margin-top:9px" onclick="switchTab('system')">Buka System Monitor</button>
       <button class="sbtn" style="margin-top:7px" onclick="scanRootTuning()">Scan Root Tuning</button>
       <button class="sbtn red" style="margin-top:7px" onclick="restoreRootTuning()">Restore CPU</button>
-      <div id="tuningResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Root tuning siap dipindai. CPU governor dan frekuensi hanya dapat diubah setelah node serta nilai yang didukung kernel terdeteksi. GPU/thermal masih read-only.</div>
+      <button class="sbtn cyan" style="margin-top:7px" onclick="runRootDiagnostics()">Jalankan Root &amp; Storage Test</button>
+      <div id="rootDiagnosticsResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Test root, SELinux, akses sysfs, dan I/O storage privat 4 MiB. File sementara otomatis dihapus.</div>
+      <div id="tuningResult" style="color:var(--mut);font-size:10px;margin-top:8px;line-height:1.5">Root tuning siap dipindai. Perubahan CPU dibatasi pada node cpufreq yang terdeteksi dan didukung kernel; perubahan memerlukan konfirmasi. GPU/thermal tetap read-only.</div>
     </div></div>
     <div class="card c-orange"><div class="card-h">Tools &amp; Diagnostics</div><div class="card-b">
       <button class="sbtn" onclick="doSnapshot()">Snapshot</button><button class="sbtn" onclick="doRec()">Record CSV</button><button class="sbtn" onclick="doHud()">Mini HUD</button><button class="sbtn" onclick="switchTab('logs')">File &amp; Compare</button>
@@ -1684,6 +1686,24 @@ body{padding-bottom:124px}
     $("tuningResult").textContent = "Memindai node CPU/GPU dan sensor thermal...";
     AndroidBridge.scanTuning();
   };
+  window.runRootDiagnostics = function(){
+    if(!hasBridge){ $("rootDiagnosticsResult").textContent="Test root hanya tersedia di aplikasi Android."; return; }
+    $("rootDiagnosticsResult").textContent="Menjalankan pemeriksaan root dan tes I/O privat 4 MiB...";
+    AndroidBridge.runRootDiagnostics();
+  };
+  window.onRootDiagnostics = function(raw){
+    var d={}; try{d=JSON.parse(raw||"{}");}catch(e){}
+    var h="<b>Root UID:</b> "+esc(d.root||"N/A")+" · <b>SELinux:</b> "+esc(d.selinux||"N/A");
+    h+="<br><b>Root grant:</b> "+(d.rootOk?"OK":"Tidak tersedia");
+    h+="<br><b>Storage write:</b> "+(d.writeMBps?Number(d.writeMBps).toFixed(2)+" MiB/s":"Gagal");
+    h+=" · <b>read:</b> "+(d.readMBps?Number(d.readMBps).toFixed(2)+" MiB/s":"Gagal");
+    h+="<br><b>Integrity:</b> "+(d.sha256?"SHA-256 "+esc(d.sha256.substring(0,16))+"…":"Tidak tersedia");
+    h+="<br><b>Cleanup:</b> "+(d.storageCleanup?"File sementara terhapus":"Perlu pemeriksaan");
+    h+="<br><small>"+esc(d.storageScope||"")+"</small>";
+    if(d.sysfsProbe) h+="<pre style='white-space:pre-wrap;max-height:100px;overflow:auto'>"+esc(d.sysfsProbe)+"</pre>";
+    if(d.error) h+="<br><span style='color:#f87171'>"+esc(d.error)+"</span>";
+    $("rootDiagnosticsResult").innerHTML=h;
+  };
   window.onTuningScan = function(raw){
     var lines = String(raw || "").split("\n");
     var policies = [], current = null, devices = [], thermals = [];
@@ -1716,17 +1736,20 @@ body{padding-bottom:124px}
   };
   window.applyCpuGovernor = function(policy, selectId){
     if(!hasBridge)return;
-    AndroidBridge.setCpuGovernor(policy,$(selectId).value);
+    var value=$(selectId).value;
+    if(!confirm("Terapkan governor "+value+" pada "+policy+"? Nilai asli disimpan sementara untuk Restore CPU."))return;
+    AndroidBridge.setCpuGovernor(policy,value);
   };
   window.applyCpuFrequency = function(policy, inputId, kind){
     if(!hasBridge)return;
     var value=Number($(inputId).value);
     if(!isFinite(value)||value<=0){$("tuningResult").insertAdjacentHTML("afterbegin","<div style='color:#f87171'>Frekuensi tidak valid.</div>");return;}
+    if(!confirm("Terapkan batas CPU "+kind+" "+value+" kHz pada "+policy+"? Pastikan rentang ini stabil untuk perangkat."))return;
     if(kind==="min") AndroidBridge.setCpuMinFrequency(policy,value);
     else AndroidBridge.setCpuMaxFrequency(policy,value);
   };
   window.restoreRootTuning = function(){
-    if(hasBridge) AndroidBridge.restoreTuning();
+    if(hasBridge && confirm("Kembalikan semua nilai CPU yang diubah selama sesi aplikasi ini?")) AndroidBridge.restoreTuning();
   };
   window.onTuningResult = function(result){
     var r=typeof result==="string"?JSON.parse(result):result;
