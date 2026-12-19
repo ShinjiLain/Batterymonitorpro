@@ -1668,7 +1668,7 @@ public class SceneOverlayService extends Service {
             }
             tvHud.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
             tvHud.setTextColor(cleanTheme ? materialOnSurface : 0xFF103B3B);
-            tvHud.setShadowLayer(dpPx(0.6f), 0, dpPx(0.5f), cleanTheme ? 0x00000000 : 0xFFFFFFFF);
+            tvHud.setShadowLayer(dpPx(1), 0, dpPx(1), cleanTheme ? 0x00000000 : 0xFFFFFFFF);
             tvHud.setLineSpacing(dpPx(3), 1.04f);
         }
         applyAeroControls();
@@ -1686,7 +1686,7 @@ public class SceneOverlayService extends Service {
         tv.setBackground(button);
         tv.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
         tv.setTextColor(0xFF123C3A);
-        tv.setShadowLayer(dpPx(0.7f), 0, dpPx(0.5f), 0xFFFFFFFF);
+        tv.setShadowLayer(dpPx(1), 0, dpPx(1), 0xFFFFFFFF);
     }
 
     private void applyAeroControls() {
