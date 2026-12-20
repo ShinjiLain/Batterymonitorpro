@@ -6,7 +6,7 @@
 * **Stable STYLE control:** the XML toolbar button remains in place and its label is synchronized without rebuilding it on every telemetry poll.
 * **Notification recovery:** the foreground notification retains the `HUD awal` action.
 
-## Fitur 3.5.1 — HUD Style Navigation & Session Reset
+## Fitur 3.5.0 — Restore Scene HUD Styles & Touch Write
 
 * **Scene styles restored:** SCENE (original HUD), STRIPBAR and MODERN are selectable again. Existing BAR, CARD and DOCK styles remain available.
 * **Legacy view modes retained:** FULL, MINI, STRIP and BUBBLE are still separate from visual styles and remain selectable.
