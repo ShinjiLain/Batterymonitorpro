@@ -1,3 +1,30 @@
+## Battery Lab — 15 analisis baru
+
+Buka **Battery Lab** dari Home. Sampel dikumpulkan secara lokal saat dashboard terlihat, maksimal 24 jam. Pilih rentang, target SOC, cadangan, dan ambang suhu. Grafik serta CSV mendukung analisis lanjutan.
+
+Tanpa root
+
+1. Estimasi waktu menuju target pengisian.
+2. Estimasi waktu menuju batas cadangan.
+3. Jurnal otomatis sesi isi dan pemakaian.
+4. Perbandingan dua sesi terakhir sejenis.
+5. Durasi paparan suhu di atas ambang.
+6. Rentang SOC terendah dan tertinggi.
+7. Median dan P95 daya pada sesi terakhir.
+8. Perubahan daya isi terhadap puncak sesi.
+9. Profil penurunan SOC menurut jam.
+10. Cakupan sampel dan jeda pengamatan.
+
+Mode root
+
+11. P95 selisih penggunaan antar-core CPU.
+12. Median dan P95 GPU busy jika counter tersedia.
+13. Peringkat suhu puncak per zona termal.
+14. Laju baca dan tulis per perangkat dari delta counter disk.
+15. Rasio kompresi ZRAM terakhir dan median.
+
+Estimasi ETA memerlukan sedikitnya lima menit dan perubahan SOC satu poin. Jeda lebih dari tiga menit tidak diintegrasikan. Data yang tidak tersedia ditandai sebagai belum tersedia. Rasio daya dan suhu merupakan pengamatan sensor, bukan diagnosis kerusakan. Mode root memerlukan akses root yang disetujui pengguna dan dukungan kernel. Perhitungan CPU juga memperbaiki penghitungan guest ticks dan baseline saat core kembali online.
+
 ## Mode dasar dan analisis frekuensi CPU
 
 - Mode dasar berjalan tanpa root melalui API Android. Dashboard menampilkan SOC, suhu, tegangan, arus, daya perkiraan, RAM, penyimpanan, refresh layar, dan status termal jika tersedia.

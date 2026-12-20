@@ -216,6 +216,7 @@ body{padding-bottom:176px}
 @media(max-width:360px){.hm-soc{font-size:50px}.mode-title{font-size:16px}.mode-card{padding:10px;min-height:88px}#hzBar{left:6px;right:6px;gap:3px!important}}
 </style>
 <link rel="stylesheet" href="dashboard-insights.css">
+<link rel="stylesheet" href="battery-lab.css">
 </head>
 <body>
 
@@ -287,6 +288,7 @@ body{padding-bottom:176px}
           <div><span>Uptime</span><b id="basicUptime">—</b></div>
         </div>
       </div>
+      <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis</button>
       <button type="button" class="basic-root-button" onclick="onRootClick()">Aktifkan akses root</button>
     </div>
     <div id="homeHero" class="hm-hero">
@@ -299,6 +301,7 @@ body{padding-bottom:176px}
         <div><div class="hm-l">Daya</div><div id="homePower" class="hm-v">-- W</div></div>
       </div>
     </div>
+    <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis baru</button>
     <div class="hm-nav">
       <button onclick="switchTab('live')"><b>Live</b><span>Grafik V, mA, W, °C</span></button>
       <button onclick="switchTab('power')"><b>Power lab</b><span>Charging, ETA, konsumsi</span></button>
@@ -2297,7 +2300,38 @@ window.scanRootTuning = function(){
   sync();
 })();
 </script>
+<section id="batteryLab" class="battery-lab" role="dialog" aria-modal="true" aria-labelledby="labTitle" hidden>
+  <div class="lab-inner">
+    <header class="lab-header">
+      <div><div class="lab-kicker">BATTERY MONITOR PRO</div><h1 id="labTitle">Battery Lab</h1></div>
+      <button type="button" class="lab-button" id="labClose">Tutup</button>
+    </header>
+    <p class="lab-intro">Analisis lokal dari sampel dashboard. Lima analisis perangkat memakai telemetry root bila tersedia.</p>
+    <div class="lab-controls">
+      <label>Target isi (%)<input id="labTarget" type="number" min="50" max="100" value="80"></label>
+      <label>Cadangan (%)<input id="labFloor" type="number" min="1" max="49" value="20"></label>
+      <label>Ambang suhu (°C)<input id="labTemp" type="number" min="30" max="60" value="40"></label>
+    </div>
+    <div class="lab-toolbar">
+      <label>Rentang<select id="labRange"><option value="1">1 jam</option><option value="6">6 jam</option><option value="24" selected>24 jam</option></select></label>
+      <button type="button" class="lab-button" id="labCopy">Salin CSV</button>
+      <button type="button" class="lab-button" id="labClear">Hapus riwayat</button>
+    </div>
+    <div class="lab-chart-panel">
+      <label for="labMetric">Grafik metrik</label>
+      <select id="labMetric"><option value="soc">SOC</option><option value="temp">Suhu baterai</option><option value="power">Daya baterai</option>
+        <option value="cpuSpread">Selisih core CPU (root)</option><option value="gpu">GPU busy (root)</option><option value="zram">Rasio ZRAM (root)</option></select>
+      <canvas id="labChart" role="img" aria-label="Grafik riwayat metrik terpilih"></canvas>
+      <div id="labChartSummary" class="lab-summary"></div>
+    </div>
+    <p id="labSummary" class="lab-summary" role="status"></p>
+    <div id="labGrid" class="lab-grid"></div>
+    <p class="lab-note">Sampel dikumpulkan saat dashboard terlihat. Estimasi bergantung pada sensor dan tidak menggantikan pengukuran perangkat keras.</p>
+  </div>
+</section>
 <script src="dashboard-metrics.js"></script>
 <script src="dashboard-insights.js"></script>
+<script src="battery-lab-metrics.js"></script>
+<script src="battery-lab.js"></script>
 </body>
 </html>

@@ -126,7 +126,7 @@ public class TelemetryCollector {
     private final CpuResidency cpuResidency = new CpuResidency();
     private final List<String> cpuTimeLines = new ArrayList<String>();
     private List<CpuResidency.Policy> cpuResidencyResult = Collections.emptyList();
-    private final Map<String, long[]> previousCpuTicks = new HashMap<String, long[]>();
+    private final CpuTickDelta cpuTickDelta = new CpuTickDelta();
     private final List<String> diskLines = new ArrayList<String>();
     private final List<String> ufsHealthLines = new ArrayList<String>();
     private final Map<Integer, String> pkgMap = new HashMap<Integer, String>();
@@ -879,34 +879,12 @@ public class TelemetryCollector {
             JSONArray coreUsage = new JSONArray();
             double usageSum = 0.0;
             int usageCount = 0;
-            for (int i = 0; i < cpuStatLines.size(); i++) {
-                String[] f = cpuStatLines.get(i).trim().split("\\s+");
-                if (f.length < 5) continue;
-                String core = f[0];
-                long[] ticks = new long[f.length - 1];
-                long total = 0L;
-                for (int j = 1; j < f.length; j++) {
-                    try { ticks[j - 1] = Long.parseLong(f[j]); } catch (NumberFormatException ignored) { ticks[j - 1] = 0L; }
-                    total += ticks[j - 1];
-                }
-                long idle = ticks.length > 4 ? ticks[3] + ticks[4] : ticks[3];
-                long[] previous = previousCpuTicks.get(core);
-                JSONObject coreObj = new JSONObject();
-                coreObj.put("name", core);
-                if (previous != null && previous.length >= 4) {
-                    long oldTotal = 0L;
-                    for (int j = 0; j < previous.length; j++) oldTotal += previous[j];
-                    long oldIdle = previous.length > 4 ? previous[3] + previous[4] : previous[3];
-                    long deltaTotal = total - oldTotal;
-                    long deltaIdle = idle - oldIdle;
-                    double pct = deltaTotal > 0L ? (100.0 * (deltaTotal - deltaIdle) / deltaTotal) : -1.0;
-                    coreObj.put("usagePct", Math.max(0.0, Math.min(100.0, pct)));
-                    if (pct >= 0.0) { usageSum += pct; usageCount++; }
-                } else {
-                    coreObj.put("usagePct", -1.0);
-                }
-                coreUsage.put(coreObj);
-                previousCpuTicks.put(core, ticks);
+            for (CpuTickDelta.Core core : cpuTickDelta.update(cpuStatLines)) {
+                JSONObject item = new JSONObject();
+                item.put("name", core.name);
+                item.put("usagePct", core.usage);
+                coreUsage.put(item);
+                if (core.usage >= 0) { usageSum += core.usage; usageCount++; }
             }
             hw.put("cpuCoreUsage", coreUsage);
             hw.put("cpuUsageAvg", usageCount > 0 ? usageSum / usageCount : -1.0);
@@ -921,17 +899,19 @@ public class TelemetryCollector {
                 double gCurMhz = gc > 1000000 ? gc / 1000000.0 : (gc > 1000 ? gc / 1000.0 : gc);
                 double gMaxMhz = gm > 1000000 ? gm / 1000000.0 : (gm > 1000 ? gm / 1000.0 : gm);
                 double busyPct = 0.0;
+                boolean busyReady = false;
                 if (gf.length > 2) {
                     String[] bp = gf[2].trim().split("\\s+");
                     if (bp.length >= 2) {
                         double b0 = parseNum(bp[0]);
                         double b1 = parseNum(bp[1]);
-                        if (b1 > 0) busyPct = (b0 / b1) * 100.0;
+                        if (b1 > 0) { busyPct = (b0 / b1) * 100.0; busyReady = true; }
                     }
                 }
                 gpu.put("curMhz", gCurMhz);
                 gpu.put("maxMhz", gMaxMhz);
                 gpu.put("busyPct", busyPct);
+                gpu.put("busyReady", busyReady);
                 gpu.put("gov", gf.length > 3 ? gf[3] : "");
             }
             hw.put("gpu", gpu);
