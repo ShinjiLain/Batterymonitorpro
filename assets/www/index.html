@@ -472,17 +472,18 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
     <div id="gamingLab" class="card c-purple"></div>
     <div id="perfSessionLab" class="card c-purple"></div>
     <div class="card c-purple">
-      <div class="card-h"><span>Shizuku / Sui Access Center</span><span id="shizukuBadge" class="pill">CHECK</span></div>
+      <div class="card-h"><span>Shizuku / Sui Integration <small style="color:var(--mut);font-weight:400">(Opsional)</small></span><span id="shizukuBadge" class="pill">OFF</span></div>
       <div class="card-b">
-        <div id="shizukuStatus" style="font-size:11px;color:var(--mut)">Memeriksa Binder Shizuku...</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px">
-          <button class="sbtn cyan" onclick="refreshShizukuStatus()">Refresh</button>
+        <div id="shizukuStatus" style="font-size:11px;color:var(--mut)">Integrasi Shizuku nonaktif. Aplikasi tetap menggunakan jalur root Magisk/KernelSU seperti biasa.</div>
+        <button id="shizukuToggleBtn" class="sbtn cyan" style="margin-top:9px" onclick="toggleShizukuIntegration()">Aktifkan integrasi Shizuku</button>
+        <div id="shizukuActions" style="display:none;gap:6px;flex-wrap:wrap;margin-top:9px">
+          <button class="sbtn cyan" onclick="refreshShizukuStatus()">Refresh status</button>
           <button class="sbtn" onclick="requestShizukuAccess()">Minta izin</button>
           <button class="sbtn" onclick="runShizukuDiagnostics()">Diagnostik</button>
           <button class="sbtn" onclick="openShizukuDownload()">Unduh Shizuku</button>
         </div>
         <pre id="shizukuDiagnostics" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;color:var(--mut);margin:8px 0 0"></pre>
-        <div style="font-size:10px;color:var(--mut);margin-top:6px">UID 2000 adalah shell ADB, bukan root. Akses Shizuku tidak otomatis menggantikan seluruh kontrol root Magisk/KernelSU.</div>
+        <div style="font-size:10px;color:var(--mut);margin-top:6px">Aktifkan hanya pada perangkat yang menjalankan Shizuku/Sui. UID 2000 adalah ADB shell, bukan root. Fitur yang membutuhkan hak root tetap memakai Magisk/KernelSU.</div>
       </div>
     </div>
     <div class="card c-blue">
@@ -895,19 +896,38 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
     AndroidBridge.configureBatteryAlarms(enabled,low,high,temp);
   };
 
+  window.__bmpShizukuEnabled=false;
   window.onShizukuStatus=function(d){
     if(!d)return;
-    var badge=$("shizukuBadge"),box=$("shizukuStatus");
-    if(badge){badge.textContent=d.granted?"GRANTED":(d.available?"NO PERMISSION":"OFFLINE");badge.className="pill "+(d.granted?"ok":(d.available?"warn":""));}
+    var enabled=!!d.enabled;
+    window.__bmpShizukuEnabled=enabled;
+    var badge=$("shizukuBadge"),box=$("shizukuStatus"),toggle=$("shizukuToggleBtn"),actions=$("shizukuActions");
+    if(toggle)toggle.textContent=enabled?"Nonaktifkan integrasi Shizuku":"Aktifkan integrasi Shizuku";
+    if(actions)actions.style.display=enabled?"flex":"none";
+    if(!enabled){
+      if(badge){badge.textContent="OFF";badge.className="pill";}
+      if(box)box.textContent=d.message||"Integrasi Shizuku nonaktif. Magisk/KernelSU tetap menjadi jalur root utama.";
+      if($("shizukuDiagnostics"))$("shizukuDiagnostics").textContent="";
+      return;
+    }
+    if(badge){badge.textContent=d.granted?(d.uid===0?"ROOT":"GRANTED"):(d.available?"NO PERMISSION":"OFFLINE");badge.className="pill "+(d.granted?"ok":(d.available?"warn":""));}
     if(box)box.innerHTML="<b>"+esc(d.identity||"Tidak tersedia")+"</b><br>"+esc(d.message||"")+(d.uid!==undefined?"<br>UID: "+esc(d.uid):"");
   };
-  window.refreshShizukuStatus=function(){if(hasBridge)AndroidBridge.getShizukuStatus();};
+  window.toggleShizukuIntegration=function(){
+    if(!hasBridge){toast("Integrasi Shizuku tersedia di APK Android.");return;}
+    AndroidBridge.setShizukuEnabled(!window.__bmpShizukuEnabled);
+  };
+  window.refreshShizukuStatus=function(){if(hasBridge&&window.__bmpShizukuEnabled)AndroidBridge.getShizukuStatus();};
   window.requestShizukuAccess=function(){if(hasBridge)AndroidBridge.requestShizukuPermission();else toast("Shizuku hanya tersedia di APK Android.");};
   window.runShizukuDiagnostics=function(){if(hasBridge){$("shizukuDiagnostics").textContent="Menjalankan perintah read-only...";AndroidBridge.runShizukuDiagnostics();}};
   window.openShizukuDownload=function(){if(hasBridge)AndroidBridge.openShizukuDownload();};
   window.onShizukuDiagnostics=function(d){
     if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){d={error:d};}}
-    $("shizukuDiagnostics").textContent=d.ok?(d.identity+"\n"+d.output+"\n"+d.scope):(d.error||"Diagnostik gagal.");
+    if(d.ok){
+      $("shizukuDiagnostics").textContent=(d.identity||"Status tersedia")+" · UID "+d.uid+"\nAndroid "+(d.androidRelease||"--")+" / API "+(d.sdk||"--")+"\n"+(d.scope||"Diagnostik read-only selesai.");
+    }else{
+      $("shizukuDiagnostics").textContent=d.error||d.message||"Diagnostik gagal.";
+    }
   };
 
   window.scanDualCells=function(){if(hasBridge){$("dualCellResult").textContent="Memindai node tegangan cell melalui root...";AndroidBridge.scanDualCells();}else toast("Scan dual-cell tersedia di APK Android.");};

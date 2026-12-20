@@ -3,6 +3,7 @@ package com.bh.monitor;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import org.json.JSONObject;
 import rikka.shizuku.Shizuku;
 
@@ -13,6 +14,8 @@ import java.lang.ref.WeakReference;
 /** Optional Shizuku/Sui integration. ADB identity is never represented as root. */
 public final class ShizukuIntegration {
     public static final int REQUEST_CODE = 0xB356;
+    private static final String PREFS = "bmp_optional_integrations";
+    private static final String KEY_SHIZUKU_ENABLED = "shizuku_enabled";
     private static WeakReference<Activity> activityRef = new WeakReference<>(null);
     private static Runnable callback;
     private static boolean listenerRegistered;
@@ -31,7 +34,32 @@ public final class ShizukuIntegration {
 
     private ShizukuIntegration() {}
 
+    /** Shizuku is strictly opt-in. Default is disabled and no binder is queried. */
+    public static boolean isEnabled(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHIZUKU_ENABLED, false);
+    }
+
+    public static boolean setEnabled(Context context, boolean enabled) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_SHIZUKU_ENABLED, enabled).commit();
+    }
+
+    private static JSONObject disabledStatus() {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("enabled", false);
+            out.put("available", false);
+            out.put("granted", false);
+            out.put("uid", -1);
+            out.put("identity", "Nonaktif");
+            out.put("message", "Integrasi Shizuku opsional sedang nonaktif. Root Magisk/KernelSU tetap menjadi jalur utama aplikasi.");
+        } catch (Exception ignored) {}
+        return out;
+    }
+
     public static synchronized void register(Activity activity, Runnable onChanged) {
+        if (!isEnabled(activity)) return;
         activityRef = new WeakReference<>(activity);
         callback = onChanged;
         if (!listenerRegistered) {
@@ -58,11 +86,13 @@ public final class ShizukuIntegration {
     }
 
     public static JSONObject status(Context context) {
+        if (!isEnabled(context)) return disabledStatus();
         JSONObject out = new JSONObject();
         try {
             boolean alive = Shizuku.pingBinder();
             boolean granted = alive && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
             int uid = granted ? Shizuku.getUid() : -1;
+            out.put("enabled", true);
             out.put("available", alive);
             out.put("granted", granted);
             out.put("uid", uid);
@@ -71,6 +101,7 @@ public final class ShizukuIntegration {
                     : (granted ? "Binder aktif dan izin diberikan." : "Binder aktif; izin Battery Monitor Pro belum diberikan."));
         } catch (Throwable error) {
             try {
+                out.put("enabled", true);
                 out.put("available", false);
                 out.put("granted", false);
                 out.put("uid", -1);
@@ -81,7 +112,8 @@ public final class ShizukuIntegration {
         return out;
     }
 
-    public static String requestPermission() {
+    public static String requestPermission(Context context) {
+        if (!isEnabled(context)) return "SHIZUKU_INTEGRATION_DISABLED";
         try {
             if (!Shizuku.pingBinder()) return "SHIZUKU_NOT_RUNNING";
             if (Shizuku.isPreV11()) return "SERVER_VERSION_UNSUPPORTED";
@@ -94,12 +126,14 @@ public final class ShizukuIntegration {
     }
 
     public static String runDiagnostics(Context context) {
+        if (!isEnabled(context)) return disabledStatus().toString();
         JSONObject result = new JSONObject();
         try {
             boolean alive = Shizuku.pingBinder();
             boolean granted = alive && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
             int uid = granted ? Shizuku.getUid() : -1;
             result.put("ok", alive && granted);
+            result.put("enabled", true);
             result.put("available", alive);
             result.put("permissionGranted", granted);
             result.put("uid", uid);
