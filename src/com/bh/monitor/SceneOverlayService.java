@@ -146,7 +146,7 @@ public class SceneOverlayService extends Service {
     private int hudStyle = 0;
     private TextView btnStyleRef;
     private final SceneStyleOverlay.Host styleHost = new SceneStyleOverlay.Host() {
-        @Override public void onNext() { setHudStyle(hudStyle >= 5 ? 0 : hudStyle + 1); }
+        @Override public void onNext() { setHudStyle(hudStyle % 3 + 1); }
         @Override public void onClassic() { setHudStyle(0); }
     };
     private android.widget.TextView btnCloseRef, btnGraphRef, btnAlphaRef, btnResizeRef, btnLockRef;
@@ -227,10 +227,15 @@ public class SceneOverlayService extends Service {
         hudAlphaStep = Math.max(1, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
         hudAlpha = hudAlphaStep / 10.0f;
         hudMode = Math.max(MODE_FULL, Math.min(MODE_BUBBLE, hudLayoutPrefs.getInt("hud_mode", MODE_FULL)));
-        // Always start a fresh HUD session with the original Scene layout.
-        // The selected alternate style is session-only; it is not restored after service restart.
-        hudStyle = 0;
-        hudLayoutPrefs.edit().putInt("hud_style", 0).apply();
+        int storedStyle = hudLayoutPrefs.getInt("hud_style", 0);
+        boolean styleFamilyV2 = hudLayoutPrefs.getBoolean("style_family_v2", false);
+        // Migrate values saved by the temporary five-style family back to the
+        // original BAR/CARD/DOCK indices. STRIPBAR/MODERN fall back to SCENE.
+        hudStyle = styleFamilyV2
+                ? (storedStyle == 3 ? 1 : (storedStyle == 4 ? 2 : (storedStyle == 5 ? 3 : 0)))
+                : Math.max(0, Math.min(3, storedStyle));
+        hudLayoutPrefs.edit().putBoolean("style_family_v2", false)
+                .putInt("hud_style", hudStyle).apply();
         graphVisible = hudLayoutPrefs.getBoolean("graph_visible", true);
         resolveMaterialYouColors();
         createChannel();
@@ -428,7 +433,7 @@ public class SceneOverlayService extends Service {
             @Override public void onClick(View v) { toggleSessionRecord(); }
         });
         if (btnStyleRef != null) btnStyleRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setHudStyle(hudStyle >= 5 ? 0 : hudStyle + 1); }
+            @Override public void onClick(View v) { setHudStyle(1); }
         });
         if (btnAlphaRef != null) btnAlphaRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -515,7 +520,6 @@ public class SceneOverlayService extends Service {
         if (rowHudAlphaSettings != null) rowHudAlphaSettings.setVisibility(View.GONE);
         refreshAudioControls();
         syncModeButtonLabel();
-        syncStyleButtonLabel();
         updateRecordButtonUi();
         updateControlsUi();
     }
@@ -531,7 +535,6 @@ public class SceneOverlayService extends Service {
             btnLockRef.setText(locked ? "LOCKED · POSITION FIXED" : "UNLOCKED · DRAG ENABLED");
             applyMaterialButton(btnLockRef);
         }
-        if (styleOverlay != null) styleOverlay.setLocked(locked);
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putBoolean("hud_locked", locked).apply();
         saveHudLayout();
         applyHudModeVisibility();
@@ -1686,15 +1689,6 @@ public class SceneOverlayService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        Intent back = new Intent(this, SceneOverlayService.class);
-        back.setAction(ACTION_SET_STYLE);
-        back.putExtra(EXTRA_STYLE, 0);
-        android.app.PendingIntent pi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? android.app.PendingIntent.getForegroundService(this, 4044, back,
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE)
-                : android.app.PendingIntent.getService(this, 4044, back, android.app.PendingIntent.FLAG_UPDATE_CURRENT);
-        b.addAction(new Notification.Action.Builder(
-                android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_launcher), "HUD awal", pi).build());
         return b.setContentTitle("Battery Monitor Pro v1.4.0")
                 .setContentText(text)
                 .setSmallIcon(R.drawable.ic_launcher)
@@ -1702,39 +1696,18 @@ public class SceneOverlayService extends Service {
     }
 
     private void setHudStyle(int s) {
-        hudStyle = (s < 0 || s > 5) ? 0 : s;
+        hudStyle = (s < 0 || s > 3) ? 0 : s;
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", hudStyle).apply();
-        syncStyleButtonLabel();
         if (hudStyle == 0) {
             if (styleOverlay != null) styleOverlay.hide();
-            if (hudMode == MODE_BUBBLE) {
-                if (hudView != null) hudView.setVisibility(View.GONE);
-                showBubble();
-            } else {
-                removeBubbleSafe();
-                if (hudView != null) hudView.setVisibility(View.VISIBLE);
-                applyHudModeVisibility();
-            }
+            if (hudMode == MODE_BUBBLE) showBubble();
+            else if (hudView != null) hudView.setVisibility(View.VISIBLE);
             return;
         }
         removeBubbleSafe();
         if (hudView != null) hudView.setVisibility(View.GONE);
         if (styleOverlay == null) styleOverlay = new SceneStyleOverlay(this, wm, styleHost);
-        styleOverlay.setLocked(hudLocked);
         styleOverlay.show(hudStyle);
-        if (!styleOverlay.isShowing()) {
-            hudStyle = 0;
-            if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", 0).apply();
-            if (hudMode == MODE_BUBBLE) {
-                if (hudView != null) hudView.setVisibility(View.GONE);
-                showBubble();
-            } else {
-                if (hudView != null) hudView.setVisibility(View.VISIBLE);
-                applyHudModeVisibility();
-            }
-            uiToast("Style HUD tidak dapat dipasang. Kembali ke HUD utama.");
-            syncStyleButtonLabel();
-        }
     }
 
     private void pushStyleSample(HudSample s) {
@@ -1744,16 +1717,16 @@ public class SceneOverlayService extends Service {
     }
 
     private void ensureStyleButton() {
-        // STYLE is a stable XML control; rebind defensively if the HUD view was recreated.
         if (btnStyleRef == null && hudView != null) {
             btnStyleRef = hudView.findViewById(R.id.btn_hud_style);
-            if (btnStyleRef != null) {
-                btnStyleRef.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { setHudStyle(hudStyle == 0 ? 1 : (hudStyle >= 5 ? 0 : hudStyle + 1)); }
-                });
-            }
         }
-        syncStyleButtonLabel();
+        if (btnStyleRef != null) {
+            btnStyleRef.setText("STYLE");
+            btnStyleRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { setHudStyle(1); }
+            });
+            applyMaterialButton(btnStyleRef);
+        }
     }
 
     private void removeOverlaySafe() {
@@ -2009,18 +1982,6 @@ public class SceneOverlayService extends Service {
                 : hudMode == MODE_MINI ? "STRIP"
                 : hudMode == MODE_STRIP ? "BUBBLE" : "FULL";
         btnModeRef.setText(label);
-    }
-
-    private void syncStyleButtonLabel() {
-        if (btnStyleRef == null) return;
-        String label = hudStyle == 0 ? "SCENE"
-                : hudStyle == 1 ? "STRIPBAR"
-                : hudStyle == 2 ? "MODERN"
-                : hudStyle == 3 ? "BAR"
-                : hudStyle == 4 ? "CARD" : "DOCK";
-        if (label.contentEquals(btnStyleRef.getText())) return;
-        btnStyleRef.setText(label);
-        applyMaterialButton(btnStyleRef);
     }
 
     private void cycleHudMode() {
