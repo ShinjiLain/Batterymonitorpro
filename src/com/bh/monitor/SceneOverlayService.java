@@ -1629,7 +1629,8 @@ public class SceneOverlayService extends Service {
         final boolean heldCopy = limitHeld;
         final String limNode = limitNode, limAllow = limitAllow;
         chargeLimit = 0;
-        shell = null;
+        // Keep the shared root-shell reference alive until in-flight telemetry/REC
+        // work has drained from the single-thread worker.
         hudExecutor.shutdown();
         overlayAttached = false;
         saveHudLayout();
@@ -1657,6 +1658,7 @@ public class SceneOverlayService extends Service {
                         }
                     } catch (Exception ignored) {
                     } finally {
+                        if (shell == shellRef) shell = null;
                         try { shellRef.disconnect(); } catch (Exception ignored) {}
                     }
                 }
