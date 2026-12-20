@@ -587,6 +587,19 @@ public class SceneOverlayService extends Service {
         materialOnSurface = systemMaterialColor("system_neutral1_100", 0xFFE0E7FF);
     }
 
+    private void clampHudSize() {
+        if (params == null) return;
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int minW = dpPx(210), minH = dpPx(120);
+        int maxW = Math.max(minW, sw - dpPx(16));
+        int maxH = Math.max(minH, (int) (sh * 0.72f));
+        int width = params.width > 0 ? params.width : (hudView != null ? hudView.getWidth() : minW);
+        int height = params.height > 0 ? params.height : (hudView != null ? hudView.getHeight() : minH);
+        params.width = Math.max(minW, Math.min(maxW, width));
+        params.height = Math.max(minH, Math.min(maxH, height));
+    }
+
     private void clampHudPosition() {
         if (params == null || hudView == null) return;
         int sw = getResources().getDisplayMetrics().widthPixels;
@@ -604,7 +617,12 @@ public class SceneOverlayService extends Service {
         int width = params.width > 0 ? params.width : (hudView != null ? hudView.getWidth() : 0);
         int height = params.height > 0 ? params.height : (hudView != null ? hudView.getHeight() : 0);
         hudLayoutPrefs.edit().putInt("x", params.x).putInt("y", params.y)
-                .putInt("width", width).putInt("height", height).apply();
+                .putInt("width", width).putInt("height", height)
+                .putInt("opacity_step", hudAlphaStep)
+                .putBoolean("hud_locked", hudLocked)
+                .putInt("hud_mode", hudMode)
+                .putBoolean("graph_visible", graphVisible)
+                .apply();
     }
 
     private void attachPinchResizeListener(View target) {
@@ -612,13 +630,13 @@ public class SceneOverlayService extends Service {
         final android.view.ScaleGestureDetector detector = new android.view.ScaleGestureDetector(this,
                 new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override public boolean onScale(android.view.ScaleGestureDetector d) {
-                        if (params == null || wm == null || hudView == null) return false;
+                        if (hudLocked || params == null || wm == null || hudView == null) return false;
                         int sw = getResources().getDisplayMetrics().widthPixels;
                         int sh = getResources().getDisplayMetrics().heightPixels;
                         int baseW = params.width > 0 ? params.width : hudView.getWidth();
                         int baseH = params.height > 0 ? params.height : hudView.getHeight();
-                        int minW = dpPx(190), maxW = Math.max(minW, sw - dpPx(24));
-                        int minH = dpPx(64), maxH = Math.max(minH, (int)(sh * 0.65f));
+                        int minW = dpPx(210), maxW = Math.max(minW, sw - dpPx(16));
+                        int minH = dpPx(120), maxH = Math.max(minH, (int) (sh * 0.72f));
                         params.width = Math.max(minW, Math.min(maxW, Math.round(baseW * d.getScaleFactor())));
                         params.height = Math.max(minH, Math.min(maxH, Math.round(baseH * d.getScaleFactor())));
                         clampHudPosition();
@@ -629,8 +647,8 @@ public class SceneOverlayService extends Service {
         target.setOnTouchListener(new View.OnTouchListener() {
             private float lastX, lastY;
             @Override public boolean onTouch(View v, MotionEvent event) {
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
                 detector.onTouchEvent(event);
-                if (params == null || wm == null || hudView == null) return false;
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         lastX = event.getRawX(); lastY = event.getRawY();
@@ -640,9 +658,8 @@ public class SceneOverlayService extends Service {
                     case MotionEvent.ACTION_MOVE:
                         if (event.getPointerCount() == 1 && !detector.isInProgress()) {
                             float x = event.getRawX(), y = event.getRawY();
-                            float dx = x - lastX, dy = y - lastY;
-                            params.x += Math.round(dx);
-                            params.y += Math.round(dy);
+                            params.x += Math.round(x - lastX);
+                            params.y += Math.round(y - lastY);
                             clampHudPosition();
                             lastX = x; lastY = y;
                             try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
@@ -651,6 +668,7 @@ public class SceneOverlayService extends Service {
                     case MotionEvent.ACTION_POINTER_UP:
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        clampHudPosition();
                         saveHudLayout();
                         return true;
                 }
@@ -691,47 +709,66 @@ public class SceneOverlayService extends Service {
     }
 
     private void applyHudTheme() {
-        if (tvTitle != null) tvTitle.setText(cleanTheme ? "CLEAN METER" : "SCENE v1.5");
+        if (tvTitle != null) tvTitle.setText(cleanTheme ? "CLEAN PERFORMANCE HUD" : "SCENE PERFORMANCE HUD");
         if (btnThemeRef != null) btnThemeRef.setText(cleanTheme ? "CLASSIC" : "CLEAN");
-        int visibility = cleanTheme ? View.GONE : View.VISIBLE;
-        if (btn60 != null) btn60.setVisibility(visibility);
-        if (btn90 != null) btn90.setVisibility(visibility);
-        if (btn120 != null) btn120.setVisibility(visibility);
-        if (btn500 != null) btn500.setVisibility(visibility);
-        if (btnLockRef != null) btnLockRef.setVisibility(visibility);
-        if (btnRebootRef != null) btnRebootRef.setVisibility(visibility);
-        if (btnShutdownRef != null) btnShutdownRef.setVisibility(visibility);
-        if (btnSilentRef != null) btnSilentRef.setVisibility(visibility);
-        if (btnDndRef != null) btnDndRef.setVisibility(visibility);
-        if (alphaSliderRef != null) alphaSliderRef.setVisibility(visibility);
-        if (btnGraphRef != null) btnGraphRef.setText(cleanTheme ? "GRAPH" : (graphVisible ? "GRAPH ON" : "GRAPH OFF"));
-        if (tvHud != null) tvHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, cleanTheme ? 12f : 10f);
+        if (tvHud != null) tvHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, cleanTheme ? 12f : 10.5f);
+        applyHudModeVisibility();
         applyCardPolish();
     }
 
     private void attachResizeListener(View handle) {
-        handle.setOnTouchListener(new View.OnTouchListener(){ int startW,startH; float sx,sy; public boolean onTouch(View v,MotionEvent e){ if(params==null||wm==null||hudView==null)return false; if(e.getActionMasked()==MotionEvent.ACTION_DOWN){startW=hudView.getWidth();startH=hudView.getHeight();sx=e.getRawX();sy=e.getRawY();return true;} if(e.getActionMasked()==MotionEvent.ACTION_MOVE){int w=Math.max(dpPx(180),startW+Math.round(e.getRawX()-sx));int h=Math.max(dpPx(54),startH+Math.round(e.getRawY()-sy));params.width=w;params.height=h;try{wm.updateViewLayout(hudView,params);}catch(Exception ignored){}return true;}return true;} });
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private int startW, startH; private float sx, sy;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    startW = hudView.getWidth(); startH = hudView.getHeight();
+                    sx = e.getRawX(); sy = e.getRawY(); return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    params.width = startW + Math.round(e.getRawX() - sx);
+                    params.height = startH + Math.round(e.getRawY() - sy);
+                    clampHudSize(); clampHudPosition();
+                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                    return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    saveHudLayout(); return true;
+                }
+                return true;
+            }
+        });
     }
-
 
     private void attachEdgeResizeListener(View handle, final boolean fromLeft) {
         handle.setOnTouchListener(new View.OnTouchListener() {
             private float downX; private int startWidth, startX;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (params == null || wm == null || hudView == null) return false;
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { downX=e.getRawX(); startWidth=Math.max(dpPx(180),hudView.getWidth()); startX=params.x; return true; }
-                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                    int dx=Math.round(e.getRawX()-downX); int maxW=Math.max(dpPx(180),getResources().getDisplayMetrics().widthPixels-24);
-                    int width=fromLeft?startWidth-dx:startWidth+dx; width=Math.max(dpPx(180),Math.min(maxW,width)); params.width=width;
-                    if(fromLeft) params.x=startX+startWidth-width;
-                    clampHudPosition();
-                    try { wm.updateViewLayout(hudView,params); } catch(Exception ignored) {} return true;
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    downX = e.getRawX();
+                    startWidth = Math.max(dpPx(210), hudView.getWidth());
+                    startX = params.x;
+                    return true;
                 }
-                if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){saveHudLayout();return true;}
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    int dx = Math.round(e.getRawX() - downX);
+                    int maxW = Math.max(dpPx(210), getResources().getDisplayMetrics().widthPixels - dpPx(16));
+                    int width = fromLeft ? startWidth - dx : startWidth + dx;
+                    params.width = Math.max(dpPx(210), Math.min(maxW, width));
+                    if (fromLeft) params.x = startX + startWidth - params.width;
+                    clampHudSize(); clampHudPosition();
+                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                    return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    saveHudLayout(); return true;
+                }
                 return true;
             }
         });
     }
+
     private boolean hasNotificationPolicyAccess() {
         if (Build.VERSION.SDK_INT < 23) return true;
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
@@ -753,22 +790,26 @@ public class SceneOverlayService extends Service {
         handle.setOnTouchListener(new View.OnTouchListener() {
             private float downY; private int startHeight, startY;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (params == null || wm == null || hudView == null) return false;
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    downY=e.getRawY(); startHeight=Math.max(dpPx(64),hudView.getHeight()); startY=params.y; return true;
-                }
-                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                    int dy=Math.round(e.getRawY()-downY);
-                    int maxH=Math.max(dpPx(64),(int)(getResources().getDisplayMetrics().heightPixels*0.65f));
-                    int height=fromTop?startHeight-dy:startHeight+dy;
-                    height=Math.max(dpPx(64),Math.min(maxH,height));
-                    params.height=height;
-                    if(fromTop) params.y=startY+startHeight-height;
-                    clampHudPosition();
-                    try { wm.updateViewLayout(hudView,params); } catch(Exception ignored) {}
+                    downY = e.getRawY();
+                    startHeight = Math.max(dpPx(120), hudView.getHeight());
+                    startY = params.y;
                     return true;
                 }
-                if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){saveHudLayout();return true;}
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    int dy = Math.round(e.getRawY() - downY);
+                    int maxH = Math.max(dpPx(120), (int) (getResources().getDisplayMetrics().heightPixels * 0.72f));
+                    params.height = Math.max(dpPx(120), Math.min(maxH,
+                            fromTop ? startHeight - dy : startHeight + dy));
+                    if (fromTop) params.y = startY + startHeight - params.height;
+                    clampHudSize(); clampHudPosition();
+                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                    return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    saveHudLayout(); return true;
+                }
                 return true;
             }
         });
@@ -951,30 +992,26 @@ public class SceneOverlayService extends Service {
         dragTarget.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downRawX, downRawY;
-            private boolean moved;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (hudView == null || wm == null || params == null) return false;
+                if (hudLocked || hudView == null || wm == null || params == null) return false;
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         startX = params.x; startY = params.y;
                         downRawX = e.getRawX(); downRawY = e.getRawY();
-                        moved = false; return true;
+                        return true;
                     case MotionEvent.ACTION_MOVE:
-                        int dx = Math.round(e.getRawX() - downRawX);
-                        int dy = Math.round(e.getRawY() - downRawY);
-                        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
-                        int sw = getResources().getDisplayMetrics().widthPixels;
-                        int sh = getResources().getDisplayMetrics().heightPixels;
-                        params.x = startX + dx;
-                        params.y = startY + dy;
+                        params.x = startX + Math.round(e.getRawX() - downRawX);
+                        params.y = startY + Math.round(e.getRawY() - downRawY);
                         clampHudPosition();
-                        try { wm.updateViewLayout(hudView, params); } catch (IllegalArgumentException | IllegalStateException ignored) {}
+                        try { wm.updateViewLayout(hudView, params); }
+                        catch (IllegalArgumentException | IllegalStateException ignored) {}
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         saveHudLayout();
                         return true;
-                    default: return false;
+                    default:
+                        return false;
                 }
             }
         });
