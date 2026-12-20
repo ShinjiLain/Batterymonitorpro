@@ -138,6 +138,10 @@ for required in (
     "int actualHz = getCurrentDisplayRefreshRate();",
     "Layar berhasil berpindah ke ",
     "settingsVerified",
+    "settings put secure user_refresh_rate 1;",
+    '"settings put secure miui_refresh_rate " + target',
+    "private String restoreSecureRefreshSettingCommand",
+    "secure_backup",
 ):
     if required not in hud_service:
         fail(f"Refresh-rate active-mode verification is incomplete: {required}")
