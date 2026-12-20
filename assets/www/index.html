@@ -1926,6 +1926,7 @@ window.scanRootTuning = function(){
   };
   window.toggleTouchBoost=function(){
     if(!hasBridge||!AndroidBridge.setTouch500Hz){toast("Touch boost memerlukan APK Android.");return;}
+    if(state.touchPending){toast("Touch Write masih memproses permintaan sebelumnya.");return;}
     state.touchRequested=!state.touchRequested;state.touchPending=true;updateTouchBoostLabel();
     AndroidBridge.setTouch500Hz(state.touchRequested);
     toast("Touch Write sedang berjalan; menunggu hasil baca-balik driver.");
