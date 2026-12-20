@@ -335,3 +335,23 @@ for asset in ("root-studio.js", "root-studio.css"):
 for relative in ("src/com/bh/monitor/RootControlCenter.java", "tests/root-studio.test.js", "docs/root-studio.md"):
     if not (ROOT / relative).is_file():
         fail(f"Root Studio file missing: {relative}")
+
+# Each refresh tile must have its own monochrome icon.
+refresh_icons = set()
+for hz in (60, 90, 120):
+    name = f".RefreshRateTiles$Hz{hz}"
+    service = next((s for s in manifest.findall("./application/service")
+                    if s.get(ANDROID + "name") == name), None)
+    expected = f"@drawable/ic_tile_hz{hz}"
+    if service is None or service.get(ANDROID + "icon") != expected:
+        fail(f"Refresh tile icon is missing or incorrect: {name}")
+    icon_path = ROOT / f"res/drawable/ic_tile_hz{hz}.xml"
+    try:
+        icon = ET.parse(icon_path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        fail(f"Cannot parse refresh tile icon {hz}: {exc}")
+    if icon.tag != "vector":
+        fail(f"Refresh tile icon must be a vector: {hz}")
+    refresh_icons.add(ET.tostring(icon))
+if len(refresh_icons) != 3:
+    fail("Refresh tile icons must be distinct")
