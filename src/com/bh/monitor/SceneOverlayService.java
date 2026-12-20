@@ -1632,11 +1632,15 @@ public class SceneOverlayService extends Service {
                 ? manager.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
         if (display == null) return false;
         android.view.Display.Mode[] modes = display.getSupportedModes();
-        if (modes == null) return false;
-        for (android.view.Display.Mode mode : modes) {
-            if (Math.round(mode.getRefreshRate()) == hz) return true;
+        if (modes != null) {
+            for (android.view.Display.Mode mode : modes) {
+                if (Math.round(mode.getRefreshRate()) == hz) return true;
+            }
         }
-        return false;
+        // Xiaomi's display policy may expose vendor-selectable rates that are
+        // not listed as standalone framework Display.Mode entries.
+        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
+        return manufacturer.toLowerCase(Locale.US).contains("xiaomi");
     }
 
     private int getCurrentDisplayRefreshRate() {
@@ -1810,14 +1814,19 @@ public class SceneOverlayService extends Service {
                             "settings put system peak_refresh_rate " + target + ".0; "
                                     + "settings put system min_refresh_rate " + target + ".0; "
                                     + "sleep 0.15; "
-                                    + "printf 'BH_RR=%s|%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\" "
+                                    + "printf 'BH_RR=%s|%s|%s|%s\\n' "
+                                    + "\"$(settings get secure user_refresh_rate 2>/dev/null)\" "
+                                    + "\"$(settings get secure miui_refresh_rate 2>/dev/null)\" "
+                                    + "\"$(settings get system peak_refresh_rate 2>/dev/null)\" "
                                     + "\"$(settings get system min_refresh_rate 2>/dev/null)\"",
                             2500L);
                     String values = extractAfterPrefix(out, "BH_RR=");
                     String[] pair = values.split("\\|", -1);
-                    final boolean settingsVerified = pair.length == 2
-                            && Math.abs(parseDouble(pair[0]) - target) < 0.5d
-                            && Math.abs(parseDouble(pair[1]) - target) < 0.5d;
+                    final boolean settingsVerified = pair.length == 4
+                            && "1".equals(pair[0].trim())
+                            && Math.abs(parseDouble(pair[1]) - target) < 0.5d
+                            && Math.abs(parseDouble(pair[2]) - target) < 0.5d
+                            && Math.abs(parseDouble(pair[3]) - target) < 0.5d;
                     handler.post(new Runnable() {
                         @Override public void run() {
                             if (destroyed) return;
