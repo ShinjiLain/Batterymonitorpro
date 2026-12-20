@@ -1601,14 +1601,18 @@ public class SceneOverlayService extends Service {
     private void removeOverlaySafe() {
         if (hudView != null && wm != null) {
             try { wm.removeView(hudView); } catch (Exception ignored) {}
-            hudView = null;
         }
+        hudView = null;
     }
 
     @Override
     public void onDestroy() {
         destroyed = true;
         if (styleOverlay != null) styleOverlay.hide();
+        removeBubbleSafe();
+        if (isRecordingSession) {
+            try { stopAndSaveSessionRecord(); } catch (Exception ignored) {}
+        }
         handler.removeCallbacks(pollRunnable);
         final boolean restoreTouch = touch500Enabled && touchModifiedByApp && !cachedTouchNode.isEmpty() && shell != null;
         final String nodeCopy = cachedTouchNode;
@@ -1620,7 +1624,7 @@ public class SceneOverlayService extends Service {
         final String limNode = limitNode, limAllow = limitAllow;
         chargeLimit = 0;
         shell = null;
-        hudExecutor.shutdownNow();
+        hudExecutor.shutdown();
         overlayAttached = false;
         saveHudLayout();
         removeOverlaySafe();
@@ -1629,6 +1633,14 @@ public class SceneOverlayService extends Service {
             Thread cleanup = new Thread(new Runnable() {
                 @Override public void run() {
                     try {
+                        try {
+                            if (!hudExecutor.awaitTermination(10L, java.util.concurrent.TimeUnit.SECONDS)) {
+                                hudExecutor.shutdownNow();
+                            }
+                        } catch (InterruptedException interrupted) {
+                            hudExecutor.shutdownNow();
+                            Thread.currentThread().interrupt();
+                        }
                         if (stopFrameStats) shellRef.exec("dumpsys SurfaceFlinger --timestats -disable 2>/dev/null", 2500L);
                         if (restoreTouch) {
                             String rv = valCopy.isEmpty() ? "0" : cleanPath(valCopy);
@@ -2155,13 +2167,17 @@ public class SceneOverlayService extends Service {
 
     private void applyCardPolish() {
         if (hudView == null) return;
+        int alpha = Math.round(hudAlpha * 255f);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                 new int[]{0xF52B3548, 0xF51E293B, 0xF5263449});
-        int rad = cleanTheme ? dpPx(18) : ((hudMode == MODE_STRIP) ? dpPx(16) : dpPx(13));
-        bg.setCornerRadius(rad);
+        int radius = cleanTheme ? dpPx(18) : (hudMode == MODE_STRIP ? dpPx(16) : dpPx(13));
+        bg.setCornerRadius(radius);
         bg.setStroke(dpPx(1), materialOutline);
+        bg.setAlpha(alpha);
         hudView.setBackground(bg);
+        // Opacity affects surfaces, not labels and telemetry text.
+        hudView.setAlpha(1.0f);
         if (tvTitle != null) {
             tvTitle.setTextColor(materialPrimary);
             tvTitle.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
@@ -2170,6 +2186,7 @@ public class SceneOverlayService extends Service {
             titleBg.setColor(materialContainer);
             titleBg.setCornerRadius(dpPx(8));
             titleBg.setStroke(dpPx(1), materialOutline);
+            titleBg.setAlpha(alpha);
             tvTitle.setBackground(titleBg);
             tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
         }
@@ -2178,6 +2195,7 @@ public class SceneOverlayService extends Service {
             bodyBg.setColor(materialContainer);
             bodyBg.setCornerRadius(dpPx(12));
             bodyBg.setStroke(dpPx(1), materialOutline);
+            bodyBg.setAlpha(alpha);
             tvHud.setBackground(bodyBg);
             tvHud.setPadding(dpPx(10), dpPx(8), dpPx(10), dpPx(8));
             tvHud.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
@@ -2186,8 +2204,11 @@ public class SceneOverlayService extends Service {
             tvHud.setLineSpacing(dpPx(3), 1.04f);
         }
         applyMaterialControls();
-        hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
-        if (btnAlphaRef != null) btnAlphaRef.setText(String.format(Locale.US, "ALPHA %.0f%%", hudAlpha * 100f));
+        hudView.setScaleX(hudScale);
+        hudView.setScaleY(hudScale);
+        if (txtHudAlphaValue != null) txtHudAlphaValue.setText((hudAlphaStep * 10) + "%");
+        if (btnAlphaRef != null && (rowHudAlphaSettings == null || rowHudAlphaSettings.getVisibility() != View.VISIBLE))
+            btnAlphaRef.setText((hudAlphaStep * 10) + "%");
         if (android.os.Build.VERSION.SDK_INT >= 21) hudView.setElevation(dpPx(8));
     }
 
@@ -2211,7 +2232,7 @@ public class SceneOverlayService extends Service {
                 || id == R.id.btn_hud_90 || id == R.id.btn_hud_120) {
             bg = 0xFF153A55; fg = 0xFFB8E6FF; stroke = 0xFF39769A;
         } else if (id == R.id.btn_hud_theme || id == R.id.btn_hud_mini
-                || tv == btnStyleRef) {
+                || id == R.id.btn_hud_style || tv == btnStyleRef) {
             bg = 0xFF382B52; fg = 0xFFE0C7FF; stroke = 0xFF8062B5;
         } else if (id == R.id.btn_hud_resize || id == R.id.btn_hud_alpha) {
             bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096;
@@ -2242,6 +2263,7 @@ public class SceneOverlayService extends Service {
         button.setColor(bg);
         button.setCornerRadius(dpPx(7));
         button.setStroke(dpPx(1), stroke);
+        button.setAlpha(Math.round(hudAlpha * 255f));
         tv.setBackground(button);
         tv.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
         tv.setTextColor(fg);
@@ -2252,9 +2274,10 @@ public class SceneOverlayService extends Service {
         if (hudView == null) return;
         int[] ids = { R.id.btn_hud_60, R.id.btn_hud_90, R.id.btn_hud_120, R.id.btn_hud_500hz,
                 R.id.btn_hud_mini, R.id.btn_hud_theme, R.id.btn_hud_close, R.id.btn_hud_graph,
-                R.id.btn_hud_resize, R.id.btn_hud_alpha, R.id.btn_hud_lock, R.id.btn_hud_reboot,
-                R.id.btn_hud_shutdown, R.id.btn_hud_silent, R.id.btn_hud_dnd, R.id.hud_resize_left,
-                R.id.hud_resize_right, R.id.hud_resize_top, R.id.hud_resize_bottom };
+                R.id.btn_hud_rec, R.id.btn_hud_style, R.id.btn_hud_resize, R.id.btn_hud_alpha,
+                R.id.btn_hud_lock, R.id.btn_hud_reboot, R.id.btn_hud_shutdown, R.id.btn_hud_silent,
+                R.id.btn_hud_dnd, R.id.hud_resize_left, R.id.hud_resize_right,
+                R.id.hud_resize_top, R.id.hud_resize_bottom };
         for (int id : ids) {
             View v = hudView.findViewById(id);
             if (v instanceof TextView) applyMaterialButton((TextView) v);
@@ -2322,15 +2345,29 @@ public class SceneOverlayService extends Service {
         }
     }
 
+    private void updateRecordButtonUi() {
+        if (btnRecRef == null) return;
+        btnRecRef.setText(isRecordingSession ? "■ STOP" : "● REC");
+        btnRecRef.setTextColor(isRecordingSession ? 0xFFFF7185 : 0xFF86EFAC);
+        applyMaterialButton(btnRecRef);
+    }
+
     private void toggleSessionRecord() {
-        if (isRecordingSession) { stopAndSaveSessionRecord(); return; }
+        if (isRecordingSession) {
+            stopAndSaveSessionRecord();
+            updateRecordButtonUi();
+            return;
+        }
         isRecordingSession = true;
-        recStartMs = System.currentTimeMillis(); recLastSampleMs = recStartMs;
+        recStartMs = System.currentTimeMillis();
+        recLastSampleMs = recStartMs;
         recPrimaryPkg = shortPkg(lastPkg);
-        recTotalMahUsed = 0; recTotalWhUsed = 0; recStartTempC = 0; recMaxTempC = 0;
-        recSumCpu = 0; recSumGpu = 0; recSumWatt = 0; recMaxCpu = 0; recMaxGpu = 0; recMaxWatt = 0; recStartSoc = 0;
+        recTotalMahUsed = 0; recTotalWhUsed = 0;
+        recStartTempC = 0; recMaxTempC = 0;
+        recSumCpu = 0; recSumGpu = 0; recSumWatt = 0;
+        recMaxCpu = 0; recMaxGpu = 0; recMaxWatt = 0; recStartSoc = 0;
         synchronized (recPoints) { recPoints.clear(); }
-        if (btnRecRef != null) { btnRecRef.setText("■ STOP"); btnRecRef.setTextColor(0xFFFB7185); }
+        updateRecordButtonUi();
         android.widget.Toast.makeText(this, "REC dimulai: " + recPrimaryPkg, android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -2359,7 +2396,7 @@ public class SceneOverlayService extends Service {
 
     private void stopAndSaveSessionRecord() {
         isRecordingSession = false;
-        if (btnRecRef != null) { btnRecRef.setText("● REC"); btnRecRef.setTextColor(0xFF4ADE80); }
+        updateRecordButtonUi();
         final java.util.List<RecPoint> snap;
         synchronized (recPoints) { snap = new java.util.ArrayList<>(recPoints); }
         if (snap.isEmpty()) {
