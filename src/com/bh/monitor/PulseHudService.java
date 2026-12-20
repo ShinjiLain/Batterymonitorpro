@@ -71,8 +71,13 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
             layout.gravity=Gravity.TOP|Gravity.LEFT;
             x=prefs.getFloat("x",dp(12));y=prefs.getFloat("y",dp(80));
             layout.x=Math.round(x);layout.y=Math.round(y);
-            view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-                if (r-l!=or-ol || b-t!=ob-ot) v.post(()->clamp(true));
+            view.addOnLayoutChangeListener(new android.view.View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(android.view.View v,int l,int t,int r,int b,
+                        int ol,int ot,int or,int ob) {
+                    if (r-l!=or-ol || b-t!=ob-ot) v.post(new Runnable() {
+                        @Override public void run() {clamp(true);}
+                    });
+                }
             });
             wm.addView(view,layout);
             running=true;syncTile();

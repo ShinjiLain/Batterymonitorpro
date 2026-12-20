@@ -54,10 +54,15 @@ final class PulseHudView extends LinearLayout {
             }
         });
         expand=button(showDetails?"−":"+","Tampilkan atau sembunyikan detail");
-        expand.setOnClickListener(v->setExpanded(!expanded,true));
+        expand.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {setExpanded(!expanded,true);}
+        });
         header.addView(expand,new LayoutParams(dp(34),dp(34)));
         TextView close=button("×","Tutup Pulse HUD");
-        close.setOnClickListener(v->host.close());header.addView(close,new LayoutParams(dp(34),dp(34)));
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {host.close();}
+        });
+        header.addView(close,new LayoutParams(dp(34),dp(34)));
         addView(header,new LayoutParams(-1,-2));
         LinearLayout main=row();main.setGravity(Gravity.CENTER_VERTICAL);
         fps=text("--",32,TEXT,true);fps.setIncludeFontPadding(false);

@@ -27,13 +27,19 @@ public final class PulseHudPermissionActivity extends Activity {
         status=new TextView(this);status.setTextColor(0xffb5cadb);status.setTextSize(15);
         status.setPadding(0,dp(12),0,dp(16));root.addView(status);
         grant=new Button(this);root.addView(grant);
-        grant.setOnClickListener(v->{
-            if (Settings.canDrawOverlays(this)) {startPulse();return;}
-            try {startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:"+getPackageName())));}
-            catch (RuntimeException error) {status.setText("Pengaturan overlay tidak tersedia pada perangkat ini.");}
+        grant.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                if (Settings.canDrawOverlays(PulseHudPermissionActivity.this)) {startPulse();return;}
+                try {startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:"+getPackageName())));}
+                catch (RuntimeException error) {status.setText("Pengaturan overlay tidak tersedia pada perangkat ini.");}
+            }
         });
-        Button cancel=new Button(this);cancel.setText("Batal");cancel.setOnClickListener(v->finish());root.addView(cancel);
+        Button cancel=new Button(this);cancel.setText("Batal");
+        cancel.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {finish();}
+        });
+        root.addView(cancel);
         setContentView(root);
     }
     @Override public void onResume() {
