@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     private RootShell shell;
     private RootTuningController tuning;
     private RootControlCenter rootCenter;
+    private ControlStudio controlStudio;
     private ExecutorService studioWorker;
     private ZramController zramController;
     private TelemetryCollector collector;
@@ -315,6 +316,7 @@ public class MainActivity extends Activity {
         shell = new RootShell();
         tuning = new RootTuningController(shell);
         rootCenter = new RootControlCenter(this, shell);
+        controlStudio = new ControlStudio(this);
         studioWorker = Executors.newSingleThreadExecutor();
         zramController = new ZramController(shell);
         collector = new TelemetryCollector(shell);
@@ -650,7 +652,51 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void runControlStudio(final boolean root, final String action, final String id, final String value) {
+        if (studioWorker == null || studioWorker.isShutdown()) return;
+        studioWorker.execute(new Runnable() {
+            @Override public void run() {
+                JSONObject result;
+                try {
+                    if (root) {
+                        if ("scan".equals(action)) result = rootCenter.scan();
+                        else if ("apply".equals(action)) result = rootCenter.apply(id, value);
+                        else result = rootCenter.restore(id);
+                    } else {
+                        if ("scan".equals(action)) result = controlStudio.scan();
+                        else if ("apply".equals(action)) result = controlStudio.apply(id, value);
+                        else result = controlStudio.restore(id);
+                    }
+                } catch (Exception error) {
+                    result = new JSONObject();
+                    try { result.put("ok", false); result.put("message", "Operasi kontrol gagal."); }
+                    catch (JSONException ignored) {}
+                }
+                sendToJs("onControlStudioResult", result.toString());
+            }
+        });
+    }
+
     public class Bridge {
+        @JavascriptInterface public void controlStudio(boolean root, String action, String id, String value) {
+            if ("scan".equals(action) || "apply".equals(action) || "restore".equals(action)) {
+                runControlStudio(root, action, id, value);
+            }
+        }
+
+        @JavascriptInterface public void openControlWriteSettings() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException error) {
+                        showToast("Pengaturan akses tidak tersedia pada perangkat ini.");
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface public void openPulseHud() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
@@ -1135,6 +1181,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (webView != null) webView.onResume();
+        if (pageLoaded) sendToJs("onControlStudioResume", "{}");
     }
 
     @Override
