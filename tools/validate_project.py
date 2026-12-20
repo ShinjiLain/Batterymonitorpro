@@ -133,7 +133,7 @@ for required in (
 for required in (
     "private boolean requestPreferredRefreshRate(int hz)",
     "params.preferredRefreshRate = (float) hz;",
-    "Settings.Global.LOW_POWER_MODE",
+    "\"low_power\"",
     "int activeDisplayHz = getCurrentDisplayRefreshRate();",
     "int actualHz = getCurrentDisplayRefreshRate();",
     "Layar berhasil berpindah ke ",
