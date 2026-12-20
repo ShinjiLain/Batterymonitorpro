@@ -175,7 +175,7 @@ public class SceneOverlayService extends Service {
                                     @Override public void run() {
                                         if (destroyed) return;
                                         ensureVisualWidgets();
-                                        applyCardPolish();
+                                        if (sample.hz == 60 || sample.hz == 90 || sample.hz == 120) currentRefreshHz = sample.hz;
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
                                         pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
                                         if (tvHud != null) tvHud.setText(cleanTheme ? buildCleanHudText(sample) : sample.hudText);
@@ -191,25 +191,11 @@ public class SceneOverlayService extends Service {
                                         }
                                         updateBubbleUi(sample);
                                         pushStyleSample(sample);
-                                        ensureStyleButton();
                                         ensureRootButtons();
                                         updateControlsUi();
-                                        refreshAudioControls();
-                                        if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
-            int pos = bar.indexOfChild(btnModeRef);
-            btnRecRef = new android.widget.TextView(SceneOverlayService.this);
-            btnRecRef.setText("● REC");
-            btnRecRef.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
-            btnRecRef.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            btnRecRef.setTextColor(0xFF4ADE80);
-            btnRecRef.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
-            btnRecRef.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { toggleSessionRecord(); }
-            });
-            bar.addView(btnRecRef, Math.max(0, pos));
-        }
-        syncModeButtonLabel();
+                                        updateRootButtonLabels();
+                                        updateRecordButtonUi();
+                                        if (System.currentTimeMillis() - lastAudioRefreshMs >= 1500L) refreshAudioControls();
                                     }
                                 });
                             } finally { pollingBusy.set(false); }
@@ -875,42 +861,58 @@ public class SceneOverlayService extends Service {
     private TextView rootBtn(String text, int color) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9f);
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        t.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setMinHeight(dpPx(38));
+        t.setPadding(dpPx(4), dpPx(3), dpPx(4), dpPx(3));
         applyMaterialButton(t);
         return t;
     }
 
     private void ensureRootButtons() {
-        if (btnResizeRef == null) return;
-        if (btnLimitRef == null && btnResizeRef.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup row = (android.view.ViewGroup) btnResizeRef.getParent();
-            int pos = row.indexOfChild(btnResizeRef);
+        if (rowHudRootTools == null) return;
+        if (btnLimitRef == null) {
             btnLimitRef = rootBtn("LIMIT OFF", 0xFF287B48);
-            btnLimitRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
-                chargeLimit = chargeLimit == 0 ? 90 : (chargeLimit == 90 ? 80 : 0);
-            }});
+            btnLimitRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    chargeLimit = chargeLimit == 0 ? 90 : (chargeLimit == 90 ? 80 : 0);
+                    updateRootButtonLabels();
+                }
+            });
             btnStatsRef = rootBtn("RESET STATS", 0xFF8A641B);
-            btnStatsRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
-                long now = System.currentTimeMillis();
-                if (now - statsConfirmAt < 5000L) { statsConfirmAt = 0L; resetBatteryStats(); }
-                else { statsConfirmAt = now; uiToast("Ketuk RESET STATS sekali lagi dalam 5 detik untuk konfirmasi"); }
-            }});
-            row.addView(btnLimitRef, Math.min(row.getChildCount(), pos + 1));
-            row.addView(btnStatsRef, Math.min(row.getChildCount(), pos + 2));
+            btnStatsRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    long now = System.currentTimeMillis();
+                    if (now - statsConfirmAt < 5000L) {
+                        statsConfirmAt = 0L;
+                        resetBatteryStats();
+                    } else {
+                        statsConfirmAt = now;
+                        uiToast("Ketuk RESET STATS sekali lagi dalam 5 detik untuk konfirmasi");
+                    }
+                }
+            });
+            rowHudRootTools.addView(btnLimitRef, new android.widget.LinearLayout.LayoutParams(0,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            lp.leftMargin = dpPx(5);
+            rowHudRootTools.addView(btnStatsRef, lp);
         }
-        if (btnLimitRef != null && btnLockRef != null) {
-            btnLimitRef.setText(chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " JEDA" : "") : "LIMIT OFF");
-            int visibility = btnLockRef.getVisibility();
-            btnLimitRef.setVisibility(visibility);
-            btnStatsRef.setVisibility(visibility);
+        updateRootButtonLabels();
+    }
+
+    private void updateRootButtonLabels() {
+        if (btnLimitRef != null) {
+            btnLimitRef.setText(chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " · HOLD" : "") : "LIMIT OFF");
             applyMaterialButton(btnLimitRef);
-            applyMaterialButton(btnStatsRef);
         }
+        if (btnStatsRef != null) applyMaterialButton(btnStatsRef);
     }
 
     private void refreshAudioControls() {
+        lastAudioRefreshMs = System.currentTimeMillis();
         AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
         if(am!=null) {
             silentEnabled=am.getRingerMode()==AudioManager.RINGER_MODE_SILENT;
@@ -953,8 +955,12 @@ public class SceneOverlayService extends Service {
     }
 
     private void updateGraphVisibility() {
-        if (graphContainer != null) graphContainer.setVisibility(graphVisible && (hudMode == MODE_FULL || hudMode == MODE_MINI) ? View.VISIBLE : View.GONE);
-        if (btnGraphRef != null) btnGraphRef.setText(graphVisible ? "GRAPH ON" : "GRAPH OFF");
+        boolean visible = graphVisible && (hudMode == MODE_FULL || hudMode == MODE_MINI);
+        if (graphContainer != null) graphContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (btnGraphRef != null) {
+            btnGraphRef.setText(graphVisible ? "GRAPH ON" : "GRAPH OFF");
+            applyMaterialButton(btnGraphRef);
+        }
     }
 
     private View.OnClickListener hzListener(final int hz) {
@@ -967,23 +973,32 @@ public class SceneOverlayService extends Service {
     }
 
     private void updateControlsUi() {
-        styleHz(btn60, currentRefreshHz == 60);
-        styleHz(btn90, currentRefreshHz == 90);
-        styleHz(btn120, currentRefreshHz == 120);
-
-        if (btn500 != null) {
-            if (touch500Enabled) {
-                btn500.setText("480Hz ON");
-                applyMaterialButton(btn500);
-            } else {
-                btn500.setText("480Hz OFF");
-                applyMaterialButton(btn500);
-            }
+        if (currentRefreshHz != renderedRefreshHz) {
+            styleHz(btn60, currentRefreshHz == 60);
+            styleHz(btn90, currentRefreshHz == 90);
+            styleHz(btn120, currentRefreshHz == 120);
+            renderedRefreshHz = currentRefreshHz;
         }
+        String touchStatus = touch500Enabled ? "TOUCH 480Hz"
+                : ("TOUCH " + (lastTouchStatus == null ? "OFF" : lastTouchStatus.replace("touch:", "")));
+        if (btn500 != null && !touchStatus.equals(renderedTouchStatus)) {
+            btn500.setText(touchStatus);
+            applyMaterialButton(btn500);
+            renderedTouchStatus = touchStatus;
+        }
+        if (btnLockRef != null && renderedLockState != hudLocked) {
+            btnLockRef.setText(hudLocked ? "LOCKED · POSITION FIXED" : "UNLOCKED · DRAG ENABLED");
+            applyMaterialButton(btnLockRef);
+            renderedLockState = hudLocked;
+        }
+        if (btnResizeRef != null) applyMaterialButton(btnResizeRef);
+        if (btnAlphaRef != null) applyMaterialButton(btnAlphaRef);
     }
 
     private void styleHz(TextView tv, boolean active) {
         if (tv == null) return;
+        String label = tv == btn60 ? "60 Hz" : (tv == btn90 ? "90 Hz" : "120 Hz");
+        tv.setText(active ? "✓ " + label : label);
         applyMaterialButton(tv);
     }
 
