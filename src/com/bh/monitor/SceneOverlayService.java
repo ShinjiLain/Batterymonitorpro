@@ -45,6 +45,8 @@ public class SceneOverlayService extends Service {
     private TextView btn120;
     private WindowManager.LayoutParams params;
     private android.content.SharedPreferences hudLayoutPrefs;
+    private android.content.SharedPreferences refreshSettingsPrefs;
+    private boolean supports60Hz, supports90Hz, supports120Hz;
     private int materialPrimary = 0xFF7DD3FC, materialSecondary = 0xFFD8B4FE;
     private int materialSurface = 0xFF1E293B, materialContainer = 0xFF263449;
     private int materialOutline = 0xFF64748B, materialOnSurface = 0xFFE0E7FF;
@@ -223,10 +225,11 @@ public class SceneOverlayService extends Service {
         shell = new RootShell();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
+        refreshSettingsPrefs = getSharedPreferences("scene_refresh_restore_v1", MODE_PRIVATE);
         cleanTheme = hudLayoutPrefs.getBoolean("clean_theme", false);
         hudLocked = hudLayoutPrefs.getBoolean("hud_locked", false);
         hudHeightCustom = hudLayoutPrefs.getBoolean("height_customized", false);
-        hudAlphaStep = Math.max(1, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
+        hudAlphaStep = Math.max(3, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
         hudAlpha = hudAlphaStep / 10.0f;
         hudMode = Math.max(MODE_FULL, Math.min(MODE_BUBBLE, hudLayoutPrefs.getInt("hud_mode", MODE_FULL)));
         int storedStyle = hudLayoutPrefs.getInt("hud_style", 0);
@@ -254,6 +257,15 @@ public class SceneOverlayService extends Service {
         resolveMaterialYouColors();
         createChannel();
         startForeground(4043, buildNotification("Scene HUD v1.4.0 aktif"));
+        if (refreshSettingsPrefs.getBoolean("pending", false)) {
+            try {
+                hudExecutor.execute(new Runnable() {
+                    @Override public void run() {
+                        restorePendingRefreshSettings(shell);
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+        }
     }
 
     @Override
@@ -330,6 +342,11 @@ public class SceneOverlayService extends Service {
         btn90 = root.findViewById(R.id.btn_hud_90);
         btn120 = root.findViewById(R.id.btn_hud_120);
 
+        supports60Hz = isDisplayRefreshRateSupported(60);
+        supports90Hz = isDisplayRefreshRateSupported(90);
+        supports120Hz = isDisplayRefreshRateSupported(120);
+        int actualHz = getCurrentDisplayRefreshRate();
+        if (actualHz > 0) currentRefreshHz = actualHz;
         if (tvTitle != null) tvTitle.setText("SCENE v1.4");
         if (tvHud != null) tvHud.setText("Memuat telemetri v1.4.0...");
         bindHudControls(root);
@@ -417,6 +434,34 @@ public class SceneOverlayService extends Service {
         labelHudQuick = root.findViewById(R.id.label_hud_quick);
         labelHudPower = root.findViewById(R.id.label_hud_power);
 
+        if (btn60 != null) {
+            btn60.setVisibility(supports60Hz ? View.VISIBLE : View.GONE);
+            btn60.setContentDescription("Atur refresh rate layar ke 60 hertz");
+        }
+        if (btn90 != null) {
+            btn90.setVisibility(supports90Hz ? View.VISIBLE : View.GONE);
+            btn90.setContentDescription("Atur refresh rate layar ke 90 hertz");
+        }
+        if (btn120 != null) {
+            btn120.setVisibility(supports120Hz ? View.VISIBLE : View.GONE);
+            btn120.setContentDescription("Atur refresh rate layar ke 120 hertz");
+        }
+        describeControl(btn500, "Aktifkan atau nonaktifkan touch sampling boost jika didukung kernel");
+        describeControl(btnModeRef, "Ganti mode tampilan HUD");
+        describeControl(btnThemeRef, "Ganti tema HUD");
+        describeControl(btnCloseRef, "Tutup HUD");
+        describeControl(btnGraphRef, "Tampilkan atau sembunyikan grafik");
+        describeControl(btnRecRef, "Mulai atau hentikan rekaman sesi");
+        describeControl(btnStyleRef, "Ganti gaya visual HUD");
+        describeControl(btnAlphaRef, "Atur transparansi HUD");
+        describeControl(btnResizeRef, "Tampilkan atau sembunyikan pengendali ukuran HUD");
+        describeControl(btnLockRef, "Kunci atau buka kunci posisi HUD");
+        describeControl(btnRebootRef, "Reboot perangkat, konfirmasi dengan ketukan kedua");
+        describeControl(btnShutdownRef, "Matikan perangkat, konfirmasi dengan ketukan kedua");
+        describeControl(btnSilentRef, "Aktifkan atau nonaktifkan mode senyap");
+        describeControl(btnDndRef, "Aktifkan atau nonaktifkan Jangan Ganggu");
+        describeControl(alphaSliderRef, "Transparansi HUD, 30 hingga 100 persen");
+
         if (btn60 != null) btn60.setOnClickListener(hzListener(60));
         if (btn90 != null) btn90.setOnClickListener(hzListener(90));
         if (btn120 != null) btn120.setOnClickListener(hzListener(120));
@@ -477,13 +522,13 @@ public class SceneOverlayService extends Service {
             @Override public void onClick(View v) { setHudLocked(!hudLocked); }
         });
         if (alphaSliderRef != null) {
-            alphaSliderRef.setMax(9);
-            alphaSliderRef.setProgress(hudAlphaStep - 1);
+            alphaSliderRef.setMax(7);
+            alphaSliderRef.setProgress(hudAlphaStep - 3);
             alphaSliderRef.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
                 @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) {}
                 @Override public void onStopTrackingTouch(android.widget.SeekBar seekBar) {}
                 @Override public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
-                    if (fromUser) setHudAlphaStep(progress + 1, true);
+                    if (fromUser) setHudAlphaStep(progress + 3, true);
                 }
             });
         }
@@ -498,7 +543,7 @@ public class SceneOverlayService extends Service {
                 long now = System.currentTimeMillis();
                 if (now - rebootConfirmAt < 5000L) {
                     rebootConfirmAt = 0L;
-                    if (shell != null) shell.exec("reboot", 3000L);
+                    executeConfirmedPowerAction("reboot", "Reboot");
                 } else {
                     rebootConfirmAt = now;
                     android.widget.Toast.makeText(SceneOverlayService.this,
@@ -512,7 +557,7 @@ public class SceneOverlayService extends Service {
                 long now = System.currentTimeMillis();
                 if (now - shutdownConfirmAt < 5000L) {
                     shutdownConfirmAt = 0L;
-                    if (shell != null) shell.exec("reboot -p", 3000L);
+                    executeConfirmedPowerAction("reboot -p", "Power off");
                 } else {
                     shutdownConfirmAt = now;
                     android.widget.Toast.makeText(SceneOverlayService.this,
@@ -525,10 +570,22 @@ public class SceneOverlayService extends Service {
         View rightEdge = root.findViewById(R.id.hud_resize_right);
         View topEdge = root.findViewById(R.id.hud_resize_top);
         View bottomEdge = root.findViewById(R.id.hud_resize_bottom);
-        if (leftEdge != null) attachEdgeResizeListener(leftEdge, true);
-        if (rightEdge != null) attachEdgeResizeListener(rightEdge, false);
-        if (topEdge != null) attachVerticalResizeListener(topEdge, true);
-        if (bottomEdge != null) attachVerticalResizeListener(bottomEdge, false);
+        if (leftEdge != null) {
+            leftEdge.setContentDescription("Tarik ke kiri untuk memperlebar HUD");
+            attachEdgeResizeListener(leftEdge, true);
+        }
+        if (rightEdge != null) {
+            rightEdge.setContentDescription("Tarik ke kanan untuk memperlebar HUD");
+            attachEdgeResizeListener(rightEdge, false);
+        }
+        if (topEdge != null) {
+            topEdge.setContentDescription("Tarik ke atas untuk menambah tinggi HUD");
+            attachVerticalResizeListener(topEdge, true);
+        }
+        if (bottomEdge != null) {
+            bottomEdge.setContentDescription("Tarik ke bawah untuk mengurangi tinggi HUD");
+            attachVerticalResizeListener(bottomEdge, false);
+        }
 
         if (rowHudResizeHandles != null) rowHudResizeHandles.setVisibility(View.GONE);
         if (rowHudAlphaSettings != null) rowHudAlphaSettings.setVisibility(View.GONE);
@@ -623,8 +680,12 @@ public class SceneOverlayService extends Service {
         applyHudModeVisibility();
     }
 
+    private void describeControl(View view, String description) {
+        if (view != null) view.setContentDescription(description);
+    }
+
     private void setHudAlphaStep(int step, boolean persist) {
-        hudAlphaStep = Math.max(1, Math.min(10, step));
+        hudAlphaStep = Math.max(3, Math.min(10, step));
         hudAlpha = hudAlphaStep / 10.0f;
         if (txtHudAlphaValue != null) txtHudAlphaValue.setText((hudAlphaStep * 10) + "%");
         if (btnAlphaRef != null && (rowHudAlphaSettings == null || rowHudAlphaSettings.getVisibility() != View.VISIBLE)) {
@@ -1028,7 +1089,7 @@ public class SceneOverlayService extends Service {
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9f);
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         t.setGravity(android.view.Gravity.CENTER);
-        t.setMinHeight(dpPx(38));
+        t.setMinHeight(dpPx(48));
         t.setPadding(dpPx(4), dpPx(3), dpPx(4), dpPx(3));
         applyMaterialButton(t);
         return t;
@@ -1155,12 +1216,16 @@ public class SceneOverlayService extends Service {
             styleHz(btn120, currentRefreshHz == 120);
             renderedRefreshHz = currentRefreshHz;
         }
-        String touchStatus = touch500Enabled ? "TOUCH 480Hz"
-                : ("TOUCH " + (lastTouchStatus == null ? "OFF" : lastTouchStatus.replace("touch:", "")));
-        if (btn500 != null && !touchStatus.equals(renderedTouchStatus)) {
-            btn500.setText(touchStatus);
-            applyMaterialButton(btn500);
-            renderedTouchStatus = touchStatus;
+        boolean touchNodeMissing = lastTouchStatus != null
+                && lastTouchStatus.startsWith("touch:NO-NODE");
+        if (btn500 != null) {
+            btn500.setVisibility(touchNodeMissing ? View.GONE : View.VISIBLE);
+            String touchStatus = "TOUCH " + getTouchStatusLabel();
+            if (!touchStatus.equals(renderedTouchStatus)) {
+                btn500.setText(touchStatus);
+                applyMaterialButton(btn500);
+                renderedTouchStatus = touchStatus;
+            }
         }
         if (btnLockRef != null && renderedLockState != hudLocked) {
             btnLockRef.setText(hudLocked ? "LOCKED · POSITION FIXED" : "UNLOCKED · DRAG ENABLED");
@@ -1168,6 +1233,14 @@ public class SceneOverlayService extends Service {
             renderedLockState = hudLocked;
         }
         // Resize and opacity buttons repaint only from their own click/slider callbacks.
+    }
+
+    private String getTouchStatusLabel() {
+        if (touch500Enabled) {
+            int rate = parseTouchRateHz(lastTouchStatus);
+            return rate >= 480 ? rate + "Hz" : "BOOST ON";
+        }
+        return lastTouchStatus == null ? "OFF" : lastTouchStatus.replace("touch:", "");
     }
 
     private void styleHz(TextView tv, boolean active) {
@@ -1411,7 +1484,7 @@ public class SceneOverlayService extends Service {
         int fpsCol = fpsNum >= 55.0 ? 0xFF4ADE80 : (fpsNum >= 30.0 ? 0xFFFBBF24 : (fpsNum >= 0.0 ? 0xFFF87171 : 0xFF94A3B8));
         int tCol = touch500Enabled ? 0xFF34D399 : (lastTouchStatus.contains("NO-") || lastTouchStatus.contains("FAIL") ? 0xFFF87171 : 0xFF94A3B8);
         int tempCol = bat.tempC >= 42.0 ? 0xFFFB7185 : (bat.tempC >= 38.0 ? 0xFFFBBF24 : 0xFF6EE7B7);
-        String touchLabel = touch500Enabled ? "480Hz" : lastTouchStatus.replace("touch:", "");
+        String touchLabel = getTouchStatusLabel();
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
 
         if (hudMode == MODE_STRIP) {
@@ -1471,12 +1544,117 @@ public class SceneOverlayService extends Service {
         return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, cpuFreqMhz, gpu.freqMhz, ram.usedPct, bat.voltageV, showMa, pwrMag, dCpu, dGpu, dW, bat.tempC, bat.socPct);
     }
 
+    private boolean isDisplayRefreshRateSupported(int hz) {
+        android.hardware.display.DisplayManager manager =
+                (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+        android.view.Display display = manager != null
+                ? manager.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
+        if (display == null) return false;
+        android.view.Display.Mode[] modes = display.getSupportedModes();
+        if (modes == null) return false;
+        for (android.view.Display.Mode mode : modes) {
+            if (Math.round(mode.getRefreshRate()) == hz) return true;
+        }
+        return false;
+    }
+
+    private int getCurrentDisplayRefreshRate() {
+        android.hardware.display.DisplayManager manager =
+                (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+        android.view.Display display = manager != null
+                ? manager.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
+        return display != null && display.getMode() != null
+                ? Math.round(display.getMode().getRefreshRate()) : -1;
+    }
+
+    private boolean isSafeRefreshSetting(String value) {
+        return value != null && ("null".equalsIgnoreCase(value)
+                || value.matches("[0-9]+(?:\\.[0-9]+)?"));
+    }
+
+    private boolean ensureRefreshSettingsBackup() {
+        if (refreshSettingsPrefs == null || shell == null) return false;
+        if (refreshSettingsPrefs.getBoolean("pending", false)) return true;
+        String result = shell.exec(
+                "printf 'BH_PEAK=%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\"; "
+                        + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"",
+                2500L);
+        String peak = extractAfterPrefix(result, "BH_PEAK=");
+        String min = extractAfterPrefix(result, "BH_MIN=");
+        if (!isSafeRefreshSetting(peak) || !isSafeRefreshSetting(min)) return false;
+        return refreshSettingsPrefs.edit()
+                .putString("peak", peak)
+                .putString("min", min)
+                .putBoolean("pending", true)
+                .commit();
+    }
+
+    private String restoreRefreshSettingCommand(String key, String value) {
+        if ("null".equalsIgnoreCase(value)) return "settings delete system " + key + " 2>/dev/null";
+        if (!isSafeRefreshSetting(value)) return "";
+        return "settings put system " + key + " " + value + " 2>/dev/null";
+    }
+
+    private void restorePendingRefreshSettings(RootShell rootShell) {
+        if (rootShell == null || refreshSettingsPrefs == null
+                || !refreshSettingsPrefs.getBoolean("pending", false)) return;
+        String oldPeak = refreshSettingsPrefs.getString("peak", "null");
+        String oldMin = refreshSettingsPrefs.getString("min", "null");
+        String peakCommand = restoreRefreshSettingCommand("peak_refresh_rate", oldPeak);
+        String minCommand = restoreRefreshSettingCommand("min_refresh_rate", oldMin);
+        if (peakCommand.isEmpty() || minCommand.isEmpty()) return;
+
+        String result = rootShell.exec(peakCommand + "; " + minCommand + "; "
+                + "printf 'BH_PEAK=%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\"; "
+                + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"",
+                3000L);
+        String actualPeak = extractAfterPrefix(result, "BH_PEAK=");
+        String actualMin = extractAfterPrefix(result, "BH_MIN=");
+        if (oldPeak.equalsIgnoreCase(actualPeak) && oldMin.equalsIgnoreCase(actualMin)) {
+            refreshSettingsPrefs.edit().clear().commit();
+        } else {
+            android.util.Log.w("SceneOverlayService", "Refresh rate restore did not verify; backup retained for retry.");
+        }
+    }
+
+    private void executeConfirmedPowerAction(final String command, final String label) {
+        try {
+            hudExecutor.execute(new Runnable() {
+                @Override public void run() {
+                    RootShell rootShell = shell;
+                    if (destroyed || rootShell == null || !rootShell.connect()
+                            || !"0".equals(rootShell.getUid())) {
+                        uiToast(label + " dibatalkan: akses root tidak tersedia.");
+                        return;
+                    }
+                    String result = rootShell.exec(command, 1500L);
+                    if (result != null && result.startsWith("__ERR__")
+                            && !result.contains("EOF") && !result.contains("timeout")) {
+                        uiToast(label + " gagal: " + result);
+                    } else {
+                        uiToast("Perintah " + label + " telah dikirim.");
+                    }
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            uiToast(label + " tidak dapat dijalankan karena layanan sedang berhenti.");
+        }
+    }
+
     private void applyRefreshRate(final int hz) {
         final int target = (hz == 60 || hz == 90 || hz == 120) ? hz : 120;
+        if (!isDisplayRefreshRateSupported(target)) {
+            uiToast("Refresh rate " + target + " Hz tidak didukung mode layar perangkat ini.");
+            return;
+        }
         try {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
                     if (destroyed || shell == null) return;
+                    if (overlayAttached && !ensureRefreshSettingsBackup()) {
+                        uiToast("Setelan refresh rate awal tidak dapat dicadangkan; perubahan dibatalkan.");
+                        return;
+                    }
                     String out = shell.exec(
                             "settings put system peak_refresh_rate " + target + ".0; "
                                     + "settings put system min_refresh_rate " + target + ".0; "
@@ -1555,7 +1733,7 @@ public class SceneOverlayService extends Service {
                         else if (!semanticOk) status = "touch:VERIFY-FAIL";
                         else if (enabledNow) {
                             int rate = parseTouchRateHz(readBack);
-                            status = "touch:" + (rate >= 480 ? rate : 480) + "Hz";
+                            status = "touch:" + (rate >= 480 ? rate + "Hz" : "BOOST ON");
                         } else status = "touch:OFF";
                         if (ok) touchModifiedByApp = target;
                         postTouchState(enabledNow, status, safeNode, originalValue);
@@ -1927,6 +2105,7 @@ public class SceneOverlayService extends Service {
                             hudExecutor.shutdownNow();
                             Thread.currentThread().interrupt();
                         }
+                        restorePendingRefreshSettings(shellRef);
                         if (stopFrameStats) shellRef.exec("dumpsys SurfaceFlinger --timestats -disable 2>/dev/null", 2500L);
                         if (restoreTouch) {
                             String rv = valCopy.isEmpty() ? "0" : cleanPath(valCopy);
@@ -2855,7 +3034,7 @@ public class SceneOverlayService extends Service {
                     final boolean enabled = isTouchBoostEnabled(rawValue);
                     final int hz = parseTouchRateHz(rawValue);
                     final String status = enabled
-                            ? ("touch:" + (hz >= 480 ? hz : 480) + "Hz")
+                            ? ("touch:" + (hz >= 480 ? hz + "Hz" : "BOOST ON"))
                             : (hz > 0 ? ("touch:" + hz + "Hz") : "touch:OFF");
                     handler.post(new Runnable() {
                         @Override public void run() {

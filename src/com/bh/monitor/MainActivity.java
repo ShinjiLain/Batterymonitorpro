@@ -11,9 +11,16 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.graphics.Insets;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -21,10 +28,19 @@ import android.widget.Toast;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
+    private static final String DASHBOARD_URL =
+            "https://appassets.androidplatform.net/assets/www/index.html";
+    private static final String DASHBOARD_HOST = "appassets.androidplatform.net";
+
     private WebView webView;
     private RootShell shell;
     private RootTuningController tuning;
@@ -42,6 +58,8 @@ public class MainActivity extends Activity {
     private volatile boolean sceneHudRunning = false;
     private volatile int intervalMs = 250;
     private volatile boolean pageLoaded = false;
+    private volatile boolean activityVisible = false;
+    private int rendererRecoveryAttempts = 0;
 
     private final BroadcastReceiver hudStateReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -83,6 +101,174 @@ public class MainActivity extends Activity {
         }
     };
 
+    private WebView createDashboardWebView() {
+        final WebView view = new WebView(this);
+        view.setBackgroundColor(0xFF05070B);
+
+        WebSettings settings = view.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setBlockNetworkLoads(true);
+        settings.setDatabaseEnabled(false);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        settings.setTextZoom(100);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+
+        // This project uses a single bundled HTML document. No CDN or remote
+        // resources are needed, so a synthetic HTTPS origin is sufficient.
+        WebView.setWebContentsDebuggingEnabled(false);
+        view.setWebChromeClient(new WebChromeClient());
+
+        view.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    Insets safe = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                } else {
+                    v.setPadding(insets.getSystemWindowInsetLeft(),
+                            insets.getSystemWindowInsetTop(),
+                            insets.getSystemWindowInsetRight(),
+                            insets.getSystemWindowInsetBottom());
+                }
+                return insets;
+            }
+        });
+
+        view.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView webView,
+                                                               WebResourceRequest request) {
+                return interceptDashboardAsset(request);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView webView,
+                                                    WebResourceRequest request) {
+                return !isTrustedDashboardUrl(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView webView, String url) {
+                try {
+                    return !isTrustedDashboardUrl(Uri.parse(url));
+                } catch (Exception ignored) {
+                    return true;
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView webView, String url) {
+                if (isTrustedDashboardUrl(Uri.parse(url))) {
+                    pageLoaded = true;
+                    pushStatus();
+                }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView crashedView,
+                                               RenderProcessGoneDetail detail) {
+                pageLoaded = false;
+                if (crashedView.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) crashedView.getParent()).removeView(crashedView);
+                }
+                crashedView.removeJavascriptInterface("AndroidBridge");
+                crashedView.destroy();
+                if (webView == crashedView) MainActivity.this.webView = null;
+
+                if (!isFinishing() && rendererRecoveryAttempts < 2) {
+                    rendererRecoveryAttempts++;
+                    WebView replacement = createDashboardWebView();
+                    MainActivity.this.webView = replacement;
+                    setContentView(replacement);
+                    replacement.loadUrl(DASHBOARD_URL);
+                } else {
+                    Toast.makeText(MainActivity.this,
+                            "Dashboard WebView berhenti. Buka ulang aplikasi untuk memulihkan tampilan.",
+                            Toast.LENGTH_LONG).show();
+                }
+                return true;
+            }
+        });
+
+        view.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        return view;
+    }
+
+    private boolean isTrustedDashboardUrl(Uri uri) {
+        return uri != null
+                && "https".equalsIgnoreCase(uri.getScheme())
+                && DASHBOARD_HOST.equalsIgnoreCase(uri.getHost())
+                && (uri.getPort() == -1 || uri.getPort() == 443)
+                && uri.getPath() != null
+                && uri.getPath().startsWith("/assets/");
+    }
+
+    private WebResourceResponse interceptDashboardAsset(WebResourceRequest request) {
+        Uri uri = request.getUrl();
+        if (!isTrustedDashboardUrl(uri)) {
+            String scheme = uri == null ? "" : uri.getScheme();
+            if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                return blockedWebResponse(403, "Forbidden");
+            }
+            return null;
+        }
+
+        String path = uri.getPath();
+        String assetPath = path.substring("/assets/".length());
+        try {
+            InputStream stream = getAssets().open(assetPath);
+            return new WebResourceResponse(dashboardMimeType(assetPath), "UTF-8",
+                    200, "OK", Collections.<String, String>emptyMap(), stream);
+        } catch (IOException missingAsset) {
+            return blockedWebResponse(404, "Not Found");
+        }
+    }
+
+    private WebResourceResponse blockedWebResponse(int code, String reason) {
+        byte[] body = ("Dashboard resource " + reason).getBytes(StandardCharsets.UTF_8);
+        return new WebResourceResponse("text/plain", "UTF-8", code, reason,
+                Collections.<String, String>emptyMap(), new ByteArrayInputStream(body));
+    }
+
+    private String dashboardMimeType(String path) {
+        String lower = path.toLowerCase(java.util.Locale.US);
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".js")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        return "application/octet-stream";
+    }
+
+    private void destroyDashboardWebView() {
+        WebView current = webView;
+        webView = null;
+        pageLoaded = false;
+        if (current == null) return;
+        try {
+            current.stopLoading();
+            current.removeJavascriptInterface("AndroidBridge");
+            if (current.getParent() instanceof ViewGroup) {
+                ((ViewGroup) current.getParent()).removeView(current);
+            }
+            current.destroy();
+        } catch (Exception ignored) {
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -95,28 +281,9 @@ public class MainActivity extends Activity {
         worker = Executors.newSingleThreadExecutor();
         benchmarkWorker = Executors.newSingleThreadExecutor();
 
-        webView = new WebView(this);
-        webView.setBackgroundColor(0xFF05070B);
-        WebSettings ws = webView.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setAllowFileAccess(true);
-        ws.setDatabaseEnabled(false);
-        ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        ws.setTextZoom(100);
-        ws.setBuiltInZoomControls(false);
-        ws.setDisplayZoomControls(false);
-        webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                pageLoaded = true;
-                pushStatus();
-            }
-        });
-        webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        webView = createDashboardWebView();
         setContentView(webView);
-        webView.loadUrl("file:///android_asset/www/index.html");
+        webView.loadUrl(DASHBOARD_URL);
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SCREEN_OFF);
@@ -162,7 +329,8 @@ public class MainActivity extends Activity {
             public void run() {
                 while (alive) {
                     long t0 = System.currentTimeMillis();
-                    if (!paused && shell.isConnected()) {
+                    boolean recording = logManager != null && logManager.isRecording();
+                    if (!paused && shell.isConnected() && (activityVisible || recording)) {
                         boolean slow = forceSlow;
                         forceSlow = false;
                         JSONObject snap = collector.poll(slow);
@@ -180,12 +348,14 @@ public class MainActivity extends Activity {
                             snap.put("meta", meta);
                         } catch (JSONException ignored) {
                         }
-                        if (screenOn) {
+                        if (activityVisible && screenOn) {
                             sendToJs("onTelemetry", snap.toString());
                         }
                     }
-                    long target = screenOn ? (long) intervalMs : 2000L;
-                    if (paused) target = 400L;
+                    boolean recordingNow = logManager != null && logManager.isRecording();
+                    long target = activityVisible && screenOn
+                            ? (long) intervalMs : (recordingNow ? 2000L : 4000L);
+                    if (paused) target = 1000L;
                     long elapsed = System.currentTimeMillis() - t0;
                     long sleepMs = Math.max(15L, target - elapsed);
                     try {
@@ -314,10 +484,7 @@ public class MainActivity extends Activity {
         if (shell != null) {
             shell.disconnect();
         }
-        if (webView != null) {
-            webView.destroy();
-            webView = null;
-        }
+        destroyDashboardWebView();
         super.onDestroy();
     }
 
@@ -606,6 +773,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        activityVisible = true;
         android.content.IntentFilter hf = new android.content.IntentFilter(SceneOverlayService.ACTION_HUD_STATE);
         hf.addAction(SceneOverlayService.ACTION_TOUCH_STATE);
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(hudStateReceiver, hf, Context.RECEIVER_NOT_EXPORTED);
@@ -620,7 +788,20 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        activityVisible = false;
         try { unregisterReceiver(hudStateReceiver); } catch (Exception ignored) {}
         super.onStop();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        if (webView != null) webView.onPause();
+        super.onPause();
     }
 }
