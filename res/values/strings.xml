@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Battery Monitor Pro</string>
     <string name="tile_hud">Battery HUD</string>
+    <string name="widget_title">BATTERY MONITOR PRO</string>
+    <string name="widget_description">Status baterai, suhu, dan tegangan terkini.</string>
 </resources>

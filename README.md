@@ -1,3 +1,15 @@
+## Fitur 3.6.0 — Complete Battery Features
+
+* **Shizuku / Sui Access Center:** integrasi API Shizuku 13.1.5, status Binder, permintaan izin, identifikasi UID, dan diagnostik read-only. UID 2000 tetap dikenali sebagai ADB shell, bukan root. Integrasi ini tidak mengklaim mengganti seluruh jalur root Magisk/KernelSU.
+* **Dual-cell voltage calibration:** memindai node tegangan cell yang benar-benar diekspos kernel, menampilkan tegangan mentah/terkoreksi, lalu menyimpan offset tampilan lokal berdasarkan dua referensi multimeter. Jika dua sensor independen tidak tersedia, fitur menyatakan tidak didukung; tidak membuat data cell sintetis dan tidak menulis BMS/fuel gauge.
+* **Background Battery Guard:** alarm SOC rendah, target pengisian, dan suhu baterai berjalan dengan alarm inexact sekitar 15 menit, power-connect/disconnect trigger, dan pemulihan jadwal setelah reboot/update. Memerlukan izin notifikasi. Waktu eksekusi dapat ditunda Doze atau kebijakan OEM; alarm hanya memberi peringatan dan tidak memutus charger.
+* **Deep Sleep / Wakeup Analyzer:** menyimpan baseline dan menghitung delta wakeup source, menampilkan ringkasan partial wakelock dan status Device Idle bila tersedia. Counter wakeup menunjukkan aktivitas suspend blocker, bukan konsumsi mAh atau atribusi energi per aplikasi yang presisi. Analisis perlu root dan sebaiknya dilakukan dalam boot yang sama.
+* **Home-screen battery widget:** widget ringkas untuk SOC, status pengisian, suhu, dan tegangan dari BatteryManager; diperbarui oleh launcher, alarm pembaruan periodik, serta event charger. Ketuk widget untuk membuka aplikasi.
+
+Shizuku memerlukan aplikasi Shizuku atau modul Sui aktif dan izin pengguna. API yang digunakan dipin ke 13.1.5 dan diunduh saat build; pemberitahuan lisensi MIT upstream disertakan di assets/licenses/SHIZUKU-API-MIT.txt. Alarm background menggunakan penjadwalan inexact agar tidak meminta akses exact-alarm yang tidak dibutuhkan. Semua fitur tetap capability-aware: sensor, izin, dan data yang tidak tersedia ditampilkan sebagai tidak tersedia.
+
+Validasi CI mencakup metadata, XML/resource, JavaScript dashboard, kompilasi Java/Dex, dan APK signing. Pengujian perangkat fisik tetap diperlukan untuk variasi kernel/OEM, izin Shizuku, keterlambatan alarm, dan tampilan widget.
+
 ## Fitur 3.5.5 — Android 16 Target, WebView Isolation & HUD Safety
 
 * **Android 16 target:** manifest and CI SDK are aligned to API 36 while keeping minSdk 26.

@@ -410,6 +410,25 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
       <div class="card-h"><span>Smart Battery Guard</span><span id="guardBadge" class="pill ok">NORMAL</span></div>
       <div id="batteryGuardBody" class="card-b" style="font-size:12px;color:var(--mut)">Menunggu data baterai...</div>
     </div>
+    <div class="card c-orange">
+      <div class="card-h"><span>Background Battery Guard</span><span id="batteryAlarmBadge" class="pill">OFF</span></div>
+      <div class="card-b">
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;color:var(--txt)">
+          <input id="batteryAlarmEnabled" type="checkbox" style="width:18px;height:18px;accent-color:#22d3ee">
+          Aktifkan alarm saat aplikasi ditutup
+        </label>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px">
+          <label style="font-size:10px;color:var(--mut)">SOC rendah (%)<input id="batteryAlarmLow" class="inp" type="number" min="1" max="50" value="15" style="width:100%;margin-top:4px"></label>
+          <label style="font-size:10px;color:var(--mut)">Target isi (%)<input id="batteryAlarmHigh" class="inp" type="number" min="70" max="100" value="90" style="width:100%;margin-top:4px"></label>
+          <label style="font-size:10px;color:var(--mut)">Suhu tinggi (°C)<input id="batteryAlarmTemp" class="inp" type="number" min="35" max="60" value="45" style="width:100%;margin-top:4px"></label>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px">
+          <button class="sbtn cyan" onclick="saveBatteryAlarmSettings()">Simpan &amp; aktifkan</button>
+          <button class="sbtn" onclick="loadBatteryAlarmSettings()">Muat status</button>
+        </div>
+        <div id="batteryAlarmNote" style="font-size:10px;color:var(--mut);margin-top:8px">Alarm belum dikonfigurasi. Memerlukan izin notifikasi; jadwal inexact dapat ditunda Doze/OEM.</div>
+      </div>
+    </div>
   </section>
 
   <!-- TAB 2: POWER & THERMAL -->
@@ -420,6 +439,21 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
       <div class="power-kpi"><span>USB input</span><b id="powerUsbW">-- W</b></div><div class="power-kpi"><span>Battery temperature</span><b id="powerTemp">-- °C</b></div>
     </div>
     <div class="power-actions"><button class="sbtn cyan" onclick="doRefreshSlow()">Refresh sensor detail</button><button class="sbtn" onclick="switchTab('system')">Open performance tools</button></div>
+    <div class="card c-cyan">
+      <div class="card-h"><span>Dual-Cell Voltage Calibration</span><span id="dualCellBadge" class="pill">SCAN</span></div>
+      <div class="card-b">
+        <div style="font-size:11px;color:var(--mut);margin-bottom:8px">Membaca dua sensor tegangan sel independen bila disediakan kernel/vendor. Kalibrasi mengoreksi angka tampilan lokal saja, tidak menulis ke BMS atau fuel gauge.</div>
+        <button class="sbtn cyan" onclick="scanDualCells()">Scan sensor cell</button>
+        <div id="dualCellResult" style="font-size:11px;margin-top:8px;color:var(--mut)">Belum dipindai.</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px">
+          <label style="font-size:10px;color:var(--mut)">Referensi Cell 1 (mV)<input id="dualCellRef1" class="inp" type="number" min="2500" max="5000" placeholder="Multimeter" style="width:100%;margin-top:4px"></label>
+          <label style="font-size:10px;color:var(--mut)">Referensi Cell 2 (mV)<input id="dualCellRef2" class="inp" type="number" min="2500" max="5000" placeholder="Multimeter" style="width:100%;margin-top:4px"></label>
+        </div>
+        <button class="sbtn" style="margin-top:8px" onclick="saveDualCellCalibration()">Simpan offset tampilan</button>
+        <div id="dualCellNote" style="font-size:10px;color:var(--mut);margin-top:7px">Gunakan multimeter dan titik ukur yang benar. Jangan mengisi angka tebakan.</div>
+      </div>
+    </div>
+
     <div id="card9" class="card c-purple"></div>
     <div id="card10" class="card c-lime"></div>
     <div id="card6" class="card c-red"></div>
@@ -437,6 +471,31 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
     <div id="cpuLab" class="card c-sky"></div>
     <div id="gamingLab" class="card c-purple"></div>
     <div id="perfSessionLab" class="card c-purple"></div>
+    <div class="card c-purple">
+      <div class="card-h"><span>Shizuku / Sui Access Center</span><span id="shizukuBadge" class="pill">CHECK</span></div>
+      <div class="card-b">
+        <div id="shizukuStatus" style="font-size:11px;color:var(--mut)">Memeriksa Binder Shizuku...</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px">
+          <button class="sbtn cyan" onclick="refreshShizukuStatus()">Refresh</button>
+          <button class="sbtn" onclick="requestShizukuAccess()">Minta izin</button>
+          <button class="sbtn" onclick="runShizukuDiagnostics()">Diagnostik</button>
+          <button class="sbtn" onclick="openShizukuDownload()">Unduh Shizuku</button>
+        </div>
+        <pre id="shizukuDiagnostics" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px;color:var(--mut);margin:8px 0 0"></pre>
+        <div style="font-size:10px;color:var(--mut);margin-top:6px">UID 2000 adalah shell ADB, bukan root. Akses Shizuku tidak otomatis menggantikan seluruh kontrol root Magisk/KernelSU.</div>
+      </div>
+    </div>
+    <div class="card c-blue">
+      <div class="card-h"><span>Deep Sleep &amp; Wakeup Analysis</span><span id="deepSleepBadge" class="pill">BASELINE</span></div>
+      <div class="card-b">
+        <div style="font-size:11px;color:var(--mut)">Simpan baseline, biarkan perangkat idle/layar mati, lalu analisis delta wakeup source dan partial wakelock. Counter kernel bukan estimasi mAh atau bukti konsumsi per-aplikasi.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px">
+          <button class="sbtn cyan" onclick="captureDeepSleepBaseline()">Simpan baseline</button>
+          <button class="sbtn" onclick="analyzeDeepSleep()">Analisis delta</button>
+        </div>
+        <div id="deepSleepResult" style="font-size:11px;margin-top:8px;color:var(--mut)">Belum ada analisis.</div>
+      </div>
+    </div>
   </section>
 
   <!-- TAB 4: LOGS & SPEC -->
@@ -819,8 +878,97 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
     else if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ toast("Disalin"); });
   };
 
+  window.onBatteryAlarmStatus = function(d){
+    if(!d)return;
+    var enabled=$("batteryAlarmEnabled"),low=$("batteryAlarmLow"),high=$("batteryAlarmHigh"),temp=$("batteryAlarmTemp"),badge=$("batteryAlarmBadge"),note=$("batteryAlarmNote");
+    if(enabled)enabled.checked=!!d.enabled;
+    if(low)low.value=d.low||15;if(high)high.value=d.high||90;if(temp)temp.value=d.temp||45;
+    if(badge){badge.textContent=d.enabled?"ON":"OFF";badge.className="pill "+(d.enabled?"ok":"");}
+    if(note)note.textContent=(d.schedule||"")+(d.notificationsAllowed?" · Notifikasi diizinkan":" · Izin notifikasi belum aktif")+(d.note?" · "+d.note:"");
+  };
+  window.loadBatteryAlarmSettings=function(){if(hasBridge)AndroidBridge.getBatteryAlarmStatus();};
+  window.saveBatteryAlarmSettings=function(){
+    if(!hasBridge){toast("Pengaturan alarm tersedia di APK Android.");return;}
+    var enabled=$("batteryAlarmEnabled").checked,low=Number($("batteryAlarmLow").value),high=Number($("batteryAlarmHigh").value),temp=Number($("batteryAlarmTemp").value);
+    if(!isFinite(low)||!isFinite(high)||!isFinite(temp)){toast("Ambang alarm tidak valid.");return;}
+    if(!confirm((enabled?"Aktifkan":"Nonaktifkan")+" pemeriksaan alarm baterai di background?"))return;
+    AndroidBridge.configureBatteryAlarms(enabled,low,high,temp);
+  };
+
+  window.onShizukuStatus=function(d){
+    if(!d)return;
+    var badge=$("shizukuBadge"),box=$("shizukuStatus");
+    if(badge){badge.textContent=d.granted?"GRANTED":(d.available?"NO PERMISSION":"OFFLINE");badge.className="pill "+(d.granted?"ok":(d.available?"warn":""));}
+    if(box)box.innerHTML="<b>"+esc(d.identity||"Tidak tersedia")+"</b><br>"+esc(d.message||"")+(d.uid!==undefined?"<br>UID: "+esc(d.uid):"");
+  };
+  window.refreshShizukuStatus=function(){if(hasBridge)AndroidBridge.getShizukuStatus();};
+  window.requestShizukuAccess=function(){if(hasBridge)AndroidBridge.requestShizukuPermission();else toast("Shizuku hanya tersedia di APK Android.");};
+  window.runShizukuDiagnostics=function(){if(hasBridge){$("shizukuDiagnostics").textContent="Menjalankan perintah read-only...";AndroidBridge.runShizukuDiagnostics();}};
+  window.openShizukuDownload=function(){if(hasBridge)AndroidBridge.openShizukuDownload();};
+  window.onShizukuDiagnostics=function(d){
+    if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){d={error:d};}}
+    $("shizukuDiagnostics").textContent=d.ok?(d.identity+"\n"+d.output+"\n"+d.scope):(d.error||"Diagnostik gagal.");
+  };
+
+  window.scanDualCells=function(){if(hasBridge){$("dualCellResult").textContent="Memindai node tegangan cell melalui root...";AndroidBridge.scanDualCells();}else toast("Scan dual-cell tersedia di APK Android.");};
+  window.onDualCellScan=function(d){
+    if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){d={error:d};}}
+    var cells=d.cells||[],badge=$("dualCellBadge"),html="";
+    if(cells.length){
+      cells.forEach(function(x){html+="<div style='padding:5px 0;border-bottom:1px solid #26364a'><b>Cell "+esc(x.cell)+"</b> · "+esc(x.calibratedMv)+" mV <small style='color:var(--mut)'>(raw "+esc(x.rawMv)+" mV, offset "+esc(x.offsetMv)+" mV)</small></div>";});
+      html+="<div style='margin-top:7px'>Selisih: <b>"+esc(d.differenceMv)+" mV</b> · "+esc(d.balance||"")+"</div>";
+      if(badge){badge.textContent=d.pairAvailable?"2 CELL":"PARTIAL";badge.className="pill "+(d.pairAvailable?"ok":"warn");}
+    }else{
+      html=esc(d.error||"Kernel tidak mengekspos dua sensor cell independen; kalibrasi dual-cell tidak tersedia pada perangkat ini.");
+      if(badge){badge.textContent="NOT EXPOSED";badge.className="pill warn";}
+    }
+    $("dualCellResult").innerHTML=html;
+    if($("dualCellNote"))$("dualCellNote").textContent=d.note||"Hanya sensor yang diekspos kernel yang dapat dikalibrasi.";
+  };
+  window.saveDualCellCalibration=function(){
+    if(!hasBridge){toast("Kalibrasi hanya tersedia di APK Android.");return;}
+    var a=Number($("dualCellRef1").value),b=Number($("dualCellRef2").value);
+    if(!isFinite(a)||!isFinite(b)||a<2500||a>5000||b<2500||b>5000){toast("Masukkan dua nilai referensi multimeter 2500–5000 mV.");return;}
+    if(!confirm("Simpan koreksi tampilan berdasarkan dua nilai multimeter ini? Tidak ada node BMS yang ditulis."))return;
+    AndroidBridge.saveDualCellCalibration(a,b);
+  };
+  window.onDualCellCalibration=function(d){
+    if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){d={error:d};}}
+    toast(d.ok?d.message:(d.error||"Kalibrasi gagal."));
+    if(d.calibration)window.onDualCellScan(d.calibration);else window.scanDualCells();
+  };
+
+  window.captureDeepSleepBaseline=function(){if(hasBridge){$("deepSleepResult").textContent="Menyimpan counter kernel saat ini...";AndroidBridge.captureDeepSleepBaseline();}else toast("Deep Sleep Analyzer tersedia di APK Android.");};
+  window.onDeepSleepCapture=function(d){
+    if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){d={error:d};}}
+    var badge=$("deepSleepBadge");
+    if(badge){badge.textContent=d.ok?"BASELINE SAVED":"ERROR";badge.className="pill "+(d.ok?"ok":"err");}
+    $("deepSleepResult").textContent=d.ok?(d.message+" · "+d.sourceCount+" sumber"):(d.error||"Baseline gagal.");
+  };
+  window.analyzeDeepSleep=function(){if(hasBridge){$("deepSleepResult").textContent="Menghitung delta sejak baseline...";AndroidBridge.analyzeDeepSleep();}else toast("Analisis hanya tersedia di APK Android.");};
+  window.onDeepSleepAnalysis=function(d){
+    if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){d={error:d};}}
+    var badge=$("deepSleepBadge"),html="";
+    if(!d.ok){$("deepSleepResult").textContent=d.error||"Analisis gagal.";if(badge){badge.textContent="ERROR";badge.className="pill err";}return;}
+    var mins=Math.round((d.elapsedMs||0)/60000);
+    html="<div><b>Durasi baseline:</b> "+mins+" menit · <b>sumber:</b> "+(d.sourceCount||0)+"</div>";
+    var src=d.sources||[];
+    if(src.length){html+="<div style='margin-top:6px'>"+src.map(function(x){return "<div style='display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #26364a'><span>"+esc(x.name)+"</span><b>"+(Number(x.deltaMs)/1000).toFixed(1)+" s</b></div>";}).join("")+"</div>";}
+    else html+="<div style='margin-top:6px;color:var(--mut)'>Tidak ada delta wakeup source positif atau node tidak menyediakan tabel parsable.</div>";
+    if(d.partialWakeLocks&&d.partialWakeLocks.length)html+="<details style='margin-top:7px'><summary>Partial wakelock (dumpsys)</summary><pre style='white-space:pre-wrap'>"+esc(d.partialWakeLocks.join("\n"))+"</pre></details>";
+    html+="<div style='margin-top:7px;color:var(--mut)'>"+esc(d.message||"")+" "+esc(d.scope||"")+"</div>";
+    $("deepSleepResult").innerHTML=html;
+    if(badge){badge.textContent="ANALYZED";badge.className="pill ok";}
+  };
+
   window.onStatus = function(st){
     if(!st) return;
+    if(hasBridge&&!window.__bmpPendingFeaturesLoaded){
+      window.__bmpPendingFeaturesLoaded=true;
+      AndroidBridge.getBatteryAlarmStatus();
+      AndroidBridge.getShizukuStatus();
+      AndroidBridge.scanDualCells();
+    }
     if(st.rootOk){
       $("rootPill").textContent = "ROOT UID " + (st.uid || "0");
       $("rootPill").className = "pill ok btn";

@@ -124,9 +124,46 @@ for component in application:
     if not class_name:
         continue
     qualified = package + class_name if class_name.startswith(".") else class_name
+    # ShizukuProvider is supplied by the pinned provider AAR bundled during build.
+    if qualified == "rikka.shizuku.ShizukuProvider":
+        continue
     source = ROOT / "src" / (qualified.replace(".", "/") + ".java")
     if not source.is_file():
         fail(f"Manifest component {qualified} has no Java source at {source.relative_to(ROOT)}")
+
+# Pending feature integration must stay wired into the manifest and app bridge.
+required_feature_sources = (
+    "ShizukuIntegration.java",
+    "DualCellCalibrator.java",
+    "BatteryAlarmReceiver.java",
+    "DeepSleepAnalyzer.java",
+    "BatteryWidgetProvider.java",
+    "BootReceiver.java",
+)
+source_dir = ROOT / "src/com/bh/monitor"
+for name in required_feature_sources:
+    if not (source_dir / name).is_file():
+        fail(f"Battery Monitor Pro 3.6.0 feature source is missing: {name}")
+for required in (
+    'android:name="rikka.shizuku.ShizukuProvider"',
+    'android:name=".BatteryAlarmReceiver"',
+    'android:name=".BootReceiver"',
+    'android:name=".BatteryWidgetProvider"',
+    'android.permission.RECEIVE_BOOT_COMPLETED',
+):
+    if required not in manifest_text:
+        fail(f"Manifest feature integration is missing: {required}")
+widget_info = ROOT / "res/xml/battery_widget_info.xml"
+widget_layout = ROOT / "res/layout/battery_widget.xml"
+if not widget_info.is_file() or not widget_layout.is_file():
+    fail("Battery home-screen widget resources are incomplete")
+if not (ROOT / "assets/licenses/SHIZUKU-API-MIT.txt").is_file():
+    fail("Shizuku API MIT license notice must ship with the application assets")
+
+build_script_for_shizuku = (ROOT / "build_local.sh").read_text(encoding="utf-8")
+for required in ("SHIZUKU_VERSION=\"13.1.5\"", "provider", "aidl", "shared", "maven.google.com/androidx/annotation/annotation/1.3.0"):
+    if required not in build_script_for_shizuku:
+        fail(f"Gradle-less Shizuku dependency pipeline is incomplete: {required}")
 
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 documented_versions = re.findall(
