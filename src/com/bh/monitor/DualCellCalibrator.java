@@ -41,6 +41,7 @@ public final class DualCellCalibrator {
     }
 
     private static List<Cell> readCells(Context context, RootShell shell, JSONObject result) {
+        java.util.TreeMap<Integer, Cell> indexed = new java.util.TreeMap<>();
         List<Cell> cells = new ArrayList<>();
         if (shell == null || !shell.connect()) {
             try { result.put("error", "Root diperlukan untuk memeriksa node tegangan per-cell."); } catch (Exception ignored) {}
@@ -58,26 +59,32 @@ public final class DualCellCalibrator {
             if (split <= 0) continue;
             String path = line.substring(0, split).trim();
             if (!path.startsWith("/sys/")) continue;
-            Matcher matcher = CELL_INDEX.matcher(path.substring(path.lastIndexOf('/') + 1));
+            String filename = path.substring(path.lastIndexOf('/') + 1);
+            Matcher matcher = CELL_INDEX.matcher(filename);
             if (!matcher.find()) continue;
             try {
                 int index = Integer.parseInt(matcher.group(1));
                 double raw = Double.parseDouble(line.substring(split + 1).trim());
                 double mv = normalizeMv(raw);
-                if (mv < 2500.0 || mv > 5000.0) continue;
-                int mapped = index == 0 ? 1 : index;
-                if (mapped < 1 || mapped > 2) continue;
-                boolean duplicate = false;
-                for (Cell old : cells) if (old.index == mapped) { duplicate = true; break; }
-                if (duplicate) continue;
-                Cell cell = new Cell(path, mapped, mv);
+                if (mv < 2500.0 || mv > 5000.0 || index < 0 || index > 2) continue;
+                if (indexed.containsKey(index)) continue;
+                Cell cell = new Cell(path, index, mv);
                 cell.offsetMv = preferences.getFloat("offset:" + path, 0f);
-                cells.add(cell);
+                indexed.put(index, cell);
             } catch (Exception ignored) {}
         }
-        Collections.sort(cells, new Comparator<Cell>() {
-            @Override public int compare(Cell a, Cell b) { return a.index - b.index; }
-        });
+
+        // Support either zero-based cell0/cell1 or one-based cell1/cell2 naming.
+        int first = indexed.containsKey(0) && indexed.containsKey(1) ? 0
+                : (indexed.containsKey(1) && indexed.containsKey(2) ? 1 : -1);
+        if (first >= 0) {
+            cells.add(indexed.get(first));
+            cells.add(indexed.get(first + 1));
+            cells.get(0).index = 1;
+            cells.get(1).index = 2;
+        } else {
+            for (Cell cell : indexed.values()) cells.add(cell);
+        }
         return cells;
     }
 
