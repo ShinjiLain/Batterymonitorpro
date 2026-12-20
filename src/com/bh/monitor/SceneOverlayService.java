@@ -336,6 +336,10 @@ public class SceneOverlayService extends Service {
                 try { if (wm != null && hudView != null && params != null) wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
             }
         });
+        if (hudMode == MODE_BUBBLE && hudStyle == 0) {
+            hudView.setVisibility(View.GONE);
+            showBubble();
+        }
         if (hudStyle != 0) setHudStyle(hudStyle);
     }
 
@@ -1568,8 +1572,14 @@ public class SceneOverlayService extends Service {
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", hudStyle).apply();
         if (hudStyle == 0) {
             if (styleOverlay != null) styleOverlay.hide();
-            if (hudMode == MODE_BUBBLE) showBubble();
-            else if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            if (hudMode == MODE_BUBBLE) {
+                if (hudView != null) hudView.setVisibility(View.GONE);
+                showBubble();
+            } else {
+                removeBubbleSafe();
+                if (hudView != null) hudView.setVisibility(View.VISIBLE);
+                applyHudModeVisibility();
+            }
             return;
         }
         removeBubbleSafe();
@@ -1585,19 +1595,7 @@ public class SceneOverlayService extends Service {
     }
 
     private void ensureStyleButton() {
-        if (btnStyleRef != null || btnModeRef == null || !(btnModeRef.getParent() instanceof android.view.ViewGroup)) return;
-        android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
-        btnStyleRef = new TextView(this);
-        btnStyleRef.setText("STYLE");
-        btnStyleRef.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
-        btnStyleRef.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        btnStyleRef.setTextColor(0xFF7DD3FC);
-        btnStyleRef.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
-        btnStyleRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setHudStyle(hudStyle >= 3 ? 0 : hudStyle + 1); }
-        });
-        applyMaterialButton(btnStyleRef);
-        bar.addView(btnStyleRef, Math.max(0, bar.indexOfChild(btnModeRef)));
+        // STYLE is declared in XML so the header layout remains stable.
     }
 
     private void removeOverlaySafe() {
@@ -1835,53 +1833,31 @@ public class SceneOverlayService extends Service {
 
     private void syncModeButtonLabel() {
         if (btnModeRef == null) return;
-        String lbl = (hudMode == MODE_FULL) ? "MINI"
-                   : (hudMode == MODE_MINI) ? "STRIP"
-                   : (hudMode == MODE_STRIP) ? "BULAT" : "FULL";
-        btnModeRef.setText(lbl);
+        String label = hudMode == MODE_FULL ? "MINI"
+                : hudMode == MODE_MINI ? "STRIP"
+                : hudMode == MODE_STRIP ? "BUBBLE" : "FULL";
+        btnModeRef.setText(label);
     }
 
     private void cycleHudMode() {
         hudMode = (hudMode + 1) % 4;
-        miniMode = (hudMode == MODE_MINI || hudMode == MODE_STRIP);
+        if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_mode", hudMode).apply();
+        miniMode = hudMode == MODE_MINI || hudMode == MODE_STRIP;
         if (hudMode == MODE_BUBBLE) {
             if (hudView != null) hudView.setVisibility(View.GONE);
             showBubble();
         } else {
             removeBubbleSafe();
-            if (hudView != null) {
-                hudView.setVisibility(View.VISIBLE);
-                applyCardPolish();
-                if (params != null && wm != null) {
-                    clampHudPosition();
-                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
-                }
-            }
-            if (tvHud != null) {
-                tvHud.setVisibility(View.VISIBLE);
-                if (hudMode == MODE_STRIP) {
-                    tvHud.setSingleLine(true);
-                    tvHud.setMaxLines(1);
-                    tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                } else if (hudMode == MODE_MINI) {
-                    tvHud.setSingleLine(false);
-                    tvHud.setMaxLines(2);
-                    tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                } else {
-                    tvHud.setSingleLine(false);
-                    tvHud.setMaxLines(7);
-                    tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                }
-            }
-            ensureVisualWidgets();
-            if (graphContainer != null) {
-                updateGraphVisibility();
-            }
-            if (miniBarView != null) {
-                miniBarView.setVisibility(hudMode == MODE_STRIP ? View.GONE : View.VISIBLE);
+            if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            if (tvHud != null) tvHud.setVisibility(View.VISIBLE);
+            applyHudModeVisibility();
+            if (hudView != null && params != null && wm != null) {
+                clampHudPosition();
+                try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
             }
         }
         syncModeButtonLabel();
+        saveHudLayout();
         handler.removeCallbacks(pollRunnable);
         handler.post(pollRunnable);
     }
@@ -1958,8 +1934,9 @@ public class SceneOverlayService extends Service {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         bubbleParams = new WindowManager.LayoutParams(sz, sz, params.type, params.flags, params.format);
         bubbleParams.gravity = params.gravity;
-        bubbleParams.x = params.x;
-        bubbleParams.y = params.y;
+        bubbleParams.x = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("bubble_x", params.x) : params.x;
+        bubbleParams.y = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("bubble_y", params.y) : params.y;
+        clampBubblePosition();
         bubbleView.setOnTouchListener(new View.OnTouchListener() {
             private int sx, sy; private float dx0, dy0; private boolean mv;
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -1969,11 +1946,13 @@ public class SceneOverlayService extends Service {
                         sx = bubbleParams.x; sy = bubbleParams.y;
                         dx0 = e.getRawX(); dy0 = e.getRawY(); mv = false; return true;
                     case MotionEvent.ACTION_MOVE:
+                        if (hudLocked) return true;
                         int dx = Math.round(e.getRawX() - dx0);
                         int dy = Math.round(e.getRawY() - dy0);
                         if (Math.abs(dx) > 10 || Math.abs(dy) > 10) mv = true;
                         bubbleParams.x = Math.max(0, sx + dx);
                         bubbleParams.y = Math.max(0, sy + dy);
+                        clampBubblePosition();
                         try { wm.updateViewLayout(bubbleView, bubbleParams); } catch (Exception ignored) {}
                         return true;
                     case MotionEvent.ACTION_UP:
@@ -1982,6 +1961,8 @@ public class SceneOverlayService extends Service {
                         int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpPx(62);
                         bubbleParams.x = (bubbleParams.x + bw / 2 < sw / 2) ? 12 : Math.max(12, sw - bw - 12);
                         if (params != null) { params.x = bubbleParams.x; params.y = bubbleParams.y; }
+                        if (hudLayoutPrefs != null) hudLayoutPrefs.edit()
+                                .putInt("bubble_x", bubbleParams.x).putInt("bubble_y", bubbleParams.y).apply();
                         try { wm.updateViewLayout(bubbleView, bubbleParams); } catch (Exception ignored) {}
                         return true;
                     default: return false;
@@ -1989,6 +1970,16 @@ public class SceneOverlayService extends Service {
             }
         });
         try { wm.addView(bubbleView, bubbleParams); } catch (Exception ignored) { removeBubbleSafe(); }
+    }
+
+    private void clampBubblePosition() {
+        if (bubbleParams == null || bubbleView == null) return;
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int width = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpPx(62);
+        int height = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpPx(62);
+        bubbleParams.x = Math.max(0, Math.min(Math.max(0, sw - width), bubbleParams.x));
+        bubbleParams.y = Math.max(0, Math.min(Math.max(0, sh - height), bubbleParams.y));
     }
 
     private void updateBubbleUi(HudSample s) {
@@ -2004,7 +1995,11 @@ public class SceneOverlayService extends Service {
         if (bubbleView != null && wm != null) {
             try { wm.removeView(bubbleView); } catch (Exception ignored) {}
         }
-        bubbleView = null; tvBubbleFps = null; tvBubbleSub = null; bubbleBg = null; bubbleParams = null;
+        bubbleView = null;
+        tvBubbleFps = null;
+        tvBubbleSub = null;
+        bubbleBg = null;
+        bubbleParams = null;
     }
 
     private void recordHist(double cpu, double gpu, double watt) {
