@@ -131,6 +131,20 @@ for component in application:
     if not source.is_file():
         fail(f"Manifest component {qualified} has no Java source at {source.relative_to(ROOT)}")
 
+# Pending feature integration must stay wired into the manifest and app bridge.
+required_feature_sources = (
+    "ShizukuIntegration.java",
+    "DualCellCalibrator.java",
+    "BatteryAlarmReceiver.java",
+    "DeepSleepAnalyzer.java",
+    "BatteryWidgetProvider.java",
+    "BootReceiver.java",
+)
+source_dir = ROOT / "src/com/bh/monitor"
+for name in required_feature_sources:
+    if not (source_dir / name).is_file():
+        fail(f"Battery Monitor Pro 3.6.0 feature source is missing: {name}")
+
 # Shizuku must be a true opt-in integration, not an app startup requirement.
 shizuku_source = (source_dir / "ShizukuIntegration.java").read_text(encoding="utf-8")
 if 'getBoolean(KEY_SHIZUKU_ENABLED, false)' not in shizuku_source:
@@ -147,19 +161,6 @@ for required in ("Shizuku / Sui Integration", "Aktifkan integrasi Shizuku",
     if required not in dashboard:
         fail(f"Optional Shizuku UI is incomplete: {required}")
 
-# Pending feature integration must stay wired into the manifest and app bridge.
-required_feature_sources = (
-    "ShizukuIntegration.java",
-    "DualCellCalibrator.java",
-    "BatteryAlarmReceiver.java",
-    "DeepSleepAnalyzer.java",
-    "BatteryWidgetProvider.java",
-    "BootReceiver.java",
-)
-source_dir = ROOT / "src/com/bh/monitor"
-for name in required_feature_sources:
-    if not (source_dir / name).is_file():
-        fail(f"Battery Monitor Pro 3.6.0 feature source is missing: {name}")
 for required in (
     'android:name="rikka.shizuku.ShizukuProvider"',
     'android:name=".BatteryAlarmReceiver"',
