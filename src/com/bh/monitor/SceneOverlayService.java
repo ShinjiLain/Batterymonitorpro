@@ -1659,14 +1659,22 @@ public class SceneOverlayService extends Service {
         if (pending && refreshSettingsPrefs.getBoolean("secure_backup", false)) return true;
         String result = shell.exec(
                 "printf 'BH_PEAK=%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\"; "
-                        + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"",
+                        + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"; "
+                        + "printf 'BH_MIUI=%s\\n' \"$(settings get secure miui_refresh_rate 2>/dev/null)\"; "
+                        + "printf 'BH_USER=%s\\n' \"$(settings get secure user_refresh_rate 2>/dev/null)\"",
                 2500L);
-        String peak = extractAfterPrefix(result, "BH_PEAK=");
-        String min = extractAfterPrefix(result, "BH_MIN=");
-        if (!isSafeRefreshSetting(peak) || !isSafeRefreshSetting(min)) return false;
+        String peak = pending ? refreshSettingsPrefs.getString("peak", "null") : extractAfterPrefix(result, "BH_PEAK=");
+        String min = pending ? refreshSettingsPrefs.getString("min", "null") : extractAfterPrefix(result, "BH_MIN=");
+        String miui = extractAfterPrefix(result, "BH_MIUI=");
+        String user = extractAfterPrefix(result, "BH_USER=");
+        if (!isSafeRefreshSetting(peak) || !isSafeRefreshSetting(min)
+                || !isSafeRefreshSetting(miui) || !isSafeRefreshSetting(user)) return false;
         return refreshSettingsPrefs.edit()
                 .putString("peak", peak)
                 .putString("min", min)
+                .putString("miui_refresh_rate", miui)
+                .putString("user_refresh_rate", user)
+                .putBoolean("secure_backup", true)
                 .putBoolean("pending", true)
                 .commit();
     }
