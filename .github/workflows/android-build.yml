@@ -57,6 +57,8 @@ jobs:
           java -cp /tmp/bmp-policy-tests com.bh.monitor.PulseMetricsTest
           javac -d /tmp/bmp-policy-tests src/com/bh/monitor/PulseHudMode.java tests/PulseHudModeTest.java
           java -cp /tmp/bmp-policy-tests com.bh.monitor.PulseHudModeTest
+          javac -d /tmp/bmp-policy-tests src/com/bh/monitor/PulseLaunchGate.java tests/PulseLaunchGateTest.java
+          java -cp /tmp/bmp-policy-tests com.bh.monitor.PulseLaunchGateTest
           javac -d /tmp/bmp-policy-tests src/com/bh/monitor/PerformancePolicy.java tests/PerformancePolicyTest.java
           java -cp /tmp/bmp-policy-tests com.bh.monitor.PerformancePolicyTest
 

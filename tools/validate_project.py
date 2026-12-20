@@ -376,6 +376,8 @@ for relative in (
     "src/com/bh/monitor/PulseHudMode.java",
     "tests/PulseHudModeTest.java",
     "src/com/bh/monitor/PulseHudPermissionActivity.java",
+    "src/com/bh/monitor/PulseLaunchGate.java",
+    "tests/PulseLaunchGateTest.java",
     "src/com/bh/monitor/PulseTelemetry.java",
     "src/com/bh/monitor/PulseMetrics.java",
     "tests/PulseMetricsTest.java",
