@@ -263,7 +263,7 @@ public final class RootTuningController {
                     + "' 2>/dev/null && cat '" + path + "' 2>/dev/null", 2000L);
             boolean ok = out != null && !out.startsWith("__ERR__") && out.trim().equals(value);
             report.append(ok ? "RESTORED|" : "RESTORE_FAILED|")
-                    .append(path).append('=').append(out == null ? "null" : out.trim()).append('\\n');
+                    .append(path).append('=').append(out == null ? "null" : out.trim()).append('\n');
             if (ok) originalValues.remove(path);
         }
         return report.toString();
