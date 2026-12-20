@@ -1,3 +1,11 @@
+## Fitur 3.6.2 — Android Navigation Bar / Edge-to-Edge Fix
+
+* **Inset ditangani native:** WebView sekarang berada di dalam container FrameLayout yang menerima inset status bar, navigation bar, dan display cutout sebelum mengukur viewport dashboard.
+* **Tombol bawah tidak bertumpuk:** bottom navigation, action bar (Snapshot / Rec CSV / HUD / Slow), dan panel Display tidak lagi diposisikan terhadap area di balik navigation bar Android.
+* **Dua mode navigasi:** tata letak mengikuti area aman pada navigasi 3 tombol maupun gesture, termasuk perilaku edge-to-edge Android 15+.
+* **Recovery WebView konsisten:** ketika renderer WebView dibuat ulang, WebView pengganti kembali dipasang ke container inset yang sama.
+* **CSS tidak menghitung inset dua kali:** jarak bottom dashboard dihitung dari viewport aman yang disediakan Android, bukan menambahkan env(safe-area-inset-bottom) lagi.
+
 ## Fitur 3.6.1 — Shizuku Optional / Opt-in
 
 * **Shizuku tidak wajib:** integrasi Shizuku/Sui sekarang OFF secara default pada instalasi baru. Aplikasi tidak meminta izin Shizuku dan tidak melakukan pemeriksaan Binder ketika integrasi dinonaktifkan.

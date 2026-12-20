@@ -85,6 +85,19 @@ for forbidden in (
     if forbidden in main_activity:
         fail(f"Unsafe legacy WebView configuration remains: {forbidden}")
 
+for required in (
+    "private FrameLayout createDashboardRoot()",
+    "WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()",
+    "return WindowInsets.CONSUMED;",
+    "private void attachDashboardWebView(WebView view)",
+    "attachDashboardWebView(replacement)",
+    "View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION",
+):
+    if required not in main_activity:
+        fail(f"Android system-bar inset handling is incomplete: {required}")
+if "setOnApplyWindowInsetsListener" in main_activity.split("private WebView createDashboardWebView()", 1)[1]:
+    fail("Window insets must be handled by the native parent, not WebView padding")
+
 telemetry_source = (ROOT / "src/com/bh/monitor/TelemetryCollector.java").read_text(encoding="utf-8")
 current_converter = re.search(
     r"private double toMa\(double microAmps\)\s*\{([^}]+)\}",
@@ -160,6 +173,16 @@ for required in ("Shizuku / Sui Integration", "Aktifkan integrasi Shizuku",
                  "window.__bmpShizukuEnabled=false", "AndroidBridge.setShizukuEnabled"):
     if required not in dashboard:
         fail(f"Optional Shizuku UI is incomplete: {required}")
+
+for required in (
+    ".actionbar{bottom:58px",
+    ".bottomnav{height:58px",
+    "#hzBar{position:fixed;bottom:116px",
+):
+    if required not in dashboard:
+        fail(f"Dashboard bottom controls are missing safe-viewport positioning: {required}")
+if "env(safe-area-inset-bottom)" in dashboard:
+    fail("Dashboard must not double-apply safe-area insets handled by the native root")
 
 for required in (
     'android:name="rikka.shizuku.ShizukuProvider"',
