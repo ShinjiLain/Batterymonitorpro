@@ -275,8 +275,8 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
         <button class="mode-card eco" onclick="applyPerformanceProfile('eco')"><span class="mode-name">Eco Saver</span><small>Hemat daya · batas maksimum CPU adaptif</small></button>
         <button class="mode-card" onclick="applyPerformanceProfile('balanced')"><span class="mode-name">Balanced</span><small>Profil harian · respons dan efisiensi</small></button>
         <button class="mode-card scene" onclick="applyPerformanceProfile('scene')"><span class="mode-name">Scene Smart</span><small>Headroom CPU lebih tinggi · untuk game</small></button>
-        <button class="mode-card game" onclick="applyPerformanceProfile('game')"><span class="mode-name">Game Boost</span><small>CPU ceiling maksimum yang didukung kernel</small></button>
-        <button class="mode-card restore" onclick="restorePerformanceProfile()">Pulihkan nilai CPU awal / Stock</button>
+        <button class="mode-card game" onclick="applyPerformanceProfile('game')"><span class="mode-name">Game Boost</span><small>CPU + GPU headroom sesuai dukungan kernel</small></button>
+        <button class="mode-card restore" onclick="restorePerformanceProfile()">Pulihkan nilai CPU/GPU awal / Stock</button>
       </div>
       <div class="mode-options">
         <label class="mode-option"><input id="profile120Opt" type="checkbox" checked> Saat Scene/Game, minta refresh rate 120 Hz.</label>
@@ -1883,10 +1883,10 @@ window.scanRootTuning = function(){
     $("rootDiagnosticsResult").innerHTML=h;
   };
   window.applyPerformanceProfile=function(profile){
-    if(!hasBridge||!AndroidBridge.applyPerformanceProfile){toast("Profil CPU memerlukan APK Android dan akses Root.");return;}
+    if(!hasBridge||!AndroidBridge.applyPerformanceProfile){toast("Profil performa CPU/GPU memerlukan APK Android dan akses Root.");return;}
     var labels={eco:"Eco Saver",balanced:"Balanced",scene:"Scene Smart",game:"Game Boost"};
     if(!labels[profile])return;
-    if(!confirm("Terapkan "+labels[profile]+"? Hanya CPU governor dan batas maksimum yang didukung kernel akan diubah."))return;
+    if(!confirm("Terapkan "+labels[profile]+"? CPU dan minimum OPP GPU Qualcomm akan diatur hanya jika node kernel tersedia. Thermal protection tidak disentuh."))return;
     var status=$("modeProfileStatus");if(status)status.textContent="Menerapkan "+labels[profile]+"...";
     AndroidBridge.applyPerformanceProfile(profile);
   };
@@ -1900,12 +1900,12 @@ window.scanRootTuning = function(){
     if(result.indexOf("PROFILE:")===0){
       var head=result.split("\\n")[0],parts=head.split("|"),profile=(parts[0]||"").split(":")[1]||"custom",changed=(parts[1]||"CHANGED:0").split(":")[1]||"0";
       var labels={eco:"Eco Saver",balanced:"Balanced",scene:"Scene Smart",game:"Game Boost"};
-      if(status)status.textContent=(labels[profile]||profile)+" · "+changed+" perubahan";
-      var note="Profil CPU diterapkan. GPU dan thermal protection tidak diubah.";
+      if(status)status.textContent=(labels[profile]||profile)+" · "+(Number(changed)===0?"sudah sesuai":"+"+changed+" perubahan terverifikasi");
+      var note="Profil diterapkan dengan verifikasi read-back. CPU dan GPU hanya berubah jika node kernel mendukung; thermal protection tetap aktif.";
       if((profile==="scene"||profile==="game")&&$("profile120Opt")&&$("profile120Opt").checked){AndroidBridge.setRefreshRate(120);note+=" Permintaan refresh 120 Hz dikirim.";}
       if((profile==="scene"||profile==="game")&&$("profileTouchOpt")&&$("profileTouchOpt").checked){AndroidBridge.setTouch500Hz(true);state.touchRequested=true;updateTouchBoostLabel();note+=" Permintaan touch boost dikirim; bergantung node driver.";}
       toast(note);var target=$("tuningResult");if(target)target.insertAdjacentHTML("afterbegin","<div class='warn-item ok'>"+esc(note)+"</div>");
-    }else{if(status)status.textContent="Gagal · periksa Root/kernel";toast("Profil gagal diterapkan: "+result);var target2=$("tuningResult");if(target2)target2.insertAdjacentHTML("afterbegin","<div class='warn-item'>"+esc(result)+"</div>");}
+    }else{if(status)status.textContent="Gagal · periksa Root/kernel";toast("Profil tidak berhasil diterapkan: "+result);var target2=$("tuningResult");if(target2)target2.insertAdjacentHTML("afterbegin","<div class='warn-item'>"+esc(result)+"</div>");}
   };
   function updateTouchBoostLabel(){var b=$("touchBoostBtn");if(!b)return;b.textContent="Touch boost "+(state.touchRequested?"REQUESTED":"OFF");b.classList.toggle("active",!!state.touchRequested);}
   window.toggleTouchBoost=function(){
@@ -1915,7 +1915,7 @@ window.scanRootTuning = function(){
   };
   window.onTuningScan = function(raw){
     var lines = String(raw || "").split("\n");
-    var policies = [], current = null, devices = [], thermals = [];
+    var policies = [], current = null, devices = [], thermals = [], kgsl = null;
     for(var i=0;i<lines.length;i++){
       var line = lines[i];
       if(line.indexOf("POLICY:")===0){
@@ -1924,6 +1924,9 @@ window.scanRootTuning = function(){
         policies.push(current);
       } else if(line.indexOf("GOVS:")===0 && current){
         current.govs=line.substring(5).trim().split(/\s+/);
+      } else if(line.indexOf("KGSL:")===0) {
+        var k=line.substring(5).split("|");
+        kgsl={path:k[0]||"",min:k[1]||"",max:k[2]||"",opps:k[3]||""};
       } else if(line.indexOf("DEVICE:")===0) devices.push(line.substring(7));
       else if(line.indexOf("THERM:")===0) thermals.push(line.substring(6));
     }
@@ -1939,7 +1942,13 @@ window.scanRootTuning = function(){
       h+="<div style='display:flex;gap:6px;margin-top:6px'><input class='inp' id='"+id+"min' type='number' value='"+esc(x.min)+"' placeholder='Min kHz'><button class='sbtn' onclick=\"applyCpuFrequency('"+esc(x.path)+"','"+id+"min','min')\">Set min</button></div>";
       h+="<div style='display:flex;gap:6px;margin-top:6px'><input class='inp' id='"+id+"max' type='number' value='"+esc(x.max)+"' placeholder='Max kHz'><button class='sbtn' onclick=\"applyCpuFrequency('"+esc(x.path)+"','"+id+"max','max')\">Set max</button></div></div>";
     }
-    h+="<div style='margin-top:8px;color:#94a3b8'>GPU nodes (monitor only): "+devices.length+" · Thermal sensors (read-only): "+thermals.length+"</div>";
+    h+="<div style='margin-top:8px;color:#94a3b8'>GPU devfreq nodes: "+devices.length+" · Thermal sensors (read-only): "+thermals.length+"</div>";
+    if(kgsl){
+      var oppCount=kgsl.opps.trim()?kgsl.opps.trim().split(/\\s+/).length:0;
+      h+="<div style='border:1px solid #334155;border-radius:8px;padding:8px;margin-top:8px'><b>Qualcomm KGSL GPU</b><br>Min: "+esc(kgsl.min)+" Hz · Max: "+esc(kgsl.max)+" Hz<br>Advertised OPP: "+oppCount+(oppCount?" · GPU tuning interface detected":" · no OPP list; GPU tuning unavailable")+"</div>";
+    }else{
+      h+="<div style='margin-top:6px;color:#fbbf24'>Qualcomm KGSL devfreq node tidak ditemukan; GPU boost tidak dapat diterapkan melalui interface ini.</div>";
+    }
     if(raw.indexOf("__ERR__")===0) h="<span style='color:#f87171'>Root scan gagal: "+esc(raw)+"</span>";
     $("tuningResult").innerHTML=h;
   };
@@ -1958,7 +1967,7 @@ window.scanRootTuning = function(){
     else AndroidBridge.setCpuMaxFrequency(policy,value);
   };
   window.restoreRootTuning = function(){
-    if(hasBridge && confirm("Kembalikan semua nilai CPU yang diubah selama sesi aplikasi ini?")) AndroidBridge.restoreTuning();
+    if(hasBridge && confirm("Kembalikan semua nilai CPU/GPU yang diubah selama sesi aplikasi ini?")) AndroidBridge.restoreTuning();
   };
   window.onTuningResult = function(result){
     var r=typeof result==="string"?JSON.parse(result):result;
@@ -1966,8 +1975,8 @@ window.scanRootTuning = function(){
     $("tuningResult").insertAdjacentHTML("afterbegin","<div style='color:"+(r.ok?"#4ade80":"#f87171")+";margin:5px 0'>"+esc(msg)+"</div>");
   };
   window.onTuningRestore = function(raw){
-    var ms=$("modeProfileStatus");if(ms)ms.textContent="Nilai CPU awal dipulihkan";
-    toast("Restore CPU selesai.");
+    var ms=$("modeProfileStatus");if(ms)ms.textContent="Nilai CPU/GPU awal dipulihkan";
+    toast("Restore CPU/GPU selesai.");
     $("tuningResult").insertAdjacentHTML("afterbegin","<div style='color:#4ade80;margin:5px 0'>Restore selesai. "+esc(raw)+"</div>");
   };
 
