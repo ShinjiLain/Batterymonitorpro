@@ -59,8 +59,7 @@ public final class DualCellCalibrator {
             if (split <= 0) continue;
             String path = line.substring(0, split).trim();
             if (!path.startsWith("/sys/")) continue;
-            String filename = path.substring(path.lastIndexOf('/') + 1);
-            Matcher matcher = CELL_INDEX.matcher(filename);
+            Matcher matcher = CELL_INDEX.matcher(path);
             if (!matcher.find()) continue;
             try {
                 int index = Integer.parseInt(matcher.group(1));
@@ -103,7 +102,7 @@ public final class DualCellCalibrator {
                 array.put(item);
             }
             out.put("cells", array);
-            out.put("pairAvailable", cells.size() >= 2 && cells.get(0).index != cells.get(1).index);
+            out.put("pairAvailable", cells.size() >= 2 && Math.abs(cells.get(0).index - cells.get(1).index) == 1);
             if (cells.size() >= 2) {
                 double a = cells.get(0).rawMv + cells.get(0).offsetMv;
                 double b = cells.get(1).rawMv + cells.get(1).offsetMv;
@@ -135,9 +134,9 @@ public final class DualCellCalibrator {
             }
             JSONObject probe = new JSONObject();
             List<Cell> cells = readCells(context, shell, probe);
-            if (cells.size() < 2) {
+            if (cells.size() < 2 || Math.abs(cells.get(0).index - cells.get(1).index) != 1) {
                 result.put("ok", false);
-                result.put("error", probe.optString("error", "Dua sensor cell independen tidak ditemukan."));
+                result.put("error", probe.optString("error", "Dua sensor cell independen yang berpasangan tidak ditemukan."));
                 return result.toString();
             }
             double[] references = {measuredCell1Mv, measuredCell2Mv};
