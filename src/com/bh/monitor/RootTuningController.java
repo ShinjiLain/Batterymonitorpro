@@ -148,7 +148,7 @@ public final class RootTuningController {
             return "ERROR: no supported writable CPU policy found";
         }
         return "PROFILE:" + mode + "|CHANGED:" + changedCount + "|POLICIES:" + policyCount
-                + "\\n" + report.toString();
+                + "\n" + report.toString();
     }
 
     private int[] applyProfilePolicy(String path, String currentGov, String currentMin,
@@ -181,7 +181,7 @@ public final class RootTuningController {
         report.append(changed > 0 ? "OK|" : "CHECK|").append(path)
                 .append("|governor=").append(preferredGovernor == null ? "unchanged" : preferredGovernor)
                 .append("|max_khz=").append(targetMaxKhz > 0L ? Long.toString(targetMaxKhz) : "unchanged")
-                .append("\\n");
+                .append("\n");
         return new int[]{1, changed};
     }
 
