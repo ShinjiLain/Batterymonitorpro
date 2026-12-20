@@ -145,7 +145,7 @@ public class SceneOverlayService extends Service {
         @Override public void onNext() { setHudStyle(hudStyle % 3 + 1); }
         @Override public void onClassic() { setHudStyle(0); }
     };
-    private android.widget.TextView btnGraphRef, btnAlphaRef, btnResizeRef, btnLockRef;
+    private android.widget.TextView btnCloseRef, btnGraphRef, btnAlphaRef, btnResizeRef, btnLockRef;
     private android.widget.TextView btnRebootRef, btnShutdownRef, btnSilentRef, btnDndRef;
     private android.widget.SeekBar alphaSliderRef;
     private android.widget.LinearLayout rowHudAlphaSettings, rowHudDisplay, rowHudActions;
@@ -905,6 +905,7 @@ public class SceneOverlayService extends Service {
             rowHudRootTools.addView(btnStatsRef, lp);
         }
         updateRootButtonLabels();
+        rowHudRootTools.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
     }
 
     private void updateRootButtonLabels() {
@@ -2404,6 +2405,7 @@ public class SceneOverlayService extends Service {
             return;
         }
         final String pkgSafe = (recPrimaryPkg == null || recPrimaryPkg.isEmpty()) ? "app" : recPrimaryPkg.replaceAll("[^a-zA-Z0-9._-]", "_");
+        final RootShell sessionShell = shell;
         final long startMs = recStartMs, endMs = System.currentTimeMillis();
         final double totalMah = recTotalMahUsed, totalWh = recTotalWhUsed, tStart = recStartTempC, tMax = recMaxTempC;
         final double sCpu = recSumCpu, sGpu = recSumGpu, sWatt = recSumWatt, mCpu = recMaxCpu, mGpu = recMaxGpu, mWatt = recMaxWatt;
@@ -2474,7 +2476,7 @@ public class SceneOverlayService extends Service {
                     java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv"), tt = new java.io.File(getCacheDir(), base + ".txt");
                     writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString()); writeUtf8File(tt, txt.toString());
                     String cmd = "mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && cp -f '" + tt.getAbsolutePath() + "' '" + dir + "/" + base + ".txt' && chmod 0664 '" + dir + "/" + base + ".html' '" + dir + "/" + base + ".csv' '" + dir + "/" + base + ".txt' && test -s '" + dir + "/" + base + ".html' && test -s '" + dir + "/" + base + ".csv' && test -s '" + dir + "/" + base + ".txt' && echo BH_SAVE_OK || echo BH_SAVE_FAIL";
-                    String saveResult = shell == null ? "BH_SAVE_FAIL" : shell.exec(cmd, 10000L);
+                    String saveResult = sessionShell == null ? "BH_SAVE_FAIL" : sessionShell.exec(cmd, 10000L);
                     final String out = dir + "/" + base;
                     final boolean saved = saveResult != null && saveResult.contains("BH_SAVE_OK") && !saveResult.contains("__ERR__");
                     handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, saved ? "Tersimpan HTML/TXT/CSV: " + out : "Gagal menyimpan laporan. Periksa akses root/storage.", android.widget.Toast.LENGTH_LONG).show(); } });
