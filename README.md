@@ -1,4 +1,12 @@
-## Fitur 3.5.1 — HUD Style Navigation & Session Reset
+## Fitur 3.5.2 — Restore Original Mini HUD Styles (#27)
+
+* **Original style family restored:** SCENE, BAR, CARD and DOCK; STRIPBAR and MODERN are removed from the selector.
+* **Original overlay visuals restored:** `SceneStyleOverlay.java` is returned to the implementation introduced in commit `3c86aab` (BAR/CARD/DOCK).
+* **Original interactions restored:** tap BAR/CARD to cycle styles, tap DOCK to expand/collapse, drag to reposition and long-press to return to the classic HUD.
+* **Selector placement:** STYLE is beside MINI in the HUD header, matching the original #27 integration.
+* **Preference compatibility:** settings created by the temporary five-style family are mapped back to BAR/CARD/DOCK, including saved overlay positions.
+* **Other app functions retained:** Touch Write, root tuning and the other dashboard features are not reverted.
+
 
 * **HUD awal after restart:** setiap service HUD baru selalu dimulai dari tampilan SCENE klasik; gaya alternatif hanya berlaku untuk sesi yang sedang berjalan.
 * **Five visual styles retained:** SCENE, STRIPBAR, MODERN, BAR, CARD and DOCK remain available; FULL, MINI, STRIP and BUBBLE remain separate view modes.
