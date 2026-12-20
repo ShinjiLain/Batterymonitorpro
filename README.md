@@ -1,3 +1,10 @@
+## Fitur 3.5.4 — Mini HUD Resize Panel Window Fit
+
+* **Resize panel window sizing:** opening RESIZE reserves enough WindowManager height for the top/bottom handles, including when the HUD uses a persisted fixed height.
+* **Separate persisted geometry:** the temporary resize panel height is excluded from the saved HUD height, preventing panel space from being mistaken for the user's HUD size.
+* **Panel-aware vertical and pinch resizing:** vertical and pinch gestures change the HUD body height while preserving the panel's reserved space; top-edge resizing keeps the lower edge anchored.
+* **Mode/lock cleanup:** switching to STRIP or locking the HUD collapses the panel and restores the HUD's base window height.
+
 ## Fitur 3.5.3 — Mini HUD Vertical Resize Fix
 
 * **MINI resize panel:** RESIZE remains available in MINI mode instead of being hidden immediately by the mode-visibility refresh.
