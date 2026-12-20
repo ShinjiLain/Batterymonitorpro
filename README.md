@@ -1,3 +1,15 @@
+## Fitur 3.3.0 — Scene Smart & Game Boost Functional Tuning
+
+* **CPU profiles:** Eco, Balanced, Scene, and Game evaluate every discovered cpufreq policy. Governor and frequency targets are constrained to kernel-reported capabilities; Qualcomm kernels without an OPP list accept only exact hardware min/max boundaries.
+* **Qualcomm KGSL GPU:** Scene/Game can raise the GPU minimum operating point only when the KGSL devfreq interface and its supported OPP list are exposed and writable. No generic devfreq devices are modified.
+* **Read-back verification:** profile output reports the values read back from sysfs. Unsupported nodes and rejected writes are reported instead of silently showing success.
+* **Restore:** original CPU/GPU values are kept for the current app session and restored with minimum-frequency nodes first to avoid an invalid min/max ordering.
+* **Refresh rate:** Android peak/min refresh settings are read back before the HUD reports the setting as stored. The actual panel mode remains controlled by Android/ROM policy.
+* **Touch sampling:** the app searches for an exposed `switch_report_rate` node, verifies writes, retains the original value, and can keep the touch override active without requiring the HUD overlay.
+* **Thermal safety:** thermal framework, thermal limits, and throttling controls are never modified.
+
+CPU/GPU/touch nodes vary by device and kernel. A successful APK build does not prove that a particular Poco F6 kernel exposes writable KGSL or touch nodes; check the per-policy and KGSL read-back report on the target device. Restore is session-scoped and is not a boot-persistent profile.
+
 ## Fitur 3.2.0 — Root HUD Charging Limit & Battery Stats Reset
 
 * **LIMIT HUD (opsional, root):** tombol berputar OFF → 90% → 80% → OFF. Saat SOC mencapai batas ketika status baterai terbaca *charging*, aplikasi mencoba menjeda charging melalui satu node sysfs yang terdeteksi dan dapat ditulis, lalu melanjutkannya kembali pada batas −3%.
