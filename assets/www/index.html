@@ -923,7 +923,11 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
   window.openShizukuDownload=function(){if(hasBridge)AndroidBridge.openShizukuDownload();};
   window.onShizukuDiagnostics=function(d){
     if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){d={error:d};}}
-    $("shizukuDiagnostics").textContent=d.ok?(d.identity+"\n"+d.output+"\n"+d.scope):(d.error||"Diagnostik gagal.");
+    if(d.ok){
+      $("shizukuDiagnostics").textContent=(d.identity||"Status tersedia")+" · UID "+d.uid+"\nAndroid "+(d.androidRelease||"--")+" / API "+(d.sdk||"--")+"\n"+(d.scope||"Diagnostik read-only selesai.");
+    }else{
+      $("shizukuDiagnostics").textContent=d.error||d.message||"Diagnostik gagal.";
+    }
   };
 
   window.scanDualCells=function(){if(hasBridge){$("dualCellResult").textContent="Memindai node tegangan cell melalui root...";AndroidBridge.scanDualCells();}else toast("Scan dual-cell tersedia di APK Android.");};
