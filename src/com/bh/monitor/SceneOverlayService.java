@@ -1164,7 +1164,9 @@ public class SceneOverlayService extends Service {
                     String[] fields = line.split("\\|", -1);
                     boolean ok = fields.length >= 3 && "0".equals(fields[0].trim())
                             && fields[1].trim().equals(desired);
-                    boolean enabled = ok && (parseTouchRateHz(fields[1]) >= 480 || "1".equals(fields[1].trim()));
+                    boolean enabled = ok
+                            ? (parseTouchRateHz(fields[1]) >= 480 || "1".equals(fields[1].trim()))
+                            : touch500Enabled;
                     String status = !ok ? "touch:WRITE-FAIL"
                             : (enabled ? "touch:" + Math.max(480, parseTouchRateHz(fields[1])) + "Hz" : "touch:OFF");
                     if (ok) touchModifiedByApp = target;
