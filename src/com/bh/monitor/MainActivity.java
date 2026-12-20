@@ -403,6 +403,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void applyPerformanceProfile(final String profile) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    String result = shell.connect()
+                            ? tuning.applyProfile(profile)
+                            : "ERROR: root permission unavailable";
+                    sendToJs("onProfileResult", JSONObject.quote(result));
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void setCpuGovernor(final String policy, final String governor) {
             worker.execute(new Runnable() {
                 @Override public void run() {
