@@ -6,10 +6,11 @@ Pulse adalah overlay tambahan yang berjalan terpisah dari Scene HUD. HUD lama da
 
 1. Buka Pusat Kontrol Xiaomi dan pilih Edit tile.
 2. Tambahkan **Pulse Mini HUD** dengan ikon gelombang.
-3. Ketuk tile. Jika diminta, berikan izin tampil di atas aplikasi lain.
-4. Ketuk tile lagi atau tombol × untuk menutup overlay.
+3. Ketuk tile. Peluncur singkat menunggu sampai overlay terpasang dan kembali ke aplikasi sebelumnya.
+4. Jika diminta, berikan izin tampil di atas aplikasi lain. Setelah kembali, Pulse akan dicoba secara otomatis.
+5. Ketuk tile lagi atau tombol × untuk menutup overlay.
 
-Pusat Kontrol dan ketersediaan tile mengikuti versi HyperOS. Jika tile belum muncul setelah pembaruan APK, buka aplikasi sekali lalu periksa daftar tile yang tersedia.
+Pusat Kontrol dan ketersediaan tile mengikuti versi HyperOS. Jika tile belum muncul setelah pembaruan APK, buka aplikasi sekali lalu periksa daftar tile yang tersedia. Jika peluncuran gagal, peluncur menampilkan tombol **Coba lagi**. Periksa izin tampil di atas aplikasi lain untuk Battery Monitor Pro. Membuka aplikasi saja belum memberikan izin tersebut.
 
 ## Memilih tampilan
 

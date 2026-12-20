@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bh.monitor"
-    android:versionCode="39"
-    android:versionName="3.6.5">
+    android:versionCode="40"
+    android:versionName="3.6.6">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -144,8 +144,13 @@
                 android:value="User-started persistent floating HUD showing battery and device performance telemetry with quick display controls while another app is in use." />
         </service>
 
-        <activity android:name=".PulseHudPermissionActivity" android:exported="false"
-            android:excludeFromRecents="true" />
+        <activity
+            android:name=".PulseHudPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/PulseHudLaunchTheme" />
 
         <service
             android:name=".PulseHudTile"
@@ -153,6 +158,8 @@
             android:icon="@drawable/ic_pulse_hud"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>

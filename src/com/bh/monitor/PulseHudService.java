@@ -13,11 +13,12 @@ import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.ResultReceiver;
 import android.provider.Settings;
 import android.service.quicksettings.TileService;
 import android.view.Gravity;
 import android.view.WindowManager;
-import android.widget.Toast;
+import java.util.ArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -25,11 +26,16 @@ import java.util.concurrent.TimeUnit;
 /** Independent overlay; the original Scene HUD keeps its own service and settings. */
 public final class PulseHudService extends Service implements PulseHudView.Host {
     public static final String STOP = "com.bh.monitor.PULSE_STOP";
+    static final String EXTRA_START_RESULT = "pulse_start_result";
+    static final int RESULT_READY = 1;
+    static final int RESULT_PERMISSION_REQUIRED = 2;
+    static final int RESULT_FAILED = 3;
     private static final String CHANNEL = "pulse_mini_hud";
     private static final int NOTIFICATION = 8044;
     public static volatile boolean running;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ArrayList<ResultReceiver> waiting = new ArrayList<ResultReceiver>();
     private WindowManager wm;
     private WindowManager.LayoutParams layout;
     private PulseHudView view;
@@ -48,6 +54,15 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
         try {
             TileService.requestListeningState(this, new ComponentName(this, PulseHudTile.class));
         } catch (RuntimeException ignored) {}
+    }
+
+    private void reportStartResult(int result) {
+        for (ResultReceiver receiver : waiting) {
+            try {
+                receiver.send(result, null);
+            } catch (RuntimeException ignored) {}
+        }
+        waiting.clear();
     }
 
     private Notification notification() {
@@ -77,10 +92,18 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (view != null) return START_NOT_STICKY;
+        if (intent != null) {
+            ResultReceiver receiver = (ResultReceiver) intent.getParcelableExtra(EXTRA_START_RESULT);
+            if (receiver != null) waiting.add(receiver);
+        }
+        if (view != null) {
+            if (running && view.isAttachedToWindow()) reportStartResult(RESULT_READY);
+            return START_NOT_STICKY;
+        }
         try {
             startForeground(NOTIFICATION, notification());
             if (!Settings.canDrawOverlays(this)) {
+                reportStartResult(RESULT_PERMISSION_REQUIRED);
                 stopSelf();
                 return START_NOT_STICKY;
             }
@@ -113,13 +136,6 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
                 }
             });
             wm.addView(view, layout);
-            running = true;
-            syncTile();
-            view.post(new Runnable() {
-                @Override public void run() {
-                    clamp(true);
-                }
-            });
             telemetry = new PulseTelemetry(this);
             worker = Executors.newSingleThreadScheduledExecutor();
             worker.scheduleWithFixedDelay(new Runnable() {
@@ -139,10 +155,23 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
                     });
                 }
             }, 0, 2000, TimeUnit.MILLISECONDS);
+            // View.post runs after attachment when the view has not attached yet.
+            view.post(new Runnable() {
+                @Override public void run() {
+                    if (view != null && view.isAttachedToWindow() && !ended) {
+                        running = true;
+                        clamp(true);
+                        syncTile();
+                        reportStartResult(RESULT_READY);
+                    } else {
+                        reportStartResult(RESULT_FAILED);
+                        stopSelf();
+                    }
+                }
+            });
         } catch (RuntimeException error) {
             android.util.Log.w("PulseHud", "Overlay could not start", error);
-            Toast.makeText(this, "Pulse HUD gagal dimulai. Periksa izin tampil di atas aplikasi.",
-                    Toast.LENGTH_LONG).show();
+            reportStartResult(RESULT_FAILED);
             stopSelf();
         }
         return START_NOT_STICKY;
@@ -213,6 +242,7 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
     @Override public void onDestroy() {
         ended = true;
         running = false;
+        reportStartResult(RESULT_FAILED);
         main.removeCallbacksAndMessages(null);
         if (worker != null) worker.shutdownNow();
         final PulseTelemetry old = telemetry;

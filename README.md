@@ -1,3 +1,7 @@
+## Fitur 3.6.6 — Perbaikan peluncuran Pulse Mini HUD
+
+Tile Pulse membuka peluncur singkat yang menunggu overlay terpasang. Jika izin belum tersedia atau peluncuran gagal, layar menampilkan tindakan untuk melanjutkan. Lihat [panduan Pulse](docs/pulse-mini-hud.md).
+
 ## Pulse Mini HUD
 
 Tambahkan tile **Pulse Mini HUD** di Pusat Kontrol untuk mengaktifkan overlay baru. HUD lama tetap tersedia. Lihat [panduan Pulse Mini HUD](docs/pulse-mini-hud.md).
