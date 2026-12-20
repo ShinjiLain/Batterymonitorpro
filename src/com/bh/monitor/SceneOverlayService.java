@@ -1746,7 +1746,7 @@ public class SceneOverlayService extends Service {
     private boolean isBatterySaverEnabled() {
         try {
             return Settings.Global.getInt(getContentResolver(),
-                    Settings.Global.LOW_POWER_MODE, 0) != 0;
+                    "low_power", 0) != 0;
         } catch (Exception ignored) {
             return false;
         }
