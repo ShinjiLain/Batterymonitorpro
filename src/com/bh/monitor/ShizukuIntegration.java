@@ -93,45 +93,23 @@ public final class ShizukuIntegration {
         }
     }
 
-    public static String runDiagnostics() {
+    public static String runDiagnostics(Context context) {
         JSONObject result = new JSONObject();
         try {
-            if (!Shizuku.pingBinder()) {
-                result.put("ok", false);
-                result.put("error", "Shizuku/Sui belum aktif.");
-                return result.toString();
-            }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                result.put("ok", false);
-                result.put("error", "Izin Shizuku belum diberikan.");
-                return result.toString();
-            }
-            int uid = Shizuku.getUid();
-            Process process = Shizuku.newProcess(
-                    new String[]{"sh", "-c", "id; getprop ro.build.version.release; getprop ro.build.version.sdk; ls -ld /sys/class/power_supply 2>&1"},
-                    null, null);
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            InputStream input = process.getInputStream();
-            byte[] buffer = new byte[1024];
-            int read;
-            int total = 0;
-            while ((read = input.read(buffer)) != -1 && total < 12000) {
-                int allowed = Math.min(read, 12000 - total);
-                output.write(buffer, 0, allowed);
-                total += allowed;
-            }
-            boolean finished = process.waitFor(4, java.util.concurrent.TimeUnit.SECONDS);
-            if (!finished) {
-                process.destroy();
-                result.put("ok", false);
-                result.put("error", "Perintah Shizuku melewati batas waktu.");
-                return result.toString();
-            }
-            result.put("ok", process.exitValue() == 0);
+            boolean alive = Shizuku.pingBinder();
+            boolean granted = alive && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+            int uid = granted ? Shizuku.getUid() : -1;
+            result.put("ok", alive && granted);
+            result.put("available", alive);
+            result.put("permissionGranted", granted);
             result.put("uid", uid);
-            result.put("identity", uid == 0 ? "ROOT" : (uid == 2000 ? "ADB shell" : "UID " + uid));
-            result.put("output", new String(output.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim());
-            result.put("scope", "Diagnostik read-only; tidak mengubah governor, charging, thermal, atau partisi.");
+            result.put("identity", uid == 0 ? "ROOT" : (uid == 2000 ? "ADB shell" : (uid >= 0 ? "UID " + uid : "Tidak aktif")));
+            result.put("androidRelease", android.os.Build.VERSION.RELEASE);
+            result.put("sdk", android.os.Build.VERSION.SDK_INT);
+            result.put("package", context.getPackageName());
+            result.put("scope", "Diagnostik status read-only. Tidak mengeksekusi shell command atau mengubah sistem.");
+            if (!alive) result.put("error", "Binder Shizuku belum aktif.");
+            else if (!granted) result.put("error", "Izin Shizuku belum diberikan.");
         } catch (Throwable error) {
             try {
                 result.put("ok", false);
