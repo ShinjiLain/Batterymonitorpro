@@ -141,8 +141,8 @@ public final class RootTuningController {
                     hwMin, hwMax, govs, freqs, mode, minRatio, maxRatio, report);
             supportedCount += a[0]; changedCount += a[1];
         }
-        if (supportedCount == 0) return "ERROR: no supported CPU/GPU tuning interface found\\n" + report;
-        if (changedCount == 0) return "ERROR: no settings changed; kernel values may already match this profile or writes were rejected\\n" + report;
+        if (supportedCount == 0) return "ERROR: no supported CPU/GPU tuning interface found\n" + report;
+        if (changedCount == 0) return "ERROR: no settings changed; kernel values may already match this profile or writes were rejected\n" + report;
         return "PROFILE:" + mode + "|CHANGED:" + changedCount + "|POLICIES:" + policyCount
                 + "\\n" + report.toString();
     }
@@ -156,7 +156,7 @@ public final class RootTuningController {
         String preferredGovernor = chooseGovernor(availableGovernors, profile);
         long hwMin = parseLong(hwMinText), hwMax = parseLong(hwMaxText);
         if (hwMin <= 0L || hwMax < hwMin) {
-            report.append("SKIP|").append(path).append("|invalid hardware frequency range\\n");
+            report.append("SKIP|").append(path).append("|invalid hardware frequency range\n");
             return new int[]{0, 0};
         }
         long targetMin = minRatio > 0.0d
@@ -183,7 +183,7 @@ public final class RootTuningController {
                 .append("|gov=").append(verifyGov == null ? "?" : verifyGov.trim())
                 .append("|min=").append(verifyMin == null ? "?" : verifyMin.trim())
                 .append("|max=").append(verifyMax == null ? "?" : verifyMax.trim())
-                .append("|writes=").append(changed).append('\\n');
+                .append("|writes=").append(changed).append('\n');
         return new int[]{1, changed};
     }
 
@@ -200,12 +200,12 @@ public final class RootTuningController {
             if (v > hwMax) hwMax = v;
         }
         if (hwMin <= 0L || hwMax < hwMin || currentMin <= 0L || currentMax <= 0L) {
-            report.append("SKIP|KGSL|available OPP list or min/max unavailable\\n");
+            report.append("SKIP|KGSL|available OPP list or min/max unavailable\n");
             return new int[]{0, 0};
         }
         long targetMin = chooseFrequency(available, hwMin, hwMax, hwMin, minRatio);
         if (targetMin <= 0L) {
-            report.append("SKIP|KGSL|no supported GPU OPP\\n");
+            report.append("SKIP|KGSL|no supported GPU OPP\n");
             return new int[]{0, 0};
         }
         int changed = 0;
@@ -214,7 +214,7 @@ public final class RootTuningController {
         boolean ok = parseLong(verify) == targetMin;
         report.append(ok ? "OK|KGSL|" : "PARTIAL|KGSL|")
                 .append("min_freq=").append(verify == null ? "?" : verify.trim())
-                .append("|target=").append(targetMin).append("|writes=").append(changed).append('\\n');
+                .append("|target=").append(targetMin).append("|writes=").append(changed).append('\n');
         return new int[]{1, changed};
     }
 
