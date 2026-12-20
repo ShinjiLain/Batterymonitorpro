@@ -1,3 +1,10 @@
+## Fitur 3.5.3 — Mini HUD Vertical Resize Fix
+
+* **MINI resize panel:** RESIZE remains available in MINI mode instead of being hidden immediately by the mode-visibility refresh.
+* **Larger vertical handles:** top/bottom drag targets are increased to 60dp for easier touch interaction.
+* **Stable vertical resizing:** the opposite edge remains anchored while resizing, with height constrained to the visible screen area.
+* **Diagnostics:** WindowManager layout update failures are written to Logcat.
+
 ## Fitur 3.5.2 — Restore Original Mini HUD Styles (#27)
 
 * **Original style family restored:** SCENE, BAR, CARD and DOCK; STRIPBAR and MODERN are removed from the selector.
