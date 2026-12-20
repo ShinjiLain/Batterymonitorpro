@@ -62,7 +62,7 @@ public final class ShizukuIntegration {
         try {
             boolean alive = Shizuku.pingBinder();
             boolean granted = alive && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-            int uid = alive ? Shizuku.getUid() : -1;
+            int uid = granted ? Shizuku.getUid() : -1;
             out.put("available", alive);
             out.put("granted", granted);
             out.put("uid", uid);
@@ -84,6 +84,7 @@ public final class ShizukuIntegration {
     public static String requestPermission() {
         try {
             if (!Shizuku.pingBinder()) return "SHIZUKU_NOT_RUNNING";
+            if (Shizuku.isPreV11()) return "SERVER_VERSION_UNSUPPORTED";
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) return "ALREADY_GRANTED";
             Shizuku.requestPermission(REQUEST_CODE);
             return "PERMISSION_REQUESTED";
