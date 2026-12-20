@@ -14,6 +14,7 @@ public final class RootControlCenter {
     private static final String CPU="/sys/devices/system/cpu/cpufreq/";
     private static final String GPU="/sys/class/kgsl/kgsl-3d0/devfreq/";
     private final RootShell shell;
+    private final PerformanceControls performance;
     private final SharedPreferences prefs;
 
     private static final class Spec {
@@ -56,7 +57,7 @@ public final class RootControlCenter {
         Node(Spec s,String i) {spec=s;id=i;}
     }
     public RootControlCenter(Context c,RootShell root) {
-        shell=root; prefs=c.getApplicationContext().getSharedPreferences("root_control_center_backup_v1",Context.MODE_PRIVATE);
+        shell=root; performance=new PerformanceControls(c,root); prefs=c.getApplicationContext().getSharedPreferences("root_control_center_backup_v1",Context.MODE_PRIVATE);
     }
     private boolean connected() { return shell!=null && shell.connect() && "0".equals(shell.getUid()); }
     private static Spec spec(String id) {
@@ -150,7 +151,7 @@ public final class RootControlCenter {
             .append("\"$(cat \"$d/available_governors\" 2>/dev/null)\"; fi");
         String out=shell.exec(cmd.toString(),15000L);
         Map<String,Node> map=new LinkedHashMap<String,Node>();
-        if (out==null || out.startsWith("__ERR__")) return map;
+        if (out==null || out.trim().isEmpty() || out.startsWith("__ERR__")) return map;
         for (String line:out.split("\\r?\\n")) {
             String[] p=line.split("\\|",-1);
             if (p.length==3 && "S".equals(p[0])) {
@@ -188,6 +189,11 @@ public final class RootControlCenter {
         Map<String,Node> nodes=scanNodes();
         if (nodes.isEmpty()) return result(false,"Pembacaan perangkat gagal.");
         JSONObject out=result(true,"Data root diperbarui"),backup=backups();
+        java.util.Iterator<String> saved=backup.keys();
+        while (saved.hasNext()) {
+            String id=saved.next();Spec spec=spec(id);
+            if (spec!=null && !nodes.containsKey(id)) nodes.put(id,new Node(spec,id));
+        }
         JSONArray list=new JSONArray();
         try {
             for (Node n:nodes.values()) {
@@ -198,7 +204,9 @@ public final class RootControlCenter {
                 item.put("options",opts);item.put("min",n.spec.min);item.put("max",n.spec.max);item.put("step",n.spec.step);
                 list.put(item);
             }
-            out.put("items",list);out.put("backupCount",backup.length());
+            JSONArray extra=performance.items();
+            for (int i=0;i<extra.length();i++) list.put(extra.optJSONObject(i));
+            out.put("items",list);out.put("backupCount",backup.length()+performance.backupCount());
         } catch (JSONException ignored) {}
         return out;
     }
@@ -237,6 +245,7 @@ public final class RootControlCenter {
     }
     public synchronized JSONObject apply(String id,String value) {
         if (!connected()) return result(false,"Izin root belum tersedia.");
+        if (id!=null && id.startsWith("perf_")) return performance.apply(id,value);
         Node n=scanNodes().get(id);
         if (!accepts(n,value) || !ordered(n,value)) return result(false,"Nilai tidak didukung perangkat.");
         if (equal(n.current,value)) return result(true,"Nilai sudah sesuai.");
@@ -265,6 +274,7 @@ public final class RootControlCenter {
     }
     public synchronized JSONObject restore(String id) {
         if (!connected()) return result(false,"Izin root belum tersedia.");
+        if (id!=null && id.startsWith("perf_")) return performance.restore(id);
         JSONObject b=backups();Map<String,Node> nodes=scanNodes();
         ArrayList<String> keys=new ArrayList<String>();
         java.util.Iterator<String> it=b.keys();
@@ -279,7 +289,12 @@ public final class RootControlCenter {
             if (write(n,original)) {b.remove(key);save(b);restored++;}
         }
         int remaining=0;for (String key:keys) if (b.has(key)) remaining++;
-        return result(remaining==0,"Pulih "+restored+" · tersisa "+remaining+
-            (remaining>0?" (tidak didukung atau berubah di luar panel).":"."));
+        String message="Pulih "+restored+" · tersisa "+remaining+
+            (remaining>0?" (tidak didukung atau berubah di luar panel).":".");
+        if (id==null || id.isEmpty()) {
+            JSONObject extra=performance.restore("");
+            return result(remaining==0 && extra.optBoolean("ok"),message+" "+extra.optString("message"));
+        }
+        return result(remaining==0,message);
     }
 }

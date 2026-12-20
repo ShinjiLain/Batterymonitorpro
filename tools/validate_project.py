@@ -355,3 +355,7 @@ for hz in (60, 90, 120):
     refresh_icons.add(ET.tostring(icon))
 if len(refresh_icons) != 3:
     fail("Refresh tile icons must be distinct")
+
+for relative in ("src/com/bh/monitor/PerformanceControls.java", "src/com/bh/monitor/PerformancePolicy.java", "tests/PerformancePolicyTest.java"):
+    if not (ROOT / relative).is_file():
+        fail(f"Performance control file missing: {relative}")

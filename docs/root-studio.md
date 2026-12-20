@@ -19,3 +19,26 @@ Cadangan disimpan sebelum penulisan. Gunakan Pulihkan pada kontrol atau Pulihkan
 Frekuensi dibatasi ke nilai yang dilaporkan kernel. Pengaturan frekuensi tinggi dapat meningkatkan daya dan suhu. Kebijakan sistem dan vendor dapat mengganti nilai setelah pembacaan. Untuk pengaturan Android, pembacaan ulang memverifikasi nilai pengaturan yang tersimpan dan efek aktual bergantung pada ROM. Fitur kontrol lama dapat mengubah parameter yang sama. Pulihkan panel sebelum memakai pengontrol lain agar cadangan tetap konsisten.
 
 Desain panel mengambil inspirasi dari pengelompokan kontrol dan profil Scene. Lihat https://www.scene6.net/faq.html. Implementasi dibuat untuk Battery Monitor Pro.
+
+
+## Sepuluh kontrol performa tambahan
+
+Home → Memori
+
+1. Kecenderungan swap
+2. Tekanan cache inode/dentry
+3. Baca awal swap
+4. Ambang tulis latar
+5. Ambang tulis memori kotor
+6. Kompaksi proaktif
+
+Live → Penyimpanan
+
+7. Baca awal disk
+8. Kedalaman antrean I/O
+9. Penjadwal I/O
+10. Afinitas penyelesaian I/O
+
+Kontrol memerlukan dukungan kernel dan izin tulis root. Nilai diterapkan setelah konfirmasi, diverifikasi dengan pembacaan ulang, dan dicadangkan untuk pemulihan. Ambang tulis memerlukan konfigurasi berbasis rasio dengan ambang latar lebih kecil dari ambang utama. Pengaturan memori dan I/O memengaruhi seluruh sistem serta dapat menurunkan respons atau daya tahan baterai. Ubah satu per satu dan gunakan Pulihkan semua kontrol jika respons memburuk. Kernel dapat mengatur ulang nilai setelah reboot.
+
+Panel mengelompokkan kontrol, menampilkan dukungan perangkat, menyimpan nilai yang sedang diedit saat panel diperbarui, serta menyediakan pemulihan untuk kontrol yang tidak lagi dapat ditulis. Pilihan Hanya yang didukung tetap menampilkan kontrol dengan cadangan.
