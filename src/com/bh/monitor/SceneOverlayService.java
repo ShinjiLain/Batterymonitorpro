@@ -84,6 +84,9 @@ public class SceneOverlayService extends Service {
 
     public static final String ACTION_HUD_STATE = "com.bh.monitor.ACTION_HUD_STATE";
     public static final String EXTRA_RUNNING = "running";
+    public static final String ACTION_TOUCH_STATE = "com.bh.monitor.ACTION_TOUCH_STATE";
+    public static final String EXTRA_TOUCH_ENABLED = "touch_enabled";
+    public static final String EXTRA_TOUCH_STATUS = "touch_status";
     public static volatile boolean isHudRunning = false;
     private volatile boolean overlayAttached = false;
     private volatile boolean destroyed = false;
@@ -143,7 +146,7 @@ public class SceneOverlayService extends Service {
     private int hudStyle = 0;
     private TextView btnStyleRef;
     private final SceneStyleOverlay.Host styleHost = new SceneStyleOverlay.Host() {
-        @Override public void onNext() { setHudStyle(hudStyle % 3 + 1); }
+        @Override public void onNext() { setHudStyle(hudStyle >= 5 ? 0 : hudStyle + 1); }
         @Override public void onClassic() { setHudStyle(0); }
     };
     private android.widget.TextView btnCloseRef, btnGraphRef, btnAlphaRef, btnResizeRef, btnLockRef;
@@ -223,7 +226,14 @@ public class SceneOverlayService extends Service {
         hudAlphaStep = Math.max(1, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
         hudAlpha = hudAlphaStep / 10.0f;
         hudMode = Math.max(MODE_FULL, Math.min(MODE_BUBBLE, hudLayoutPrefs.getInt("hud_mode", MODE_FULL)));
-        hudStyle = Math.max(0, Math.min(3, hudLayoutPrefs.getInt("hud_style", 0)));
+        int storedStyle = hudLayoutPrefs.getInt("hud_style", 0);
+        boolean styleFamilyV2 = hudLayoutPrefs.getBoolean("style_family_v2", false);
+        // v3.4.0 stored BAR/CARD/DOCK as 1/2/3. Move those to 3/4/5
+        // before assigning 1/2 to the restored STRIPBAR/MODERN styles.
+        hudStyle = !styleFamilyV2 && storedStyle >= 1 && storedStyle <= 3
+                ? storedStyle + 2 : Math.max(0, Math.min(5, storedStyle));
+        hudLayoutPrefs.edit().putBoolean("style_family_v2", true)
+                .putInt("hud_style", hudStyle).apply();
         graphVisible = hudLayoutPrefs.getBoolean("graph_visible", true);
         resolveMaterialYouColors();
         createChannel();
@@ -421,7 +431,7 @@ public class SceneOverlayService extends Service {
             @Override public void onClick(View v) { toggleSessionRecord(); }
         });
         if (btnStyleRef != null) btnStyleRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setHudStyle(hudStyle >= 3 ? 0 : hudStyle + 1); }
+            @Override public void onClick(View v) { setHudStyle(hudStyle >= 5 ? 0 : hudStyle + 1); }
         });
         if (btnAlphaRef != null) btnAlphaRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -508,6 +518,7 @@ public class SceneOverlayService extends Service {
         if (rowHudAlphaSettings != null) rowHudAlphaSettings.setVisibility(View.GONE);
         refreshAudioControls();
         syncModeButtonLabel();
+        syncStyleButtonLabel();
         updateRecordButtonUi();
         updateControlsUi();
     }
@@ -1371,46 +1382,122 @@ public class SceneOverlayService extends Service {
     }
 
     private void applyTouchSampling500(final boolean enable) {
+        if (!touchBusy.compareAndSet(false, true)) {
+            uiToast("Touch Write sedang diproses. Tunggu hasil verifikasi.");
+            return;
+        }
         final boolean target = enable;
         try {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
-                    if (destroyed || shell == null) return;
-                    String node = cachedTouchNode;
-                    if (node == null || node.isEmpty()) {
-                        node = shell.exec("find /sys/devices/platform /sys/class/input -type f -name switch_report_rate 2>/dev/null | head -n 1", 2500L);
-                        node = node == null ? "" : node.trim();
+                    try {
+                        if (destroyed || shell == null) return;
+                        String node = cachedTouchNode;
+                        if (node == null || node.isEmpty() || !node.startsWith("/sys/")) {
+                            node = discoverTouchNode();
+                        }
+                        if (node == null || node.isEmpty() || node.startsWith("__ERR__")) {
+                            postTouchState(false, "touch:NO-NODE", null, null);
+                            return;
+                        }
+                        final String safeNode = node.replace("'", "");
+                        String old = shell.exec("cat '" + safeNode + "' 2>/dev/null", 1200L);
+                        if (old == null || old.startsWith("__ERR__") || old.trim().isEmpty()) {
+                            cachedTouchNode = "";
+                            postTouchState(false, "touch:READ-FAIL", null, null);
+                            return;
+                        }
+                        final String oldValue = old.trim();
+                        String originalValue = savedTouchOrigVal.isEmpty()
+                                ? ((isTouchBoostEnabled(oldValue)) ? "0" : oldValue)
+                                : savedTouchOrigVal;
+                        String desired = target ? "1" : originalValue;
+                        String cmd = "printf '%s\\n' '" + desired + "' > '" + safeNode + "' 2>/dev/null; RC=$?; "
+                                + "RB=$(cat '" + safeNode + "' 2>/dev/null | head -n 1 | tr -d '\\r\\n'); "
+                                + "printf 'BH_TR=%d|%s|%s\\n' \"$RC\" \"$RB\" '" + originalValue + "'";
+                        String output = shell.exec(cmd, 2500L);
+                        String line = extractAfterPrefix(output, "BH_TR=");
+                        String[] fields = line.split("\\|", -1);
+                        String readBack = fields.length >= 2 ? fields[1].trim() : "";
+                        boolean writeOk = fields.length >= 3 && "0".equals(fields[0].trim());
+                        boolean semanticOk = target
+                                ? isTouchBoostEnabled(readBack)
+                                : (readBack.equals(originalValue) || isTouchBoostOff(readBack));
+                        boolean ok = writeOk && semanticOk;
+                        boolean enabledNow = ok ? isTouchBoostEnabled(readBack) : touch500Enabled;
+                        String status;
+                        if (!writeOk) status = "touch:WRITE-FAIL";
+                        else if (!semanticOk) status = "touch:VERIFY-FAIL";
+                        else if (enabledNow) {
+                            int rate = parseTouchRateHz(readBack);
+                            status = "touch:" + (rate >= 480 ? rate : 480) + "Hz";
+                        } else status = "touch:OFF";
+                        if (ok) touchModifiedByApp = target;
+                        postTouchState(enabledNow, status, safeNode, originalValue);
+                    } catch (Exception e) {
+                        postTouchState(touch500Enabled, "touch:WRITE-FAIL", null, null);
+                    } finally {
+                        touchBusy.set(false);
                     }
-                    if (node.isEmpty() || node.startsWith("__ERR__")) {
-                        postTouchState(false, "touch:NO-NODE", null, null);
-                        return;
-                    }
-                    final String safeNode = node.replace("'", "");
-                    String old = shell.exec("cat '" + safeNode + "' 2>/dev/null", 1000L);
-                    if (old == null || old.startsWith("__ERR__") || old.trim().isEmpty()) {
-                        postTouchState(false, "touch:READ-FAIL", null, null);
-                        return;
-                    }
-                    String originalValue = savedTouchOrigVal.isEmpty()
-                            ? ((parseTouchRateHz(old.trim()) >= 480 || "1".equals(old.trim())) ? "0" : old.trim())
-                            : savedTouchOrigVal;
-                    String desired = target ? "1" : originalValue;
-                    String cmd = "printf '%s' '" + desired + "' > '" + safeNode + "' 2>/dev/null; RC=$?; "
-                            + "printf 'BH_TR=%d|%s|%s\\n' \"$RC\" \"$(cat '" + safeNode + "' 2>/dev/null | head -n 1 | tr -d '\\r\\n')\" '" + originalValue + "'";
-                    String line = extractAfterPrefix(shell.exec(cmd, 1800L), "BH_TR=");
-                    String[] fields = line.split("\\|", -1);
-                    boolean ok = fields.length >= 3 && "0".equals(fields[0].trim())
-                            && fields[1].trim().equals(desired);
-                    boolean enabled = ok
-                            ? (parseTouchRateHz(fields[1]) >= 480 || "1".equals(fields[1].trim()))
-                            : touch500Enabled;
-                    String status = !ok ? "touch:WRITE-FAIL"
-                            : (enabled ? "touch:" + Math.max(480, parseTouchRateHz(fields[1])) + "Hz" : "touch:OFF");
-                    if (ok) touchModifiedByApp = target;
-                    postTouchState(enabled, status, safeNode, originalValue);
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            touchBusy.set(false);
+            postTouchState(touch500Enabled, "touch:WRITE-FAIL", null, null);
+        }
+    }
+
+    /** Resolve the Poco/Goodix node first, then check common vendor input paths. */
+    private String discoverTouchNode() {
+        if (shell == null) return "";
+        String command = "BH_TOUCH_NODE=''; for n in "
+                + "/sys/devices/platform/goodix_ts.0/switch_report_rate "
+                + "/sys/devices/platform/*/switch_report_rate "
+                + "/sys/bus/platform/devices/*/switch_report_rate "
+                + "/sys/class/input/input*/device/switch_report_rate "
+                + "/sys/devices/virtual/input/*/switch_report_rate; do "
+                + "[ -f \"$n\" ] && [ -r \"$n\" ] && { BH_TOUCH_NODE=\"$n\"; break; }; "
+                + "done; if [ -z \"$BH_TOUCH_NODE\" ]; then "
+                + "BH_TOUCH_NODE=$(find /sys/devices/platform /sys/bus/platform/devices /sys/class/input "
+                + "-type f -name switch_report_rate 2>/dev/null | head -n 1); fi; "
+                + "printf '%s\\n' \"$BH_TOUCH_NODE\"";
+        String out = shell.exec(command, 5000L);
+        String node = out == null ? "" : out.trim();
+        if (node.isEmpty() || node.startsWith("__ERR__") || !node.startsWith("/sys/")) return "";
+        return node.replace("'", "");
+    }
+
+    private static int parseTouchRateHz(String val) {
+        if (val == null) return -1;
+        String raw = val.trim();
+        if (raw.isEmpty()) return -1;
+        java.util.regex.Matcher hz = java.util.regex.Pattern
+                .compile("(?i)([0-9]{2,4})\\s*hz").matcher(raw);
+        if (hz.find()) {
+            try { return Integer.parseInt(hz.group(1)); }
+            catch (NumberFormatException ignored) {}
+        }
+        java.util.regex.Matcher numeric = java.util.regex.Pattern
+                .compile("^([0-9]{2,4})$").matcher(raw);
+        if (numeric.matches()) {
+            try { return Integer.parseInt(numeric.group(1)); }
+            catch (NumberFormatException ignored) {}
+        }
+        return -1;
+    }
+
+    private static boolean isTouchBoostEnabled(String raw) {
+        if (raw == null) return false;
+        String value = raw.trim().toLowerCase(Locale.US);
+        return "1".equals(value) || "true".equals(value) || "on".equals(value)
+                || parseTouchRateHz(value) >= 480;
+    }
+
+    private static boolean isTouchBoostOff(String raw) {
+        if (raw == null) return false;
+        String value = raw.trim().toLowerCase(Locale.US);
+        return "0".equals(value) || "false".equals(value) || "off".equals(value)
+                || (parseTouchRateHz(value) >= 0 && parseTouchRateHz(value) < 480);
     }
 
     private void postTouchState(final boolean enabled, final String status,
@@ -1425,6 +1512,7 @@ public class SceneOverlayService extends Service {
                 touch500Enabled = enabled;
                 lastTouchStatus = status;
                 updateControlsUi();
+                notifyTouchState(enabled, status);
                 if (!overlayAttached) {
                     if (enabled) {
                         startForeground(4043, buildNotification("Touch boost aktif"));
@@ -1435,10 +1523,24 @@ public class SceneOverlayService extends Service {
                 }
                 if (status.contains("FAIL") || status.contains("NO-NODE"))
                     android.widget.Toast.makeText(SceneOverlayService.this,
-                            "Touch boost tidak diterapkan: " + status,
+                            "Touch Write tidak berhasil: " + status,
                             android.widget.Toast.LENGTH_LONG).show();
+                else
+                    android.widget.Toast.makeText(SceneOverlayService.this,
+                            "Touch Write terverifikasi: " + status,
+                            android.widget.Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    private void notifyTouchState(boolean enabled, String status) {
+        try {
+            Intent i = new Intent(ACTION_TOUCH_STATE);
+            i.setPackage(getPackageName());
+            i.putExtra(EXTRA_TOUCH_ENABLED, enabled);
+            i.putExtra(EXTRA_TOUCH_STATUS, status == null ? "touch:UNKNOWN" : status);
+            sendBroadcast(i);
+        } catch (Exception ignored) {}
     }
 
     private static double parseDouble(String value) {
@@ -1603,8 +1705,9 @@ public class SceneOverlayService extends Service {
     }
 
     private void setHudStyle(int s) {
-        hudStyle = (s < 0 || s > 3) ? 0 : s;
+        hudStyle = (s < 0 || s > 5) ? 0 : s;
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", hudStyle).apply();
+        syncStyleButtonLabel();
         if (hudStyle == 0) {
             if (styleOverlay != null) styleOverlay.hide();
             if (hudMode == MODE_BUBBLE) {
@@ -1633,6 +1736,7 @@ public class SceneOverlayService extends Service {
                 applyHudModeVisibility();
             }
             uiToast("Style HUD tidak dapat dipasang. Kembali ke HUD utama.");
+            syncStyleButtonLabel();
         }
     }
 
@@ -1899,6 +2003,17 @@ public class SceneOverlayService extends Service {
                 : hudMode == MODE_MINI ? "STRIP"
                 : hudMode == MODE_STRIP ? "BUBBLE" : "FULL";
         btnModeRef.setText(label);
+    }
+
+    private void syncStyleButtonLabel() {
+        if (btnStyleRef == null) return;
+        String label = hudStyle == 0 ? "SCENE"
+                : hudStyle == 1 ? "STRIPBAR"
+                : hudStyle == 2 ? "MODERN"
+                : hudStyle == 3 ? "BAR"
+                : hudStyle == 4 ? "CARD" : "DOCK";
+        btnStyleRef.setText(label);
+        applyMaterialButton(btnStyleRef);
     }
 
     private void cycleHudMode() {
@@ -2581,44 +2696,44 @@ public class SceneOverlayService extends Service {
         return s.append("<path d='"+pc+"' fill='none' stroke='#38bdf8' stroke-width='1.7'/><path d='"+pg+"' fill='none' stroke='#c084fc' stroke-width='1.7'/><path d='"+pw+"' fill='none' stroke='#fb923c' stroke-width='1.9'/></svg>").toString();
     }
 
-    private static int parseTouchRateHz(String val) {
-        if (val == null || val.isEmpty()) return -1;
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)([0-9]+)\\s*hz").matcher(val);
-        if (m.find()) {
-            try { return Integer.parseInt(m.group(1)); }
-            catch (NumberFormatException ignored) {}
-        }
-        return -1;
-    }
-
     private void syncTouchStateAsync() {
         try {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
                     if (destroyed || shell == null) return;
                     String node = cachedTouchNode;
-                    if (node == null || node.isEmpty()) {
-                        node = shell.exec("find /sys/devices/platform /sys/class/input -type f -name switch_report_rate 2>/dev/null | head -n 1", 2500L);
-                        node = node == null ? "" : node.trim();
-                    }
-                    if (node.isEmpty() || node.startsWith("__ERR__")) {
+                    if (node == null || node.isEmpty()) node = discoverTouchNode();
+                    if (node == null || node.isEmpty() || node.startsWith("__ERR__")) {
                         handler.post(new Runnable() {
                             @Override public void run() {
                                 if (destroyed) return;
+                                cachedTouchNode = "";
+                                touch500Enabled = false;
                                 lastTouchStatus = "touch:NO-NODE";
                                 updateControlsUi();
+                                notifyTouchState(false, lastTouchStatus);
                             }
                         });
                         return;
                     }
                     final String foundNode = node.replace("'", "");
-                    String value = shell.exec("cat '" + foundNode + "' 2>/dev/null", 1000L);
-                    if (value == null || value.startsWith("__ERR__")) return;
+                    String value = shell.exec("cat '" + foundNode + "' 2>/dev/null", 1200L);
+                    if (value == null || value.startsWith("__ERR__")) {
+                        handler.post(new Runnable() {
+                            @Override public void run() {
+                                if (destroyed) return;
+                                lastTouchStatus = "touch:READ-FAIL";
+                                updateControlsUi();
+                                notifyTouchState(touch500Enabled, lastTouchStatus);
+                            }
+                        });
+                        return;
+                    }
                     final String rawValue = value.trim();
+                    final boolean enabled = isTouchBoostEnabled(rawValue);
                     final int hz = parseTouchRateHz(rawValue);
-                    final boolean enabled = hz >= 480 || "1".equals(rawValue);
-                    final String status = enabled ? ("touch:" + (hz > 0 ? hz : 480) + "Hz")
+                    final String status = enabled
+                            ? ("touch:" + (hz >= 480 ? hz : 480) + "Hz")
                             : (hz > 0 ? ("touch:" + hz + "Hz") : "touch:OFF");
                     handler.post(new Runnable() {
                         @Override public void run() {
@@ -2627,6 +2742,7 @@ public class SceneOverlayService extends Service {
                             touch500Enabled = enabled;
                             lastTouchStatus = status;
                             updateControlsUi();
+                            notifyTouchState(enabled, status);
                         }
                     });
                 }

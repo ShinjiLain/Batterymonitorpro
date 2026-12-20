@@ -533,7 +533,9 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
     rawText: "",
     cmpSel: [],
     cmpCache: {},
-    logs: []
+    logs: [],
+    touchRequested: false,
+    touchPending: false
   };
   var batteryHistory = [];
   var historyRangeHours = 24;
@@ -1903,15 +1905,31 @@ window.scanRootTuning = function(){
       if(status)status.textContent=(labels[profile]||profile)+" · "+(Number(changed)===0?"sudah sesuai":"+"+changed+" perubahan terverifikasi");
       var note="Profil diterapkan dengan verifikasi read-back. CPU dan GPU hanya berubah jika node kernel mendukung; thermal protection tetap aktif.";
       if((profile==="scene"||profile==="game")&&$("profile120Opt")&&$("profile120Opt").checked){AndroidBridge.setRefreshRate(120);note+=" Permintaan refresh 120 Hz dikirim.";}
-      if((profile==="scene"||profile==="game")&&$("profileTouchOpt")&&$("profileTouchOpt").checked){AndroidBridge.setTouch500Hz(true);state.touchRequested=true;updateTouchBoostLabel();note+=" Permintaan touch boost dikirim; bergantung node driver.";}
+      if((profile==="scene"||profile==="game")&&$("profileTouchOpt")&&$("profileTouchOpt").checked){state.touchRequested=true;state.touchPending=true;AndroidBridge.setTouch500Hz(true);updateTouchBoostLabel();note+=" Touch Write sedang diverifikasi oleh driver.";}
       toast(note);var target=$("tuningResult");if(target)target.insertAdjacentHTML("afterbegin","<div class='warn-item ok'>"+esc(note)+"</div>");
     }else{if(status)status.textContent="Gagal · periksa Root/kernel";toast("Profil tidak berhasil diterapkan: "+result);var target2=$("tuningResult");if(target2)target2.insertAdjacentHTML("afterbegin","<div class='warn-item'>"+esc(result)+"</div>");}
   };
-  function updateTouchBoostLabel(){var b=$("touchBoostBtn");if(!b)return;b.textContent="Touch boost "+(state.touchRequested?"REQUESTED":"OFF");b.classList.toggle("active",!!state.touchRequested);}
+  function updateTouchBoostLabel(){
+    var b=$("touchBoostBtn");if(!b)return;
+    b.textContent=state.touchPending?"Touch Write …":(state.touchRequested?"Touch 480Hz":"Touch OFF");
+    b.classList.toggle("active",!!state.touchRequested);
+    b.classList.toggle("pending",!!state.touchPending);
+  }
+  window.onTouchBoostState=function(enabled,status){
+    state.touchRequested=!!enabled;state.touchPending=false;updateTouchBoostLabel();
+    var detail=String(status|| (enabled?"touch:ON":"touch:OFF"));
+    if(detail.indexOf("FAIL")>=0||detail.indexOf("NO-NODE")>=0||detail.indexOf("READ-FAIL")>=0)
+      toast("Touch Write gagal: "+detail);
+    else toast("Touch Write terverifikasi: "+detail);
+    var target=$("tuningResult");
+    if(target)target.insertAdjacentHTML("afterbegin","<div class='warn-item "+((detail.indexOf("FAIL")>=0||detail.indexOf("NO-NODE")>=0)?"":"ok")+"'>"+esc(detail)+"</div>");
+  };
   window.toggleTouchBoost=function(){
     if(!hasBridge||!AndroidBridge.setTouch500Hz){toast("Touch boost memerlukan APK Android.");return;}
-    state.touchRequested=!state.touchRequested;AndroidBridge.setTouch500Hz(state.touchRequested);updateTouchBoostLabel();
-    toast(state.touchRequested?"Permintaan touch boost dikirim.":"Permintaan touch boost OFF dikirim.");
+    if(state.touchPending){toast("Touch Write masih memproses permintaan sebelumnya.");return;}
+    state.touchRequested=!state.touchRequested;state.touchPending=true;updateTouchBoostLabel();
+    AndroidBridge.setTouch500Hz(state.touchRequested);
+    toast("Touch Write sedang berjalan; menunggu hasil baca-balik driver.");
   };
   window.onTuningScan = function(raw){
     var lines = String(raw || "").split("\n");

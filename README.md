@@ -1,3 +1,13 @@
+## Fitur 3.5.0 — Restore Scene HUD Styles & Touch Write
+
+* **Scene styles restored:** SCENE (original HUD), STRIPBAR and MODERN are selectable again. Existing BAR, CARD and DOCK styles remain available.
+* **Legacy view modes retained:** FULL, MINI, STRIP and BUBBLE are still separate from visual styles and remain selectable.
+* **Touch Write verification:** prioritizes the Poco/Goodix touchscreen sysfs node, checks common platform/input paths, writes the requested value and verifies the driver's normalized read-back (including numeric 480/500 Hz values).
+* **Truthful UI state:** the main screen now waits for the service's verified Touch Write result instead of displaying REQUESTED as though the kernel write had succeeded.
+* **Safety:** Touch Write only targets a discovered switch_report_rate input attribute. CPU/GPU thermal controls are not modified by this feature.
+
+Touchscreen attribute names, accepted values and SELinux/sysfs permissions vary by vendor kernel. Build and CI checks cannot prove that a particular ROM exposes a writable node; verify the reported read-back on the device.
+
 ## Fitur 3.4.0 — Responsive Scene HUD & Interaction Overhaul
 
 * **Stable toolbar:** REC, STYLE, mode, theme, graph, resize, opacity, lock, close, display and touch controls have fixed XML positions; the polling loop no longer injects toolbar widgets dynamically.

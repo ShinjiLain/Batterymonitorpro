@@ -45,7 +45,21 @@ public class MainActivity extends Activity {
 
     private final BroadcastReceiver hudStateReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (intent == null) return;
+            if (intent == null || intent.getAction() == null) return;
+            if (SceneOverlayService.ACTION_TOUCH_STATE.equals(intent.getAction())) {
+                final boolean enabled = intent.getBooleanExtra(SceneOverlayService.EXTRA_TOUCH_ENABLED, false);
+                final String status = intent.getStringExtra(SceneOverlayService.EXTRA_TOUCH_STATUS);
+                final String quotedStatus = org.json.JSONObject.quote(status == null ? "touch:UNKNOWN" : status);
+                if (webView != null) webView.post(new Runnable() {
+                    @Override public void run() {
+                        if (webView != null) webView.evaluateJavascript(
+                                "if (window.onTouchBoostState) window.onTouchBoostState(" + enabled + "," + quotedStatus + ");",
+                                null);
+                    }
+                });
+                return;
+            }
+            if (!SceneOverlayService.ACTION_HUD_STATE.equals(intent.getAction())) return;
             final boolean running = intent.getBooleanExtra(SceneOverlayService.EXTRA_RUNNING, false);
             sceneHudRunning = running;
             if (webView != null) webView.post(new Runnable() {
@@ -532,7 +546,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     SceneOverlayController.setTouch500Hz(MainActivity.this, enable);
-                    showToast(enable ? "500Hz touch sampling diminta" : "500Hz touch sampling dimatikan");
+                    showToast("Touch Write berjalan; menunggu verifikasi node touchscreen.");
                 }
             });
         }
@@ -593,6 +607,7 @@ public class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         android.content.IntentFilter hf = new android.content.IntentFilter(SceneOverlayService.ACTION_HUD_STATE);
+        hf.addAction(SceneOverlayService.ACTION_TOUCH_STATE);
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(hudStateReceiver, hf, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(hudStateReceiver, hf);
         sceneHudRunning = SceneOverlayService.isHudRunning;

@@ -16,10 +16,10 @@ import android.view.View;
 import android.view.WindowManager;
 import java.util.Locale;
 
-/** Tiga gaya HUD ala Scene: BAR, CARD, DOCK. HUD lama (FULL/MINI/STRIP/BULAT + Classic/Clean) tidak diubah. */
+/** Overlay style family. SCENE is the base HUD (style 0, owned by SceneOverlayService). */
 final class SceneStyleOverlay {
     interface Host { void onNext(); void onClassic(); }
-    static final int BAR = 1, CARD = 2, DOCK = 3;
+    static final int STRIPBAR = 1, MODERN = 2, BAR = 3, CARD = 4, DOCK = 5;
     private static final int C_BG = 0xFF1E293B, C_LINE = 0xFF64748B, C_TXT = 0xFFE0E7FF, C_MUT = 0xFF94A3B8,
             C_CPU = 0xFF7DD3FC, C_GPU = 0xFFD8B4FE, C_PWR = 0xFFFED7AA, C_OK = 0xFF6EE7B7, C_WARN = 0xFFFBBF24, C_BAD = 0xFFFCA5A5;
 
@@ -50,10 +50,11 @@ final class SceneStyleOverlay {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
-        lp.width = s == BAR ? sw() : (s == CARD ? px(164) : px(48));
-        lp.height = s == BAR ? px(28) : (s == CARD ? px(98) : px(64));
-        lp.x = s == BAR ? 0 : prefs.getInt("x" + s, px(12));
-        lp.y = prefs.getInt("y" + s, s == BAR ? px(24) : px(120));
+        boolean fullWidth = s == STRIPBAR || s == BAR;
+        lp.width = fullWidth ? sw() : (s == MODERN ? px(252) : (s == CARD ? px(164) : px(48)));
+        lp.height = s == STRIPBAR ? px(34) : (s == MODERN ? px(136) : (s == BAR ? px(28) : (s == CARD ? px(98) : px(64))));
+        lp.x = fullWidth ? 0 : prefs.getInt("x" + s, px(12));
+        lp.y = prefs.getInt("y" + s, s == STRIPBAR ? px(30) : (s == BAR ? px(24) : px(120)));
         clamp();
         try { wm.addView(view, lp); } catch (Exception e) { view = null; }
     }
@@ -114,7 +115,7 @@ final class SceneStyleOverlay {
             @Override public void onLongPress(MotionEvent e) { host.onClassic(); }
             @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
                 if (locked) return false;
-                if (style != BAR) lp.x += Math.round(b.getRawX() - lx);
+                if (style != BAR && style != STRIPBAR) lp.x += Math.round(b.getRawX() - lx);
                 lp.y += Math.round(b.getRawY() - ly);
                 lx = b.getRawX(); ly = b.getRawY();
                 clamp(); apply();
@@ -163,7 +164,7 @@ final class SceneStyleOverlay {
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             backHit.setEmpty();
-            float rad = style == BAR ? px(8) : (style == CARD ? px(14) : h / 2f);
+            float rad = (style == STRIPBAR || style == BAR) ? px(8) : ((style == MODERN || style == CARD) ? px(14) : h / 2f);
             r.set(0, 0, w, h);
             p.setStyle(Paint.Style.FILL);
             p.setShader(new android.graphics.LinearGradient(0, 0, w, h,
@@ -171,7 +172,11 @@ final class SceneStyleOverlay {
             c.drawRoundRect(r, rad, rad, p);
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp); p.setColor(C_LINE); c.drawRoundRect(r, rad, rad, p);
-            if (style == BAR) bar(c, w, h); else if (style == CARD) card(c, w); else dock(c, w);
+            if (style == STRIPBAR) stripbar(c, w, h);
+            else if (style == MODERN) modern(c, w);
+            else if (style == BAR) bar(c, w, h);
+            else if (style == CARD) card(c, w);
+            else dock(c, w);
         }
 
         private void chip(Canvas c, float l, float t, float rt, float b) {
@@ -182,6 +187,58 @@ final class SceneStyleOverlay {
             c.drawRoundRect(r, px(8), px(8), p);
             p.setShader(null);
             txc(c, "\u2039 HUD", (l + rt) / 2f, (t + b) / 2f + px(3.5f), 0xFFE0E7FF, 9f);
+        }
+
+        private void stripbar(Canvas c, float w, float h) {
+            float y = h / 2f + px(3.4f), x = px(9), gap = px(7);
+            c.save();
+            c.clipRect(0, 0, w - px(52), h);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(fpsCol());
+            c.drawCircle(x + px(2), h / 2f, px(2.7f), p);
+            x = tx(c, fpsStr() + " FPS", x + px(8), y, fpsCol(), 9.4f) + gap;
+            x = tx(c, "CPU " + pct(cpu), x, y, C_CPU, 9.1f) + gap;
+            x = tx(c, "GPU " + pct(gpu), x, y, C_GPU, 9.1f) + gap;
+            x = tx(c, hz + "Hz", x, y, C_TXT, 8.8f) + gap;
+            x = tx(c, String.format(Locale.US, "%.1fW", watt), x, y, C_PWR, 8.8f) + gap;
+            x = tx(c, String.format(Locale.US, "%.0f°", temp), x, y, temp >= 42 ? C_BAD : C_WARN, 8.8f) + gap;
+            tx(c, soc + "%", x, y, C_TXT, 8.8f);
+            c.restore();
+            chip(c, w - px(48), px(3), w - px(4), h - px(3));
+            backHit.set(w - px(51), 0, w, h);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(C_CPU);
+            c.drawRect(0, h - px(2), w * (float)Math.max(0, Math.min(100, cpu)) / 100f, h - px(1), p);
+        }
+
+        private void modern(Canvas c, float w) {
+            float m = px(12);
+            float x = tx(c, fpsStr(), m, px(39), fpsCol(), 29f);
+            tx(c, "FPS", x + px(4), px(38), C_MUT, 9.5f);
+            String hzText = hz + " Hz";
+            p.setTextSize(10 * dp);
+            tx(c, hzText, w - m - p.measureText(hzText) - px(48), px(23), C_TXT, 10f);
+            chip(c, w - px(50), px(8), w - px(9), px(30));
+            backHit.set(w - px(54), 0, w, px(38));
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(px(1));
+            p.setColor(0x6638BDF8);
+            c.drawLine(m, px(48), w - m, px(48), p);
+            spark(c, hc, 100, m, px(58), w - m, px(85), C_CPU);
+            spark(c, hg, 100, m, px(58), w - m, px(85), C_GPU);
+            float y = px(108), gap = px(9);
+            x = tx(c, "CPU " + pct(cpu), m, y, C_CPU, 9.2f) + gap;
+            x = tx(c, "GPU " + pct(gpu), x, y, C_GPU, 9.2f) + gap;
+            x = tx(c, String.format(Locale.US, "%.1fW", watt), x, y, C_PWR, 9.2f) + gap;
+            tx(c, String.format(Locale.US, "%.0f°  %d%%", temp, soc), x, y,
+                    temp >= 42 ? C_BAD : C_TXT, 9.2f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFF263449);
+            r.set(m, px(120), w - m, px(124));
+            c.drawRoundRect(r, px(2), px(2), p);
+            p.setColor(fpsCol());
+            r.right = m + (w - 2 * m) * (float)Math.max(0, Math.min(1, fps / Math.max(1, hz)));
+            c.drawRoundRect(r, px(2), px(2), p);
         }
 
         private void bar(Canvas c, float w, float h) {
