@@ -1710,16 +1710,44 @@ public class SceneOverlayService extends Service {
     private void setHudStyle(int s) {
         hudStyle = (s < 0 || s > 3) ? 0 : s;
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", hudStyle).apply();
+
         if (hudStyle == 0) {
             if (styleOverlay != null) styleOverlay.hide();
-            if (hudMode == MODE_BUBBLE) showBubble();
-            else if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            if (hudMode == MODE_BUBBLE) {
+                if (hudView != null) hudView.setVisibility(View.GONE);
+                showBubble();
+            } else {
+                removeBubbleSafe();
+                if (hudView != null) hudView.setVisibility(View.VISIBLE);
+                applyHudModeVisibility();
+            }
             return;
         }
+
         removeBubbleSafe();
         if (hudView != null) hudView.setVisibility(View.GONE);
         if (styleOverlay == null) styleOverlay = new SceneStyleOverlay(this, wm, styleHost);
-        styleOverlay.show(hudStyle);
+        try {
+            styleOverlay.show(hudStyle);
+            if (!styleOverlay.isShowing()) {
+                String reason = styleOverlay.getLastShowError();
+                throw new IllegalStateException(reason.isEmpty() ? "WindowManager menolak overlay" : reason);
+            }
+        } catch (Exception e) {
+            android.util.Log.e("SceneOverlayService", "Tidak dapat mengaktifkan HUD style " + hudStyle, e);
+            if (styleOverlay != null) styleOverlay.hide();
+            hudStyle = 0;
+            if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", 0).apply();
+            if (hudMode == MODE_BUBBLE) {
+                if (hudView != null) hudView.setVisibility(View.GONE);
+                showBubble();
+            } else {
+                removeBubbleSafe();
+                if (hudView != null) hudView.setVisibility(View.VISIBLE);
+                applyHudModeVisibility();
+            }
+            uiToast("HUD style gagal dipasang. HUD utama dipulihkan: " + e.getMessage());
+        }
     }
 
     private void pushStyleSample(HudSample s) {
