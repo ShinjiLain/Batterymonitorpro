@@ -2274,6 +2274,17 @@ public class SceneOverlayService extends Service {
             bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096;
         }
 
+        // Recording and telemetry controls use stateful semantic surfaces.
+        if (tv == btnRecRef) {
+            if (isRecordingSession) {
+                bg = 0xFF4A2028; fg = 0xFFFFB4AB; stroke = 0xFFB85C68;
+            } else {
+                bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666;
+            }
+        } else if (tv == btnGraphRef && graphVisible) {
+            bg = 0xFF153A55; fg = 0xFFB8E6FF; stroke = 0xFF39769A;
+        }
+
         // Dynamic controls show their actual state, not just their function.
         if (tv == btnLimitRef && chargeLimit > 0) {
             bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666;
