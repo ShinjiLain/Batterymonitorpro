@@ -328,3 +328,10 @@ for asset in ("catalog-engine.js", "catalog-definitions.js", "catalog-ui.js", "c
 for relative in ("tests/catalog.test.js", "tests/catalog-ui.test.js", "docs/monitor-catalog.md"):
     if not (ROOT / relative).is_file():
         fail(f"Monitor catalog file missing: {relative}")
+
+for asset in ("root-studio.js", "root-studio.css"):
+    if not (dashboard_assets / asset).is_file() or asset not in dashboard:
+        fail(f"Root Studio asset missing or unreferenced: {asset}")
+for relative in ("src/com/bh/monitor/RootControlCenter.java", "tests/root-studio.test.js", "docs/root-studio.md"):
+    if not (ROOT / relative).is_file():
+        fail(f"Root Studio file missing: {relative}")

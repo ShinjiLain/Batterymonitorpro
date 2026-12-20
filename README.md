@@ -1,3 +1,7 @@
+## Root Studio
+
+Analisis root kini dikelompokkan pada Home, Live, dan Power. Panel menyediakan 20 jenis kontrol baca/tulis dengan pembacaan ulang dan pemulihan. Lihat [panduan Root Studio](docs/root-studio.md).
+
 ## Katalog Monitor
 
 Dari Home, buka **Katalog Monitor** untuk 50 analisis non-root dan 50 analisis root. Katalog mendukung pencarian, favorit, grafik, ambang, dan salinan CSV. Lihat [daftar dan metode analisis](docs/monitor-catalog.md).

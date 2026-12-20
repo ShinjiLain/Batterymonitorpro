@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
     private FrameLayout dashboardRoot;
     private RootShell shell;
     private RootTuningController tuning;
+    private RootControlCenter rootCenter;
+    private ExecutorService studioWorker;
     private ZramController zramController;
     private TelemetryCollector collector;
     private LogManager logManager;
@@ -312,6 +314,8 @@ public class MainActivity extends Activity {
 
         shell = new RootShell();
         tuning = new RootTuningController(shell);
+        rootCenter = new RootControlCenter(this, shell);
+        studioWorker = Executors.newSingleThreadExecutor();
         zramController = new ZramController(shell);
         collector = new TelemetryCollector(shell);
         logManager = new LogManager(this, shell);
@@ -608,6 +612,7 @@ public class MainActivity extends Activity {
             worker.shutdownNow();
         }
         if (benchmarkWorker != null) benchmarkWorker.shutdownNow();
+        if (studioWorker != null) studioWorker.shutdownNow();
         if (shell != null) {
             shell.disconnect();
         }
@@ -615,7 +620,44 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+
+    private void runStudio(final String action, final String id, final String value) {
+        if (studioWorker == null || studioWorker.isShutdown()) return;
+        studioWorker.execute(new Runnable() {
+            @Override public void run() {
+                JSONObject result;
+                try {
+                    if ("scan".equals(action)) result = rootCenter.scan();
+                    else if ("apply".equals(action)) result = rootCenter.apply(id, value);
+                    else if ("restore".equals(action)) result = rootCenter.restore(id);
+                    else {
+                        int hz = Integer.parseInt(value);
+                        boolean ok = hz == 0 ? DisplayRefreshController.restoreAuto(MainActivity.this, shell)
+                                : DisplayRefreshController.apply(MainActivity.this, shell, hz, true);
+                        result = new JSONObject();
+                        result.put("ok", ok);
+                        result.put("message", ok ? "Target layar tersimpan. Hz aktif "
+                                + DisplayRefreshController.activeHz(MainActivity.this) + " Hz."
+                                : "Target layar gagal diterapkan atau tidak didukung.");
+                    }
+                } catch (Exception error) {
+                    result = new JSONObject();
+                    try { result.put("ok", false); result.put("message", "Operasi root gagal."); }
+                    catch (JSONException ignored) {}
+                }
+                sendToJs("onStudioResult", result.toString());
+            }
+        });
+    }
+
     public class Bridge {
+        @JavascriptInterface public void studioScan() { runStudio("scan", "", ""); }
+        @JavascriptInterface public void studioApply(String id, String value) { runStudio("apply", id, value); }
+        @JavascriptInterface public void studioRestore(String id) { runStudio("restore", id, ""); }
+        @JavascriptInterface public void studioRefresh(int hz) {
+            if (hz == 0 || hz == 60 || hz == 90 || hz == 120) runStudio("refresh", "", Integer.toString(hz));
+        }
+
         @JavascriptInterface
         public void getShizukuStatus() {
             sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
