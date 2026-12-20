@@ -39,6 +39,12 @@ jobs:
       - name: Validate project metadata and resources
         run: python3 tools/validate_project.py
 
+      - name: Test Battery Guard policy
+        run: |
+          mkdir -p /tmp/bmp-policy-tests
+          javac -d /tmp/bmp-policy-tests src/com/bh/monitor/BatteryGuardPolicy.java tests/BatteryGuardPolicyTest.java
+          java -cp /tmp/bmp-policy-tests com.bh.monitor.BatteryGuardPolicyTest
+
       - name: Validate dashboard JavaScript
         run: |
           python3 - <<'PY'

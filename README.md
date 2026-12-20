@@ -1,3 +1,11 @@
+## Pembaruan Battery Guard dan diagnostik
+
+- Jeda alarm SOC selama satu jam dari kartu Background Battery Guard. Alarm suhu tetap aktif. Alarm SOC dapat diaktifkan kembali lebih awal.
+- Alarm kembali siap setelah level atau suhu pulih melewati rentang pemulihan 2 poin persentase atau 2 °C.
+- Benchmark penyimpanan membandingkan SHA-256 data yang dibaca dengan data yang ditulis dan memeriksa jumlah byte.
+- Laporan kesehatan memakai pemisah baris yang benar dan menyertakan kedua baris PSI memori jika tersedia.
+- Pengujian kebijakan alarm tersedia di `tests/BatteryGuardPolicyTest.java` dan dijalankan oleh workflow Android.
+
 ## Fitur 3.6.5 — HyperOS Refresh Policy Control
 
 * **Native HyperOS policy:** writes Xiaomi Secure settings (user_refresh_rate=1, miui_refresh_rate=60/90/120) alongside Android peak/min bounds.

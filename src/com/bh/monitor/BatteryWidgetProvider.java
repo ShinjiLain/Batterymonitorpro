@@ -40,14 +40,15 @@ public final class BatteryWidgetProvider extends AppWidgetProvider {
         if (battery != null) {
             int rawLevel = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-            if (rawLevel >= 0 && scale > 0) level = Math.round(rawLevel * 100f / scale);
+            if (rawLevel >= 0 && scale > 0 && rawLevel <= scale) level = Math.round(rawLevel * 100f / scale);
             temp = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
             status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
             voltage = battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
         }
         String statusText = status == BatteryManager.BATTERY_STATUS_CHARGING ? "Mengisi daya"
                 : (status == BatteryManager.BATTERY_STATUS_FULL ? "Penuh"
-                : (status == BatteryManager.BATTERY_STATUS_DISCHARGING ? "Discharging" : "Standby"));
+                : (status == BatteryManager.BATTERY_STATUS_DISCHARGING ? "Menggunakan baterai"
+                : (status == BatteryManager.BATTERY_STATUS_NOT_CHARGING ? "Standby" : "Tidak diketahui")));
         views.setTextViewText(R.id.widget_soc, level >= 0 ? level + "%" : "--%");
         views.setTextViewText(R.id.widget_status, statusText);
         views.setTextViewText(R.id.widget_temp, temp >= 0 ? String.format(java.util.Locale.US, "%.1f °C", temp / 10.0) : "Suhu --");

@@ -622,6 +622,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setBatterySocSnooze(final boolean snooze) {
+            sendToJs("onBatteryAlarmStatus", BatteryAlarmReceiver.setSocSnooze(MainActivity.this, snooze).toString());
+        }
+
+        @JavascriptInterface
         public void configureBatteryAlarms(final boolean enabled, final int low, final int high, final int temp) {
             JSONObject status = BatteryAlarmReceiver.configure(MainActivity.this, enabled, low, high, temp);
             sendToJs("onBatteryAlarmStatus", status.toString());
