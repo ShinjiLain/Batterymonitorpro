@@ -517,7 +517,7 @@ public class MainActivity extends Activity {
         public void runShizukuDiagnostics() {
             benchmarkWorker.execute(new Runnable() {
                 @Override public void run() {
-                    sendToJs("onShizukuDiagnostics", ShizukuIntegration.runDiagnostics());
+                    sendToJs("onShizukuDiagnostics", ShizukuIntegration.runDiagnostics(MainActivity.this));
                 }
             });
         }
