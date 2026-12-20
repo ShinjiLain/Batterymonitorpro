@@ -50,6 +50,8 @@ jobs:
           java -cp /tmp/bmp-policy-tests com.bh.monitor.CpuTickDeltaTest
           node tests/dashboard-metrics.test.js
           node tests/battery-lab.test.js
+          node tests/catalog.test.js
+          node tests/catalog-ui.test.js
 
       - name: Validate dashboard JavaScript
         run: |

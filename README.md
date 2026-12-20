@@ -1,3 +1,7 @@
+## Katalog Monitor
+
+Dari Home, buka **Katalog Monitor** untuk 50 analisis non-root dan 50 analisis root. Katalog mendukung pencarian, favorit, grafik, ambang, dan salinan CSV. Lihat [daftar dan metode analisis](docs/monitor-catalog.md).
+
 ## Battery Lab — 15 analisis baru
 
 Buka **Battery Lab** dari Home. Sampel dikumpulkan secara lokal saat dashboard terlihat, maksimal 24 jam. Pilih rentang, target SOC, cadangan, dan ambang suhu. Grafik serta CSV mendukung analisis lanjutan.

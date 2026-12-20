@@ -52,6 +52,8 @@ public final class BasicTelemetry {
             Integer current = microamps == Integer.MIN_VALUE ? null : microamps;
             put(out, "currentMa", current == null ? null : current / 1000.0);
             put(out, "powerW", current == null || voltageMv == null ? null : current * (double) voltageMv / 1_000_000_000.0);
+            long energy = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER);
+            put(out, "energyWh", energy == Long.MIN_VALUE || energy < 0 ? null : energy / 1_000_000_000.0);
             int charge = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
             put(out, "chargeMah", charge == Integer.MIN_VALUE || charge < 0 ? null : charge / 1000.0);
         }

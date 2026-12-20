@@ -217,6 +217,7 @@ body{padding-bottom:176px}
 </style>
 <link rel="stylesheet" href="dashboard-insights.css">
 <link rel="stylesheet" href="battery-lab.css">
+<link rel="stylesheet" href="catalog.css">
 </head>
 <body>
 
@@ -288,6 +289,7 @@ body{padding-bottom:176px}
           <div><span>Uptime</span><b id="basicUptime">—</b></div>
         </div>
       </div>
+      <button type="button" class="catalog-launch" data-open-catalog>Katalog Monitor · 100 analisis</button>
       <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis</button>
       <button type="button" class="basic-root-button" onclick="onRootClick()">Aktifkan akses root</button>
     </div>
@@ -301,6 +303,7 @@ body{padding-bottom:176px}
         <div><div class="hm-l">Daya</div><div id="homePower" class="hm-v">-- W</div></div>
       </div>
     </div>
+    <button type="button" class="catalog-launch" data-open-catalog>Katalog Monitor · 100 analisis</button>
     <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis baru</button>
     <div class="hm-nav">
       <button onclick="switchTab('live')"><b>Live</b><span>Grafik V, mA, W, °C</span></button>
@@ -684,7 +687,7 @@ body{padding-bottom:176px}
     qualityLastWrite=now;renderTelemetryQualityLab();
   }
   function renderTelemetryQualityLab(){
-    var el=$("telemetryQualityLab");if(!el)return;
+    var el=$("telemetryQualityLab");if(!el||!paneIsActive(el))return;
     var samples=telemetryQualitySamples,n=samples.length;
     var keys=[["Battery","battery"],["USB input","usb"],["CPU usage","cpu"],["GPU","gpu"],["RAM","ram"],["Storage","storage"],["Thermal zones","thermal"]];
     var coverageTotal=0,htmlRows="";
@@ -711,7 +714,7 @@ body{padding-bottom:176px}
   renderTelemetryQualityLab();
 
   function renderDataVaultStats(){
-    var el=$("dataVaultStats");if(!el)return;
+    var el=$("dataVaultStats");if(!el||!paneIsActive(el))return;
     var perfCount=perfSessions.reduce(function(n,s){return n+(s.samples?s.samples.length:0);},0);
     var chargeCount=chargeSessions.reduce(function(n,s){return n+(s.samples?s.samples.length:0);},0);
     var payload={batteryHistory:batteryHistory,perfSessions:perfSessions,chargeSessions:chargeSessions};
@@ -812,6 +815,11 @@ body{padding-bottom:176px}
     toastTimer = setTimeout(function(){ t.className = ""; }, 2600);
   }
 
+  function paneIsActive(el){
+    var pane=el&&el.closest(".tab-pane");
+    return !pane||pane.classList.contains("active");
+  }
+
   window.switchTab = function(name){
     var panes = document.querySelectorAll(".tab-pane");
     for(var i=0;i<panes.length;i++) panes[i].classList.remove("active");
@@ -821,7 +829,9 @@ body{padding-bottom:176px}
     for(var j=0;j<btns.length;j++){
       btns[j].classList.toggle("active", btns[j].getAttribute("data-tab") === name);
     }
-    if(name === "live") drawScope();
+    if(name === "live"){drawScope();renderBatteryHistory();renderChargeSessionLab();}
+    if(name === "system") renderPerfSessionLab();
+    if(name === "logs"){renderTelemetryQualityLab();renderDataVaultStats();}
     if(name === "logs" && state.logs.length === 0) refreshLogs();
     if(name === "logs") renderRaw();
     window.scrollTo(0, 0);
@@ -1323,7 +1333,7 @@ body{padding-bottom:176px}
     ctx.fillStyle="#94a3b8";ctx.fillText("0%",3,h-23);ctx.fillText("100%",1,22);ctx.fillText("20°",w-29,h-23);ctx.fillText("60°",w-29,22);
   }
   function renderChargeSessionLab(){
-    var el=$("chargeSessionLab");if(!el)return;
+    var el=$("chargeSessionLab");if(!el||!paneIsActive(el))return;
     var active=activeChargeSession();
     if(chargeSelectedIndex<0||chargeSelectedIndex>=chargeSessions.length)chargeSelectedIndex=chargeSessions.length-1;
     var selected=chargeSelectedIndex>=0?chargeSessions[chargeSelectedIndex]:null;
@@ -1389,7 +1399,7 @@ body{padding-bottom:176px}
     renderBatteryHistory();
   };
   function renderBatteryHistory(){
-    var cv=$("batteryHistoryChart");if(!cv)return;
+    var cv=$("batteryHistoryChart");if(!cv||!paneIsActive(cv))return;
     var rect=cv.getBoundingClientRect(),w=Math.max(240,rect.width||320),h=176,dpr=window.devicePixelRatio||1;
     cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
     var ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#070d16";ctx.fillRect(0,0,w,h);
@@ -1484,7 +1494,7 @@ body{padding-bottom:176px}
     ctx.fillText("Awal",34,h-7);ctx.fillText("Terbaru",w-70,h-7);
   }
   function renderPerfSessionLab(){
-    var el=$("perfSessionLab");if(!el)return;
+    var el=$("perfSessionLab");if(!el||!paneIsActive(el))return;
     var active=getActivePerfSession();
     if(perfSelectedIndex<0||perfSelectedIndex>=perfSessions.length)perfSelectedIndex=perfSessions.length-1;
     var selected=perfSelectedIndex>=0?perfSessions[perfSelectedIndex]:null;
@@ -1614,7 +1624,11 @@ body{padding-bottom:176px}
     recordChargeSession(d, cap, hl, el, ls, usb);
     if(!state.lastVaultRender || Date.now()-state.lastVaultRender>=30000){renderDataVaultStats();state.lastVaultRender=Date.now();}
     recordPerfSample(d, hw, th, ls, el, cap);
-    renderBatteryGuard(d, cap, hl, ls, th);
+    if(window.__catalogOpen)return;
+    var guardNow=Date.now();
+    if(!state.lastGuardAt||guardNow-state.lastGuardAt>=1000){
+      renderBatteryGuard(d, cap, hl, ls, th);state.lastGuardAt=guardNow;
+    }
 
     var gCol = sc.total >= 85 ? "#4ade80" : (sc.total >= 70 ? "#facc15" : "#f87171");
     $("gradeChip").textContent = f(sc.total, 1) + " [" + (sc.grade || "?") + "]";
@@ -1651,6 +1665,11 @@ body{padding-bottom:176px}
     state.buf.push({v:Number(el.v)||0, i:Number(el.iMa)||0, w:Number(el.pW)||0, t:Number(ls.tempC)||0});
     if(state.buf.length > state.maxPts) state.buf.shift();
     if($("tab-live").classList.contains("active")) drawScope();
+    state.rawText = d.rawDump || "";
+    // Keep live values and scope responsive while limiting full card redraws.
+    var cardNow=Date.now();
+    if(state.lastCardsAt&&cardNow-state.lastCardsAt<750)return;
+    state.lastCardsAt=cardNow;
 
     // [1] - [5], [8]
     card("card1", "[1] Status & Root", d.selinux || "",
@@ -2329,9 +2348,58 @@ window.scanRootTuning = function(){
     <p class="lab-note">Sampel dikumpulkan saat dashboard terlihat. Estimasi bergantung pada sensor dan tidak menggantikan pengukuran perangkat keras.</p>
   </div>
 </section>
+<section id="catalogPanel" class="catalog-panel" role="dialog" aria-modal="true" aria-labelledby="catalogTitle" hidden>
+  <div class="catalog-inner">
+    <header class="catalog-head">
+      <div><div class="catalog-kicker">BATTERY MONITOR PRO</div><h1 id="catalogTitle">Katalog Monitor</h1></div>
+      <button type="button" class="catalog-btn" id="catalogClose">Tutup</button>
+    </header>
+    <p class="catalog-note">100 analisis dari sampel lokal. Pilih kategori, simpan favorit, dan buka analisis untuk melihat grafik serta metode.</p>
+    <div class="catalog-tabs" role="group" aria-label="Mode analisis">
+      <button type="button" class="catalog-btn" id="catalogBasic" aria-pressed="true">Non-root · 50</button>
+      <button type="button" class="catalog-btn" id="catalogRoot" aria-pressed="false">Root · 50</button>
+    </div>
+    <div class="catalog-filters">
+      <label>Rentang<select id="catalogRange"><option value="1">1 jam</option><option value="6" selected>6 jam</option><option value="24">24 jam</option></select></label>
+    </div>
+    <div id="catalogList">
+      <div class="catalog-filters">
+        <label class="catalog-search">Cari analisis<input type="search" id="catalogSearch" placeholder="Misalnya suhu atau CPU"></label>
+        <label>Kategori<select id="catalogCategory"></select></label>
+        <label><input type="checkbox" id="catalogFavorites"> Favorit</label>
+      </div>
+      <p id="catalogCount" class="catalog-count" role="status"></p>
+      <div id="catalogRootHint" class="catalog-hint" hidden>
+        Analisis root memerlukan sampel root dan dukungan kernel.
+        <button type="button" class="catalog-btn" id="catalogRequestRoot">Aktifkan root</button>
+      </div>
+      <p id="catalogEmpty" class="catalog-note" hidden>Tidak ada analisis yang cocok.</p>
+      <div id="catalogGrid" class="catalog-grid"></div>
+      <button type="button" class="catalog-btn" id="catalogMore">Tampilkan lagi</button>
+    </div>
+    <div id="catalogDetail" class="catalog-detail" hidden>
+      <button type="button" class="catalog-btn" id="catalogDetailBack">← Kembali ke katalog</button>
+      <div class="catalog-detail-head"><h2 id="catalogDetailTitle"></h2></div>
+      <p id="catalogMethod" class="catalog-method"></p>
+      <div id="catalogDetailValue" class="catalog-detail-value"></div>
+      <div class="catalog-detail-controls">
+        <label id="catalogThresholdWrap" hidden>Ambang<input type="number" id="catalogThreshold" step="any"></label>
+        <label id="catalogVectorWrap" hidden>Komponen<select id="catalogVector"></select></label>
+      </div>
+      <canvas id="catalogChart" role="img" aria-label="Grafik sampel metrik terpilih"></canvas>
+      <p class="catalog-note">Grafik menampilkan sampel dasar metrik, dengan jeda untuk data yang terputus.</p>
+      <div id="catalogDetailRows"></div>
+      <button type="button" class="catalog-btn" id="catalogCopy">Salin CSV sampel</button>
+    </div>
+    <p class="catalog-note">Riwayat dikumpulkan saat dashboard terlihat, maksimal 24 jam. Mode root memerlukan izin pengguna. Data sensor yang tidak tersedia ditandai secara eksplisit.</p>
+  </div>
+</section>
 <script src="dashboard-metrics.js"></script>
 <script src="dashboard-insights.js"></script>
 <script src="battery-lab-metrics.js"></script>
 <script src="battery-lab.js"></script>
+<script src="catalog-engine.js"></script>
+<script src="catalog-definitions.js"></script>
+<script src="catalog-ui.js"></script>
 </body>
 </html>

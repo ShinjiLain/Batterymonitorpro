@@ -61,6 +61,12 @@ public class MainActivity extends Activity {
     private volatile int intervalMs = 250;
     private long lastBasicAt;
     private volatile boolean basicModeRequested;
+    private volatile boolean rootConnecting, catalogVisible;
+    private JSONObject cachedPlatform;
+    private long platformAt, displayAt;
+    private int cachedDisplayHz = -1;
+    private final java.util.concurrent.atomic.AtomicReference<String> pendingTelemetry = new java.util.concurrent.atomic.AtomicReference<String>();
+    private final java.util.concurrent.atomic.AtomicBoolean telemetryInFlight = new java.util.concurrent.atomic.AtomicBoolean();
     private volatile boolean pageLoaded = false;
     private volatile boolean activityVisible = false;
     private int rendererRecoveryAttempts = 0;
@@ -196,6 +202,9 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView webView, String url) {
                 if (isTrustedDashboardUrl(Uri.parse(url))) {
                     pageLoaded = true;
+                    catalogVisible = false;
+                    pendingTelemetry.set(null);
+                    telemetryInFlight.set(false);
                     pushStatus();
                 }
             }
@@ -345,22 +354,48 @@ public class MainActivity extends Activity {
     }
 
     private void connectRootAsync() {
+        if (rootConnecting) return;
+        rootConnecting = true;
         worker.execute(new Runnable() {
-            @Override
-            public void run() {
-                boolean ok = shell.connect();
-                getSharedPreferences("display_mode", MODE_PRIVATE).edit().putBoolean("root_requested", ok).apply();
-                if (ok) {
-                    basicModeRequested = false;
-                    collector.forceSlowRefresh();
-                    JSONObject snap = collector.poll(true);
-                    sendToJs("onTelemetry", snap.toString());
-                } else {
+            @Override public void run() {
+                try {
+                    boolean ok = shell.connect();
+                    getSharedPreferences("display_mode", MODE_PRIVATE).edit().putBoolean("root_requested", ok).apply();
+                    if (ok) {
+                        basicModeRequested = false;
+                        JSONObject snap = collector.pollInitial();
+                        try { snap.put("platform", platformSample()); } catch (JSONException ignored) {}
+                        sendToJs("onTelemetry", snap.toString());
+                    } else {
+                        publishBasicTelemetry();
+                    }
+                    pushStatus();
+                } catch (RuntimeException error) {
+                    android.util.Log.w("BatteryMonitorPro", "Initial telemetry failed", error);
                     publishBasicTelemetry();
+                } finally {
+                    rootConnecting = false;
                 }
-                pushStatus();
             }
         });
+    }
+
+    private synchronized int activeDisplayHz() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (displayAt == 0L || now - displayAt >= 1000L) {
+            cachedDisplayHz = DisplayRefreshController.activeHz(this);
+            displayAt = now;
+        }
+        return cachedDisplayHz;
+    }
+
+    private synchronized JSONObject platformSample() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (cachedPlatform == null || now - platformAt >= 30000L) {
+            cachedPlatform = BasicTelemetry.collect(getApplicationContext());
+            platformAt = now;
+        }
+        return cachedPlatform;
     }
 
     private void publishBasicTelemetry() {
@@ -375,7 +410,7 @@ public class MainActivity extends Activity {
                     long t0 = System.currentTimeMillis();
                     boolean recording = logManager != null && logManager.isRecording();
                     try {
-                        if (!paused && !basicModeRequested && shell.isConnected() && (activityVisible || recording)) {
+                        if (!paused && !rootConnecting && !basicModeRequested && shell.isConnected() && (activityVisible || recording)) {
                             boolean slow = forceSlow;
                             forceSlow = false;
                             JSONObject snap = collector.poll(slow);
@@ -390,7 +425,8 @@ public class MainActivity extends Activity {
                                 meta.put("recSec", logManager.getRecElapsedSec());
                                 meta.put("recFile", logManager.getRecFileName());
                                 meta.put("intervalMs", intervalMs);
-                                meta.put("activeHz", DisplayRefreshController.activeHz(MainActivity.this));
+                                meta.put("activeHz", activeDisplayHz());
+                                snap.put("platform", platformSample());
                                 snap.put("meta", meta);
                             } catch (JSONException ignored) {
                             }
@@ -411,6 +447,7 @@ public class MainActivity extends Activity {
                     boolean recordingNow = logManager != null && logManager.isRecording();
                     long target = activityVisible && screenOn
                             ? (long) intervalMs : (recordingNow ? 2000L : 4000L);
+                    if (catalogVisible && !recordingNow) target = Math.max(2000L, target);
                     if (paused) target = 1000L;
                     long elapsed = System.currentTimeMillis() - t0;
                     long sleepMs = Math.max(15L, target - elapsed);
@@ -480,14 +517,47 @@ public class MainActivity extends Activity {
         sendToJs("onStatus", j.toString());
     }
 
+    private static String safeJsPayload(String payload) {
+        return payload.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+    }
+
+    private void deliverTelemetry() {
+        if (!telemetryInFlight.compareAndSet(false, true)) return;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                String payload = pendingTelemetry.getAndSet(null);
+                WebView target = webView;
+                if (payload == null || target == null || !pageLoaded || !alive) {
+                    telemetryInFlight.set(false);
+                    return;
+                }
+                try {
+                    target.evaluateJavascript("window.onTelemetry && window.onTelemetry(" + safeJsPayload(payload) + ");",
+                            new ValueCallback<String>() {
+                                @Override public void onReceiveValue(String ignored) {
+                                    telemetryInFlight.set(false);
+                                    if (pendingTelemetry.get() != null) deliverTelemetry();
+                                }
+                            });
+                } catch (RuntimeException error) {
+                    telemetryInFlight.set(false);
+                    if (pendingTelemetry.get() != null) deliverTelemetry();
+                }
+            }
+        });
+    }
+
     private void sendToJs(final String fnName, final String jsonPayload) {
-        if (!pageLoaded || webView == null) {
+        if (!pageLoaded || webView == null) return;
+        if ("onTelemetry".equals(fnName)) {
+            // Keep only the newest pending UI sample. Native CSV recording is unaffected.
+            pendingTelemetry.set(jsonPayload);
+            deliverTelemetry();
             return;
         }
-        final String safePayload = jsonPayload.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+        final String safePayload = safeJsPayload(jsonPayload);
         runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
+            @Override public void run() {
                 if (webView != null && alive) {
                     webView.evaluateJavascript("window." + fnName + " && window." + fnName + "(" + safePayload + ");", null);
                 }
@@ -677,6 +747,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void requestRoot() {
             connectRootAsync();
+        }
+
+        @JavascriptInterface
+        public void setCatalogVisible(boolean visible) {
+            catalogVisible = visible;
         }
 
         @JavascriptInterface
