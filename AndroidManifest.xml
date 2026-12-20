@@ -59,7 +59,7 @@
         <service
             android:name=".RefreshRateTiles$Hz60"
             android:label="@string/tile_hz60"
-            android:icon="@drawable/ic_refresh_rate"
+            android:icon="@drawable/ic_tile_hz60"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>
@@ -70,7 +70,7 @@
         <service
             android:name=".RefreshRateTiles$Hz90"
             android:label="@string/tile_hz90"
-            android:icon="@drawable/ic_refresh_rate"
+            android:icon="@drawable/ic_tile_hz90"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>
@@ -81,7 +81,7 @@
         <service
             android:name=".RefreshRateTiles$Hz120"
             android:label="@string/tile_hz120"
-            android:icon="@drawable/ic_refresh_rate"
+            android:icon="@drawable/ic_tile_hz120"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>
