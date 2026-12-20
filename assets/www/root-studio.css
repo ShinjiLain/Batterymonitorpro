@@ -18,3 +18,16 @@
 .rs-chip{font-size:11px;background:#17394a;color:#9fe6f5;padding:4px 8px;border-radius:20px}
 .root-studio select,.root-studio input{width:100%;min-height:42px;margin-top:8px;padding:8px;background:#101e2b;color:#edf6ff;border:1px solid #3a5268;border-radius:9px;font:inherit}
 @media(max-width:360px){.rs-group{grid-template-columns:1fr}.root-studio{padding:11px}}
+
+/* Grouped controls and explicit apply states */
+.rs-section{margin:10px 0;border:1px solid #31485c;border-radius:13px;padding:10px;background:#0d1a27}
+.rs-section .rs-section{background:#101f2d;border-color:#293e52}
+.rs-section>summary{cursor:pointer;font-weight:700;font-size:14px;min-height:36px;padding:5px 2px}
+.rs-section>summary:focus-visible{outline:2px solid #55d7f2;outline-offset:3px}
+.rs-row{background:linear-gradient(120deg,#132638,#0d1a27);margin:8px 0;padding:12px}
+.rs-row-head strong{font-size:14px}
+.rs-button:disabled{opacity:.45;cursor:default}
+.rs-chip{white-space:nowrap}
+.rs-muted{line-height:1.55}
+.root-studio .rs-actions{align-items:center}
+.root-studio .rs-section .rs-actions{margin-bottom:0}

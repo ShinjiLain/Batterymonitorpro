@@ -15,6 +15,10 @@ const html=fs.readFileSync("assets/www/index.html","utf8");
 for(const screen of ["home","live","power"])assert.ok(html.includes('data-studio-screen="'+screen+'"'));
 assert.ok(html.includes('src="root-studio.js"'));
 assert.ok(html.includes('href="root-studio.css"'));
+const perf=fs.readFileSync("src/com/bh/monitor/PerformanceControls.java","utf8");
+const controls=Array.from(perf.matchAll(/\b(?:vm|disk)\("([a-z_]+)"/g),m=>m[1]);
+assert.equal(controls.length,10);
+assert.equal(new Set(controls).size,10);
 console.log("Root Studio layout and control inventory tests passed.");
 
 const vm=require("node:vm");
@@ -41,11 +45,16 @@ assert.deepEqual(calls.pop(),["scan"]);
 window.onStudioResult({ok:true,items:[
   {id:"cpu_min@policy0",label:"Frekuensi minimum CPU",screen:"home",current:"300",available:true,options:["300","600"]},
   {id:"brightness",label:"Kecerahan layar",screen:"live",current:"100",available:true,options:[],min:1,max:255,step:1},
-  {id:"saver",label:"Penghemat daya",screen:"power",current:"0",available:true,options:["0","1"]}
+  {id:"saver",label:"Penghemat daya",screen:"power",current:"0",available:true,options:["0","1"]},
+  {id:"perf_swappiness",label:"Kecenderungan swap",screen:"home",group:"Memori",current:"60",available:true,options:[],min:0,max:100,step:1},
+  {id:"perf_requests@sda",label:"Kedalaman antrean",screen:"live",group:"Penyimpanan",current:"128",available:false,saved:true,options:[]}
 ],backupCount:0});
-assert.ok(find(panels[0],"Kontrol baca/tulis · 1 target"));
+assert.ok(find(panels[0],"Kontrol baca/tulis · 2 target"));
+function findNode(n,predicate){if(predicate(n))return n;for(const c of n.children){const v=findNode(c,predicate);if(v)return v;}return null;}
+const cpuInput=findNode(panels[0],n=>n.attrs["aria-label"]==="Nilai Frekuensi minimum CPU · policy0");
+cpuInput.value="600";cpuInput.events.change();
 find(panels[0],"Terapkan").click();
-assert.deepEqual(calls.pop(),["apply","cpu_min@policy0","300"]);
+assert.deepEqual(calls.pop(),["apply","cpu_min@policy0","600"]);
 window.onStudioResult({ok:true,message:"Tersimpan"});
 assert.deepEqual(calls.pop(),["scan"]);
 window.onStudioResult({ok:true,items:[],backupCount:1});
