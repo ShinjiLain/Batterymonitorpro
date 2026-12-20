@@ -1,0 +1,27 @@
+.battery-lab[hidden]{display:none!important}
+.battery-lab{position:fixed;inset:0;z-index:1000;background:#070b12;color:var(--txt,#eef5ff);overflow:auto;overscroll-behavior:contain}
+body.lab-open{overflow:hidden}
+.lab-inner{max-width:780px;margin:auto;padding:16px 14px 32px}
+.lab-header,.lab-card-head,.lab-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.lab-header{justify-content:space-between}
+.lab-header h1{margin:3px 0;font-size:25px;letter-spacing:-.6px}
+.lab-kicker,.lab-number{color:#55d7f2;font-weight:800;font-size:10px;letter-spacing:1px}
+.lab-intro,.lab-note,.lab-summary{color:var(--mut,#9aacc0);font-size:12px;line-height:1.5}
+.lab-controls,.lab-chart-panel,.lab-card{border:1px solid #2b3e53;background:linear-gradient(145deg,#152334,#0d1621);border-radius:15px;padding:13px;margin:12px 0}
+.lab-controls,.lab-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.lab-controls label{flex:1;min-width:86px;color:#9aacc0;font-size:11px}
+.lab-controls input,.lab-toolbar select{display:block;width:100%;margin-top:4px;min-height:42px;background:#0b1420;border:1px solid #34495e;border-radius:10px;color:#eef5ff;padding:8px}
+.lab-toolbar label{flex:1;min-width:100px;font-size:11px;color:#9aacc0}
+.lab-button,.lab-launch{min-height:44px;border:1px solid #356078;border-radius:11px;padding:9px 14px;background:#123448;color:#a8efff;font:700 12px inherit;cursor:pointer}
+.lab-button,.lab-launch{font-family:inherit;font-size:12px;font-weight:700}
+.lab-button:focus-visible,.lab-launch:focus-visible,.battery-lab input:focus-visible,.battery-lab select:focus-visible{outline:2px solid #55d7f2;outline-offset:2px}
+.lab-launch{width:100%;margin:8px 0 12px;text-align:left}
+.lab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.lab-card{margin:0;min-width:0;overflow-wrap:anywhere}
+.lab-card-head h3{font-size:14px;margin:0;flex:1}
+.lab-root{font-size:9px;color:#c4a5ff;border:1px solid #58457d;border-radius:12px;padding:3px 6px}
+.lab-line{font:600 12px var(--mono,monospace);line-height:1.55;margin-top:7px}
+.lab-note{font-size:11px;margin:8px 0 0}
+.lab-chart-panel canvas{display:block;width:100%;height:170px;background:#0a121c;border:1px solid #26384c;border-radius:11px;margin:10px 0}
+.lab-summary{min-height:18px}
+@media(max-width:480px){.lab-grid{grid-template-columns:1fr}}

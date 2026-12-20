@@ -310,3 +310,13 @@ for asset in ("dashboard-metrics.js", "dashboard-insights.js", "dashboard-insigh
 for source in ("BasicTelemetry.java", "CpuResidency.java"):
     if not (ROOT / "src/com/bh/monitor" / source).is_file():
         fail(f"Telemetry source is missing: {source}")
+
+# Battery Lab is bundled locally and tested with the dashboard.
+for asset in ("battery-lab.js", "battery-lab-metrics.js", "battery-lab.css"):
+    if not (ROOT / "assets/www" / asset).is_file() or asset not in dashboard:
+        fail(f"Battery Lab asset missing or unreferenced: {asset}")
+if not (ROOT / "tests/battery-lab.test.js").is_file():
+    fail("Battery Lab metrics tests are missing")
+
+if not (ROOT / "src/com/bh/monitor/CpuTickDelta.java").is_file():
+    fail("CPU tick delta helper is missing")

@@ -46,7 +46,10 @@ jobs:
           java -cp /tmp/bmp-policy-tests com.bh.monitor.BatteryGuardPolicyTest
           javac -d /tmp/bmp-policy-tests src/com/bh/monitor/CpuResidency.java tests/CpuResidencyTest.java
           java -cp /tmp/bmp-policy-tests com.bh.monitor.CpuResidencyTest
+          javac -d /tmp/bmp-policy-tests src/com/bh/monitor/CpuTickDelta.java tests/CpuTickDeltaTest.java
+          java -cp /tmp/bmp-policy-tests com.bh.monitor.CpuTickDeltaTest
           node tests/dashboard-metrics.test.js
+          node tests/battery-lab.test.js
 
       - name: Validate dashboard JavaScript
         run: |
