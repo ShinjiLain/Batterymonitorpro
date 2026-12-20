@@ -2756,4 +2756,5 @@ public class SceneOverlayService extends Service {
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {}
-    }}
+    }
+}
