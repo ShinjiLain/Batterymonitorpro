@@ -236,6 +236,18 @@ public class SceneOverlayService extends Service {
                 : Math.max(0, Math.min(3, storedStyle));
         hudLayoutPrefs.edit().putBoolean("style_family_v2", false)
                 .putInt("hud_style", hudStyle).apply();
+        if (styleFamilyV2) {
+            // Keep the user's BAR/CARD/DOCK positions when returning from the five-style index.
+            android.content.SharedPreferences stylePos = getSharedPreferences("scene_style_pos", MODE_PRIVATE);
+            android.content.SharedPreferences.Editor posEdit = stylePos.edit();
+            if (stylePos.contains("x3")) posEdit.putInt("x1", stylePos.getInt("x3", 0));
+            if (stylePos.contains("y3")) posEdit.putInt("y1", stylePos.getInt("y3", 0));
+            if (stylePos.contains("x4")) posEdit.putInt("x2", stylePos.getInt("x4", 0));
+            if (stylePos.contains("y4")) posEdit.putInt("y2", stylePos.getInt("y4", 0));
+            if (stylePos.contains("x5")) posEdit.putInt("x3", stylePos.getInt("x5", 0));
+            if (stylePos.contains("y5")) posEdit.putInt("y3", stylePos.getInt("y5", 0));
+            posEdit.apply();
+        }
         graphVisible = hudLayoutPrefs.getBoolean("graph_visible", true);
         resolveMaterialYouColors();
         createChannel();
