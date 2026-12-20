@@ -49,18 +49,6 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/btn_hud_theme"
-            android:layout_width="52dp"
-            android:layout_height="38dp"
-            android:layout_marginStart="5dp"
-            android:background="#123C49"
-            android:gravity="center"
-            android:text="CLEAN"
-            android:textColor="#67E8F9"
-            android:textSize="9sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/btn_hud_mini"
             android:layout_width="54dp"
             android:layout_height="38dp"
@@ -69,6 +57,18 @@
             android:gravity="center"
             android:text="MINI"
             android:textColor="#C7D8EA"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_hud_theme"
+            android:layout_width="52dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="5dp"
+            android:background="#123C49"
+            android:gravity="center"
+            android:text="CLEAN"
+            android:textColor="#67E8F9"
             android:textSize="9sp"
             android:textStyle="bold" />
 
