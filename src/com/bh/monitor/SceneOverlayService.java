@@ -1811,7 +1811,7 @@ public class SceneOverlayService extends Service {
                     String out = shell.exec(
                             "settings put secure user_refresh_rate 1; "
                                     + "settings put secure miui_refresh_rate " + target + "; "
-                            "settings put system peak_refresh_rate " + target + ".0; "
+                                    + "settings put system peak_refresh_rate " + target + ".0; "
                                     + "settings put system min_refresh_rate " + target + ".0; "
                                     + "sleep 0.15; "
                                     + "printf 'BH_RR=%s|%s|%s|%s\\n' "
