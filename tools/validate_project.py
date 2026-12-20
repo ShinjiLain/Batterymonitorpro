@@ -131,6 +131,22 @@ for component in application:
     if not source.is_file():
         fail(f"Manifest component {qualified} has no Java source at {source.relative_to(ROOT)}")
 
+# Shizuku must be a true opt-in integration, not an app startup requirement.
+shizuku_source = (source_dir / "ShizukuIntegration.java").read_text(encoding="utf-8")
+if 'getBoolean(KEY_SHIZUKU_ENABLED, false)' not in shizuku_source:
+    fail("Shizuku must default to disabled on fresh installs")
+if "if (!isEnabled(context)) return disabledStatus();" not in shizuku_source:
+    fail("Shizuku status/diagnostics must short-circuit while integration is disabled")
+if "if (!isEnabled(context)) return \"SHIZUKU_INTEGRATION_DISABLED\";" not in shizuku_source:
+    fail("Shizuku permission requests must be blocked while integration is disabled")
+if "if (ShizukuIntegration.isEnabled(this))" not in main_activity:
+    fail("MainActivity must register Shizuku callbacks only when the integration is enabled")
+dashboard = (ROOT / "assets/www/index.html").read_text(encoding="utf-8")
+for required in ("Shizuku / Sui Integration", "Aktifkan integrasi Shizuku",
+                 "window.__bmpShizukuEnabled=false", "AndroidBridge.setShizukuEnabled"):
+    if required not in dashboard:
+        fail(f"Optional Shizuku UI is incomplete: {required}")
+
 # Pending feature integration must stay wired into the manifest and app bridge.
 required_feature_sources = (
     "ShizukuIntegration.java",
