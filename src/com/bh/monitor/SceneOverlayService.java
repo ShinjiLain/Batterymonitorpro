@@ -2018,6 +2018,7 @@ public class SceneOverlayService extends Service {
                 : hudStyle == 2 ? "MODERN"
                 : hudStyle == 3 ? "BAR"
                 : hudStyle == 4 ? "CARD" : "DOCK";
+        if (label.contentEquals(btnStyleRef.getText())) return;
         btnStyleRef.setText(label);
         applyMaterialButton(btnStyleRef);
     }
