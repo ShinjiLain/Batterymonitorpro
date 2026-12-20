@@ -109,7 +109,8 @@ final class SceneStyleOverlay {
             @Override public boolean onDown(MotionEvent e) { lx = e.getRawX(); ly = e.getRawY(); return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) {
                 if (backHit.contains(e.getX(), e.getY())) host.onClassic();
-                else if (style == DOCK) toggleDock(); else host.onNext();
+                else if (style == DOCK && !dockOpen) toggleDock();
+                else host.onNext();
                 return true;
             }
             @Override public void onLongPress(MotionEvent e) { host.onClassic(); }
