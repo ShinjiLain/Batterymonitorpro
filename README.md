@@ -1,3 +1,15 @@
+## Fitur 3.5.5 — Android 16 Target, WebView Isolation & HUD Safety
+
+* **Android 16 target:** manifest and CI SDK are aligned to API 36 while keeping minSdk 26.
+* **WebView isolation:** dashboard assets load through a bundled, same-origin HTTPS asset handler; file/content access, external network loads, mixed content, and release debugging are disabled. Renderer termination is handled with a bounded WebView recreation path.
+* **Lower observer overhead:** the dashboard polling loop pauses when the Activity is not visible, except while a user-requested CSV recording is active.
+* **HUD touch/accessibility:** primary HUD controls use at least 48dp height, resize controls retain their larger handles, and actionable controls receive TalkBack descriptions. Opacity is constrained to 30–100%.
+* **Capability-aware controls:** unsupported display refresh modes are hidden; the Touch Write control is hidden when no compatible sysfs node is found, and unverified touch rates are labelled as a boost rather than a fabricated 480/500 Hz value.
+* **Refresh-rate rollback:** changes made from an active HUD session first persist the original peak/min settings and restore them when the service stops. A pending restore is retried after a subsequent service start.
+* **Power action safety:** reboot and power-off retain the two-tap confirmation and now execute the root command on the HUD worker instead of blocking the UI thread.
+
+Device-specific sysfs access, refresh-mode switching, service lifecycle restrictions, and renderer recovery still require on-device testing. One-shot refresh changes issued outside an active HUD session remain persistent by design.
+
 ## Fitur 3.5.4 — Mini HUD Resize Panel Window Fit
 
 * **Resize panel window sizing:** opening RESIZE reserves enough WindowManager height for the top/bottom handles, including when the HUD uses a persisted fixed height.
@@ -88,7 +100,7 @@ CPU/GPU/touch nodes vary by device and kernel. A successful APK build does not p
 Semua pengukuran read-only. Counter I/O bersifat kumulatif sejak boot; hasil descriptor bergantung pada dukungan kernel/vendor. Aplikasi tidak menjalankan benchmark tulis atau mengubah partisi.
 # Battery Monitor Pro (Root APK Project)
 
-Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + Android SDK API 26–34 + WebView Dark AMOLED) yang mem-porting seluruh klasifikasi `[1]`–`[16]` + `[RAW]` dari skrip Termux `bh` menjadi aplikasi pemantau *real-time* (3-tier polling) lengkap dengan:
+Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + Android SDK API 26–36 + WebView Dark AMOLED) yang mem-porting seluruh klasifikasi `[1]`–`[16]` + `[RAW]` dari skrip Termux `bh` menjadi aplikasi pemantau *real-time* (3-tier polling) lengkap dengan:
 
 * **Grafik dual-channel ala osiloskop** (`V`, `mA`, `W`, `°C`, `MIN / MAX / AVG`).
 * **Kecepatan polling** `100 ms` · `250 ms` · `500 ms` · `1 s` · `2 s` · `Pause` (menggunakan **1 sesi persistent `su`**, bukan spawn `su -c` berulang).

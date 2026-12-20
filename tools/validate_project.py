@@ -27,6 +27,19 @@ if package != "com.bh.monitor":
     fail(f"Unexpected application package: {package!r}")
 if not version_name:
     fail("Manifest android:versionName is missing")
+
+uses_sdk = manifest.find("uses-sdk")
+if uses_sdk is None:
+    fail("AndroidManifest.xml has no uses-sdk element")
+try:
+    min_sdk = int(uses_sdk.get(ANDROID + "minSdkVersion", "0"))
+    target_sdk = int(uses_sdk.get(ANDROID + "targetSdkVersion", "0"))
+except ValueError:
+    fail("Manifest minSdkVersion and targetSdkVersion must be numeric")
+if min_sdk < 26:
+    fail(f"minSdkVersion must remain >= 26, got {min_sdk}")
+if target_sdk < 36:
+    fail(f"targetSdkVersion must be >= 36, got {target_sdk}")
 try:
     if int(version_code) < 1:
         raise ValueError
@@ -43,6 +56,46 @@ for path in xml_files:
 application = manifest.find("application")
 if application is None:
     fail("AndroidManifest.xml has no application element")
+scene_service = next((node for node in application.findall("service")
+                      if node.get(ANDROID + "name") == ".SceneOverlayService"), None)
+if scene_service is None:
+    fail("SceneOverlayService declaration is missing")
+if scene_service.get(ANDROID + "foregroundServiceType") != "specialUse":
+    fail("SceneOverlayService must declare foregroundServiceType=specialUse")
+subtype = scene_service.find("property")
+if subtype is None or subtype.get(ANDROID + "name") != "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE":
+    fail("SceneOverlayService must document its special-use foreground service subtype")
+
+main_activity = (ROOT / "src/com/bh/monitor/MainActivity.java").read_text(encoding="utf-8")
+for required in (
+    "setAllowFileAccess(false)",
+    "setAllowContentAccess(false)",
+    "setAllowUniversalAccessFromFileURLs(false)",
+    "https://appassets.androidplatform.net/assets/www/index.html",
+    "onRenderProcessGone",
+    'removeJavascriptInterface("AndroidBridge")',
+):
+    if required not in main_activity:
+        fail(f"MainActivity WebView hardening is missing: {required}")
+for forbidden in (
+    "setAllowFileAccess(true)",
+    "setAllowUniversalAccessFromFileURLs(true)",
+    'file:///android_asset/www/index.html',
+):
+    if forbidden in main_activity:
+        fail(f"Unsafe legacy WebView configuration remains: {forbidden}")
+
+hud_service = (ROOT / "src/com/bh/monitor/SceneOverlayService.java").read_text(encoding="utf-8")
+for required in (
+    "hudAlphaStep = Math.max(3, Math.min(10",
+    "restorePendingRefreshSettings(shellRef)",
+    "isDisplayRefreshRateSupported(target)",
+    "touch:NO-NODE",
+    "executeConfirmedPowerAction",
+):
+    if required not in hud_service:
+        fail(f"HUD safety regression check is missing: {required}")
+
 for component in application:
     if component.tag not in {"activity", "service", "receiver", "provider", "instrumentation"}:
         continue
@@ -79,6 +132,10 @@ for relative in workflow_refs:
         fail(f"README does not document workflow: {relative}")
     if not (ROOT / relative).is_file():
         fail(f"Documented workflow does not exist: {relative}")
+
+android_ci = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+if 'platforms;android-36' not in android_ci or 'build-tools;36.0.0' not in android_ci:
+    fail("Android CI must install API 36 and Build Tools 36.0.0")
 
 build_script = (ROOT / "build_local.sh").read_text(encoding="utf-8")
 for required in ("set -euo pipefail", 'apksigner" verify', "BMP_KEYSTORE_PATH"):
