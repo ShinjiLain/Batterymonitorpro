@@ -261,23 +261,10 @@ public class SceneOverlayService extends Service {
             }
             if (ACTION_SET_TOUCH_500.equals(act)) {
                 applyTouchSampling500(intent.getBooleanExtra(EXTRA_ENABLE, true));
-                if (!overlayAttached) {
-                    try {
-                        hudExecutor.execute(new Runnable() {
-                            @Override public void run() {
-                                handler.post(new Runnable() {
-                                    @Override public void run() {
-                                        if (!overlayAttached) { stopForeground(true); stopSelfResult(startId); }
-                                    }
-                                });
-                            }
-                        });
-                    } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                        stopForeground(true); stopSelfResult(startId);
-                    }
-                    return START_NOT_STICKY;
-                }
-                return START_STICKY;
+                // Keep a small foreground service alive while a root touch-rate
+                // override is active, even when the HUD overlay itself is off.
+                // postTouchState stops this service after a verified disable/failure.
+                return START_NOT_STICKY;
             }
         }
         if (!Settings.canDrawOverlays(this)) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
@@ -1188,6 +1175,14 @@ public class SceneOverlayService extends Service {
                 touch500Enabled = enabled;
                 lastTouchStatus = status;
                 updateControlsUi();
+                if (!overlayAttached) {
+                    if (enabled) {
+                        startForeground(4043, buildNotification("Touch boost aktif"));
+                    } else {
+                        stopForeground(true);
+                        stopSelf();
+                    }
+                }
                 if (status.contains("FAIL") || status.contains("NO-NODE"))
                     android.widget.Toast.makeText(SceneOverlayService.this,
                             "Touch boost tidak diterapkan: " + status,
