@@ -99,6 +99,14 @@ CPU/GPU/touch nodes vary by device and kernel. A successful APK build does not p
 * Probe descriptor UFS lifetime / pre-EOL standar jika diekspos driver kernel.
 
 Semua pengukuran read-only. Counter I/O bersifat kumulatif sejak boot; hasil descriptor bergantung pada dukungan kernel/vendor. Aplikasi tidak menjalankan benchmark tulis atau mengubah partisi.
+## Fitur 3.5.6 — Quick Settings HUD Tile
+
+* Adds a native Quick Settings tile to start or stop the floating HUD from an explicit user tap.
+* The tile checks overlay permission first and opens the app when permission is missing; it does not silently request or bypass special access.
+* Foreground-service launch failures fall back to the main Activity so the user can review required access.
+* Tile state is synchronized when Android begins listening. OEM-specific tile refresh timing may still vary.
+* Shizuku, dual-cell calibration, background battery alarms, and deep-sleep attribution are not claimed as implemented by this patch.
+
 # Battery Monitor Pro (Root APK Project)
 
 Proyek Android **tanpa Gradle & tanpa dependensi eksternal** (murni Java 8 + Android SDK API 26–36 + WebView Dark AMOLED) yang mem-porting seluruh klasifikasi `[1]`–`[16]` + `[RAW]` dari skrip Termux `bh` menjadi aplikasi pemantau *real-time* (3-tier polling) lengkap dengan:

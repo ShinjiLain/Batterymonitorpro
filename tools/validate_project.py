@@ -95,6 +95,16 @@ if current_converter is None or "microAmps / 1000.0" not in current_converter.gr
 if "Math.abs(x) >= 20000.0" in telemetry_source:
     fail("Magnitude-based sysfs current unit guessing must not return")
 
+tile_source = (ROOT / "src/com/bh/monitor/HudQuickSettingsTile.java").read_text(encoding="utf-8")
+for required in (
+    "BIND_QUICK_SETTINGS_TILE",
+    "android.service.quicksettings.action.QS_TILE",
+):
+    if required not in manifest:
+        fail(f"Quick Settings tile manifest declaration is missing: {required}")
+if "SceneOverlayService.ACTION_START" not in tile_source or "SceneOverlayService.ACTION_STOP" not in tile_source:
+    fail("Quick Settings tile must provide explicit HUD start/stop actions")
+
 hud_service = (ROOT / "src/com/bh/monitor/SceneOverlayService.java").read_text(encoding="utf-8")
 for required in (
     "hudAlphaStep = Math.max(3, Math.min(10",

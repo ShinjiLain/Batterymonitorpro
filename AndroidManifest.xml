@@ -37,6 +37,17 @@
         </activity>
 
         <service
+            android:name=".HudQuickSettingsTile"
+            android:label="@string/tile_hud"
+            android:icon="@drawable/ic_launcher"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".SceneOverlayService"
             android:enabled="true"
             android:exported="false"
