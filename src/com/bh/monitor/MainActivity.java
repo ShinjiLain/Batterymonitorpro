@@ -115,7 +115,6 @@ public class MainActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setBlockNetworkLoads(true);
         settings.setDatabaseEnabled(false);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setTextZoom(100);
@@ -210,7 +209,9 @@ public class MainActivity extends Activity {
                 && DASHBOARD_HOST.equalsIgnoreCase(uri.getHost())
                 && (uri.getPort() == -1 || uri.getPort() == 443)
                 && uri.getPath() != null
-                && uri.getPath().startsWith("/assets/");
+                && uri.getPath().startsWith("/assets/www/")
+                && !uri.getPath().contains("..")
+                && !uri.getPath().contains("\\");
     }
 
     private WebResourceResponse interceptDashboardAsset(WebResourceRequest request) {
