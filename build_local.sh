@@ -35,8 +35,13 @@ for ARTIFACT in api aidl shared provider; do
   AAR="build/shizuku/${ARTIFACT}-${SHIZUKU_VERSION}.aar"
   URL="${MAVEN_BASE}/dev/rikka/shizuku/${ARTIFACT}/${SHIZUKU_VERSION}/${ARTIFACT}-${SHIZUKU_VERSION}.aar"
   echo "[deps] Downloading ${ARTIFACT} ${SHIZUKU_VERSION}..."
-  curl --fail --location --silent --show-error --retry 3 "${URL}" -o "${AAR}"
+  if ! curl --fail --location --silent --show-error --retry 3 "${URL}" -o "${AAR}"; then
+    echo "[deps] Maven Central mirror fallback for ${ARTIFACT}..."
+    MIRROR_URL="https://artifactory.appodeal.com/appodeal-public/dev/rikka/shizuku/${ARTIFACT}/${SHIZUKU_VERSION}/${ARTIFACT}-${SHIZUKU_VERSION}.aar"
+    curl --fail --location --silent --show-error --retry 3 "${MIRROR_URL}" -o "${AAR}"
+  fi
   unzip -p "${AAR}" classes.jar > "build/shizuku/${ARTIFACT}.jar"
+  test -s "build/shizuku/${ARTIFACT}.jar"
 done
 ANNOTATION_JAR="build/shizuku/annotation-1.3.0.jar"
 curl --fail --location --silent --show-error --retry 3 \
