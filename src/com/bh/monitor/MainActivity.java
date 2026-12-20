@@ -281,11 +281,13 @@ public class MainActivity extends Activity {
         logManager = new LogManager(this, shell);
         worker = Executors.newSingleThreadExecutor();
         benchmarkWorker = Executors.newSingleThreadExecutor();
-        ShizukuIntegration.register(this, new Runnable() {
-            @Override public void run() {
-                sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
-            }
-        });
+        if (ShizukuIntegration.isEnabled(this)) {
+            ShizukuIntegration.register(this, new Runnable() {
+                @Override public void run() {
+                    sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
+                }
+            });
+        }
         BatteryAlarmReceiver.ensureScheduled(this);
 
         webView = createDashboardWebView();
@@ -503,10 +505,36 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setShizukuEnabled(final boolean enabled) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    boolean saved = ShizukuIntegration.setEnabled(MainActivity.this, enabled);
+                    if (!saved) {
+                        showToast("Gagal menyimpan preferensi Shizuku.");
+                        sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
+                        return;
+                    }
+                    if (enabled) {
+                        ShizukuIntegration.register(MainActivity.this, new Runnable() {
+                            @Override public void run() {
+                                sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
+                            }
+                        });
+                        showToast("Integrasi Shizuku diaktifkan. Minta izin jika server sudah berjalan.");
+                    } else {
+                        ShizukuIntegration.unregister(MainActivity.this);
+                        showToast("Integrasi Shizuku dinonaktifkan. Root Magisk/KernelSU tetap berjalan seperti biasa.");
+                    }
+                    sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void requestShizukuPermission() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    String result = ShizukuIntegration.requestPermission();
+                    String result = ShizukuIntegration.requestPermission(MainActivity.this);
                     showToast("Shizuku: " + result);
                     sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
                 }
