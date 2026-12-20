@@ -271,7 +271,13 @@ public class SceneOverlayService extends Service {
         }
         if (!Settings.canDrawOverlays(this)) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
         if (!overlayAttached) {
-            attachOverlay();
+            if (!attachOverlay()) {
+                overlayAttached = false;
+                notifyHudState(false);
+                stopForeground(true);
+                stopSelfResult(startId);
+                return START_NOT_STICKY;
+            }
             overlayAttached = true;
             notifyHudState(true);
             syncTouchStateAsync();
@@ -286,7 +292,7 @@ public class SceneOverlayService extends Service {
         return START_STICKY;
     }
 
-    private void attachOverlay() {
+    private boolean attachOverlay() {
         removeBubbleSafe();
         removeOverlaySafe();
         View root = LayoutInflater.from(this).inflate(R.layout.scene_hud_overlay, null);
@@ -327,7 +333,14 @@ public class SceneOverlayService extends Service {
 
         attachDragListener(root.findViewById(R.id.tv_hud_title));
         attachPinchResizeListener(root.findViewById(R.id.tv_hud_body));
-        wm.addView(hudView, params);
+        try {
+            if (wm == null) throw new IllegalStateException("WindowManager unavailable");
+            wm.addView(hudView, params);
+        } catch (Exception attachError) {
+            removeOverlaySafe();
+            uiToast("Scene HUD gagal dipasang: " + attachError.getClass().getSimpleName());
+            return false;
+        }
         applyHudModeVisibility();
         applyHudTheme();
         hudView.post(new Runnable() {
@@ -342,6 +355,7 @@ public class SceneOverlayService extends Service {
             showBubble();
         }
         if (hudStyle != 0) setHudStyle(hudStyle);
+        return true;
     }
 
     private void bindHudControls(View root) {
@@ -2017,7 +2031,18 @@ public class SceneOverlayService extends Service {
                 }
             }
         });
-        try { wm.addView(bubbleView, bubbleParams); } catch (Exception ignored) { removeBubbleSafe(); }
+        try {
+            if (wm == null) throw new IllegalStateException("WindowManager unavailable");
+            wm.addView(bubbleView, bubbleParams);
+        } catch (Exception bubbleError) {
+            removeBubbleSafe();
+            hudMode = MODE_FULL;
+            if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_mode", MODE_FULL).apply();
+            if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            applyHudModeVisibility();
+            syncModeButtonLabel();
+            uiToast("Bubble HUD tidak didukung saat ini. Kembali ke FULL.");
+        }
     }
 
     private void clampBubblePosition() {
