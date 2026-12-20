@@ -14,6 +14,7 @@ import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import android.graphics.Insets;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -42,6 +43,7 @@ public class MainActivity extends Activity {
     private static final String DASHBOARD_HOST = "appassets.androidplatform.net";
 
     private WebView webView;
+    private FrameLayout dashboardRoot;
     private RootShell shell;
     private RootTuningController tuning;
     private ZramController zramController;
@@ -101,6 +103,45 @@ public class MainActivity extends Activity {
         }
     };
 
+    /**
+     * Hosts the WebView inside a native content frame that applies system-bar
+     * insets outside the WebView viewport. Fixed-position dashboard controls
+     * are then laid out above Android navigation in 3-button and gesture modes,
+     * including Android 15+ enforced edge-to-edge.
+     */
+    private FrameLayout createDashboardRoot() {
+        final FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF070B12);
+        root.setClipToPadding(true);
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    Insets safe = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                    return WindowInsets.CONSUMED;
+                }
+                v.setPadding(insets.getSystemWindowInsetLeft(),
+                        insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(),
+                        insets.getSystemWindowInsetBottom());
+                return insets.consumeSystemWindowInsets();
+            }
+        });
+        return root;
+    }
+
+    private void attachDashboardWebView(WebView view) {
+        if (dashboardRoot == null) {
+            dashboardRoot = createDashboardRoot();
+        }
+        dashboardRoot.removeAllViews();
+        dashboardRoot.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(dashboardRoot);
+    }
     private WebView createDashboardWebView() {
         final WebView view = new WebView(this);
         view.setBackgroundColor(0xFF05070B);
@@ -126,22 +167,6 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(false);
         view.setWebChromeClient(new WebChromeClient());
 
-        view.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-            @Override
-            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                if (Build.VERSION.SDK_INT >= 30) {
-                    Insets safe = insets.getInsets(
-                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                    v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-                } else {
-                    v.setPadding(insets.getSystemWindowInsetLeft(),
-                            insets.getSystemWindowInsetTop(),
-                            insets.getSystemWindowInsetRight(),
-                            insets.getSystemWindowInsetBottom());
-                }
-                return insets;
-            }
-        });
 
         view.setWebViewClient(new WebViewClient() {
             @Override
@@ -188,7 +213,7 @@ public class MainActivity extends Activity {
                     rendererRecoveryAttempts++;
                     WebView replacement = createDashboardWebView();
                     MainActivity.this.webView = replacement;
-                    setContentView(replacement);
+                    attachDashboardWebView(replacement);
                     replacement.loadUrl(DASHBOARD_URL);
                 } else {
                     Toast.makeText(MainActivity.this,
@@ -290,8 +315,16 @@ public class MainActivity extends Activity {
         }
         BatteryAlarmReceiver.ensureScheduled(this);
 
+        // Android 15+ enforces edge-to-edge for targetSdk 35+. Keep one
+        // consistent inset path on older releases as well, then consume the
+        // insets in dashboardRoot before they reach WebView.
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+
         webView = createDashboardWebView();
-        setContentView(webView);
+        attachDashboardWebView(webView);
         webView.loadUrl(DASHBOARD_URL);
 
         IntentFilter filter = new IntentFilter();
