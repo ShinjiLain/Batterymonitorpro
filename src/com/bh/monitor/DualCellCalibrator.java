@@ -59,7 +59,7 @@ public final class DualCellCalibrator {
             if (split <= 0) continue;
             String path = line.substring(0, split).trim();
             if (!path.startsWith("/sys/")) continue;
-            Matcher matcher = CELL_INDEX.matcher(path);
+            Matcher matcher = CELL_INDEX.matcher(path.replace('/', '_'));
             if (!matcher.find()) continue;
             try {
                 int index = Integer.parseInt(matcher.group(1));
