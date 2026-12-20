@@ -1,0 +1,128 @@
+package com.bh.monitor;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.PixelFormat;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.service.quicksettings.TileService;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.widget.Toast;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/** Independent overlay; the existing Scene HUD keeps its own service and settings. */
+public final class PulseHudService extends Service implements PulseHudView.Host {
+    public static final String STOP="com.bh.monitor.PULSE_STOP";
+    private static final String CHANNEL="pulse_mini_hud";
+    private static final int NOTIFICATION=8044;
+    public static volatile boolean running;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private WindowManager wm;
+    private WindowManager.LayoutParams layout;
+    private PulseHudView view;
+    private SharedPreferences prefs;
+    private ScheduledExecutorService worker;
+    private PulseTelemetry telemetry;
+    private volatile boolean ended;
+    private float x,y;
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+    private void syncTile() {
+        try { TileService.requestListeningState(this,new ComponentName(this,PulseHudTile.class)); }
+        catch (RuntimeException ignored) {}
+    }
+    private Notification notification() {
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        if (nm!=null) nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Pulse Mini HUD",NotificationManager.IMPORTANCE_LOW));
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,PulseHudService.class).setAction(STOP),flags);
+        PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP),flags);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_pulse_hud)
+            .setContentTitle("Pulse Mini HUD").setContentText("Ketuk untuk membuka Battery Monitor Pro")
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .addAction(new Notification.Action.Builder(R.drawable.ic_pulse_hud,"Tutup",stop).build()).build();
+    }
+    @Override public int onStartCommand(Intent intent,int flags,int startId) {
+        if (intent!=null && STOP.equals(intent.getAction())) {stopSelf();return START_NOT_STICKY;}
+        if (view!=null) return START_NOT_STICKY;
+        try {
+            startForeground(NOTIFICATION,notification());
+            if (!Settings.canDrawOverlays(this)) {stopSelf();return START_NOT_STICKY;}
+            wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+            prefs=getSharedPreferences("pulse_hud_layout",MODE_PRIVATE);
+            view=new PulseHudView(this,this,prefs.getBoolean("expanded",true));
+            layout=new WindowManager.LayoutParams(dp(218),-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+            layout.gravity=Gravity.TOP|Gravity.LEFT;
+            x=prefs.getFloat("x",dp(12));y=prefs.getFloat("y",dp(80));
+            layout.x=Math.round(x);layout.y=Math.round(y);
+            view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+                if (r-l!=or-ol || b-t!=ob-ot) v.post(()->clamp(true));
+            });
+            wm.addView(view,layout);
+            running=true;syncTile();
+            view.post(new Runnable() { @Override public void run() { clamp(true); } });
+            telemetry=new PulseTelemetry(this);
+            worker=Executors.newSingleThreadScheduledExecutor();
+            worker.scheduleWithFixedDelay(new Runnable() {
+                @Override public void run() {
+                    if (ended) return;
+                    final PulseTelemetry.Sample sample=telemetry.sample();
+                    main.post(new Runnable() { @Override public void run() {
+                        if (!ended && view!=null) view.update(sample);
+                    }});
+                }
+            },0,2000,TimeUnit.MILLISECONDS);
+        } catch (RuntimeException error) {
+            android.util.Log.w("PulseHud","Overlay could not start",error);
+            Toast.makeText(this,"Pulse HUD gagal dimulai. Periksa izin tampil di atas aplikasi.",Toast.LENGTH_LONG).show();
+            stopSelf();
+        }
+        return START_NOT_STICKY;
+    }
+    private int dp(float v) { return Math.round(v*getResources().getDisplayMetrics().density); }
+    private void clamp(boolean update) {
+        if (wm==null || view==null || layout==null || !running) return;
+        int width=getResources().getDisplayMetrics().widthPixels,height=getResources().getDisplayMetrics().heightPixels;
+        x=Math.max(0,Math.min(x,Math.max(0,width-view.getWidth())));
+        y=Math.max(0,Math.min(y,Math.max(0,height-view.getHeight())));
+        layout.x=Math.round(x);layout.y=Math.round(y);
+        if (update) try {wm.updateViewLayout(view,layout);} catch (RuntimeException ignored) {}
+    }
+    @Override public void drag(float dx,float dy,boolean finished) {
+        x+=dx;y+=dy;clamp(true);
+        if (finished && prefs!=null) prefs.edit().putFloat("x",x).putFloat("y",y).apply();
+    }
+    @Override public void close() { stopSelf(); }
+    @Override public void expanded(boolean value) {
+        if (prefs!=null) prefs.edit().putBoolean("expanded",value).apply();
+        if (view!=null) view.post(new Runnable() { @Override public void run() {clamp(true);} });
+    }
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        if (view!=null) view.post(new Runnable() { @Override public void run() {clamp(true);} });
+    }
+    @Override public void onDestroy() {
+        ended=true;running=false;main.removeCallbacksAndMessages(null);
+        if (worker!=null) worker.shutdownNow();
+        final PulseTelemetry old=telemetry;
+        if (old!=null) new Thread(new Runnable() { @Override public void run() {old.close();} },"pulse-close").start();
+        if (wm!=null && view!=null) try {wm.removeView(view);} catch (RuntimeException ignored) {}
+        view=null;syncTile();stopForeground(true);super.onDestroy();
+    }
+}

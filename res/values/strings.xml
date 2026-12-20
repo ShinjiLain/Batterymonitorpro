@@ -8,4 +8,5 @@
     <string name="tile_hz90">90 Hz</string>
     <string name="tile_hz120">120 Hz</string>
     <string name="tile_hz_default">Hz Bawaan</string>
+    <string name="tile_pulse_hud">Pulse Mini HUD</string>
 </resources>

@@ -292,6 +292,7 @@ body{padding-bottom:176px}
         </div>
       </div>
       <button type="button" class="catalog-launch" data-open-catalog>Katalog Monitor · 100 analisis</button>
+      <button type="button" class="lab-launch" onclick="if(window.AndroidBridge)AndroidBridge.openPulseHud()">Pulse Mini HUD</button>
       <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis</button>
       <button type="button" class="basic-root-button" onclick="onRootClick()">Aktifkan akses root</button>
     </div>
@@ -306,7 +307,8 @@ body{padding-bottom:176px}
       </div>
     </div>
     <button type="button" class="catalog-launch" data-open-catalog>Katalog Monitor · 100 analisis</button>
-    <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis baru</button>
+    <button type="button" class="lab-launch" onclick="if(window.AndroidBridge)AndroidBridge.openPulseHud()">Pulse Mini HUD</button>
+      <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis baru</button>
     <div class="hm-nav">
       <button onclick="switchTab('live')"><b>Live</b><span>Grafik V, mA, W, °C</span></button>
       <button onclick="switchTab('power')"><b>Power lab</b><span>Charging, ETA, konsumsi</span></button>
@@ -364,6 +366,7 @@ body{padding-bottom:176px}
 
   <!-- TAB 1: LIVE -->
   <section id="tab-live" class="tab-pane">
+    <button type="button" class="lab-launch" onclick="if(window.AndroidBridge)AndroidBridge.openPulseHud()">Pulse Mini HUD</button>
     <section class="root-studio" data-studio-screen="live" aria-label="Layar & Tampilan"></section>
     <div class="card c-cyan">
       <div class="hero">
