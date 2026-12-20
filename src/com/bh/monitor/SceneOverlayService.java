@@ -77,6 +77,7 @@ public class SceneOverlayService extends Service {
     private int currentRefreshHz = 120;
 
     private boolean touch500Enabled = false;
+    private volatile boolean touchModifiedByApp = false;
     private String cachedTouchNode = "";
     private String savedTouchOrigVal = "";
     private String lastTouchStatus = "touch:OFF";
@@ -1166,6 +1167,7 @@ public class SceneOverlayService extends Service {
                     boolean enabled = ok && (parseTouchRateHz(fields[1]) >= 480 || "1".equals(fields[1].trim()));
                     String status = !ok ? "touch:WRITE-FAIL"
                             : (enabled ? "touch:" + Math.max(480, parseTouchRateHz(fields[1])) + "Hz" : "touch:OFF");
+                    if (ok) touchModifiedByApp = target;
                     postTouchState(enabled, status, safeNode, originalValue);
                 }
             });
@@ -1402,7 +1404,7 @@ public class SceneOverlayService extends Service {
         destroyed = true;
         if (styleOverlay != null) styleOverlay.hide();
         handler.removeCallbacks(pollRunnable);
-        final boolean restoreTouch = touch500Enabled && !cachedTouchNode.isEmpty() && shell != null;
+        final boolean restoreTouch = touch500Enabled && touchModifiedByApp && !cachedTouchNode.isEmpty() && shell != null;
         final String nodeCopy = cachedTouchNode;
         final String valCopy = savedTouchOrigVal;
         final RootShell shellRef = shell;
@@ -2278,25 +2280,39 @@ public class SceneOverlayService extends Service {
     }
 
     private void syncTouchStateAsync() {
-        final String node = "/sys/devices/platform/goodix_ts.0/switch_report_rate";
         try {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
                     if (destroyed || shell == null) return;
-                    String cmd = "if [ -e " + node + " ]; then "
-                            + "printf 'BH_TR=%s\n' \"$(cat " + node + " 2>/dev/null | head -n 1 | tr -d '\\r\n')\"; "
-                            + "else echo 'BH_TR=MISSING'; fi";
-                    String v = extractAfterPrefix(shell.exec(cmd, 1500L), "BH_TR=");
-                    if (v.isEmpty() || "MISSING".equals(v)) return;
-                    int hz = parseTouchRateHz(v);
-                    final boolean en = (hz >= 480) || "1".equals(v);
-                    final String st = en ? ("touch:" + (hz > 0 ? hz : 480) + "Hz")
+                    String node = cachedTouchNode;
+                    if (node == null || node.isEmpty()) {
+                        node = shell.exec("find /sys/devices/platform /sys/class/input -type f -name switch_report_rate 2>/dev/null | head -n 1", 2500L);
+                        node = node == null ? "" : node.trim();
+                    }
+                    if (node.isEmpty() || node.startsWith("__ERR__")) {
+                        handler.post(new Runnable() {
+                            @Override public void run() {
+                                if (destroyed) return;
+                                lastTouchStatus = "touch:NO-NODE";
+                                updateControlsUi();
+                            }
+                        });
+                        return;
+                    }
+                    final String foundNode = node.replace("'", "");
+                    String value = shell.exec("cat '" + foundNode + "' 2>/dev/null", 1000L);
+                    if (value == null || value.startsWith("__ERR__")) return;
+                    final String rawValue = value.trim();
+                    final int hz = parseTouchRateHz(rawValue);
+                    final boolean enabled = hz >= 480 || "1".equals(rawValue);
+                    final String status = enabled ? ("touch:" + (hz > 0 ? hz : 480) + "Hz")
                             : (hz > 0 ? ("touch:" + hz + "Hz") : "touch:OFF");
                     handler.post(new Runnable() {
                         @Override public void run() {
                             if (destroyed) return;
-                            touch500Enabled = en;
-                            lastTouchStatus = st;
+                            cachedTouchNode = foundNode;
+                            touch500Enabled = enabled;
+                            lastTouchStatus = status;
                             updateControlsUi();
                         }
                     });
