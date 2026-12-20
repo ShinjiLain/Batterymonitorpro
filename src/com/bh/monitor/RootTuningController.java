@@ -162,6 +162,10 @@ public final class RootTuningController {
         long targetMin = minRatio > 0.0d
                 ? chooseFrequency(availableFrequencies, hwMin, hwMax, hwMin, minRatio) : hwMin;
         long targetMax = chooseFrequency(availableFrequencies, hwMin, hwMax, targetMin, maxRatio);
+        if (preferredGovernor == null && targetMin <= 0L && targetMax <= 0L) {
+            report.append("SKIP|").append(path).append("|no writable CPU tuning target\\n");
+            return new int[]{0, 0};
+        }
         int changed = 0;
         // Lower min before max for Eco/Balanced; raise max before min for Scene/Game.
         if (maxRatio < 0.9d) {
