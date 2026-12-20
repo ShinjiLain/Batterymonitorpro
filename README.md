@@ -1,3 +1,26 @@
+## Mode dasar dan analisis frekuensi CPU
+
+- Mode dasar berjalan tanpa root melalui API Android. Dashboard menampilkan SOC, suhu, tegangan, arus, daya perkiraan, RAM, penyimpanan, refresh layar, dan status termal jika tersedia.
+- Tren SOC dan suhu disimpan lokal tiap menit ketika dashboard terlihat. Pilih rentang 1 atau 24 jam, salin CSV, atau hapus tren. Data yang tidak tersedia ditampilkan sebagai tanda pisah.
+- Root diaktifkan melalui tombol pada header. Setelah akses berhasil, pilihan diingat. Gunakan tombol **Mode dasar** untuk kembali ke pemantauan tanpa root. Hentikan perekaman CSV terlebih dahulu.
+- Di tab System, kartu Residensi Frekuensi CPU menampilkan persentase delta `time_in_state` per policy bila kernel menyediakan counter. Hasil menunggu dua sampel dan direset saat counter atau daftar frekuensi berubah.
+- Modul dashboard baru dipisahkan ke `dashboard-metrics.js`, `dashboard-insights.js`, dan `dashboard-insights.css`. Pengujian metrik dan residensi dijalankan di CI. Detail alur tersedia di [docs/architecture.md](docs/architecture.md).
+
+## Kontrol refresh rate dari Quick Settings
+
+- Tambahkan tile **60 Hz**, **90 Hz**, dan **120 Hz** melalui menu Edit pada panel Quick Settings / Control Center Android. Tile dapat ditekan dari aplikasi lain tanpa membuka dashboard atau Mini HUD.
+- Tile **Hz Bawaan** mengembalikan setelan refresh rate sebelum pilihan pertama. Pilihan dari tile tetap tersimpan sampai dipulihkan.
+- Perubahan memerlukan akses root yang sudah disetujui melalui pengelola root. Mode yang tersedia mengikuti kemampuan layar dan ROM. Penghemat baterai, aplikasi foreground, dan kebijakan termal dapat membatasi mode aktual.
+- Pada Android 10+ subtitle tile menunjukkan mode layar aktual saat tersedia. Jika mode target tidak tercapai, notifikasi singkat menjelaskan hasilnya. Tile perlu ditambahkan satu kali melalui editor panel.
+
+## Pembaruan Battery Guard dan diagnostik
+
+- Jeda alarm SOC selama satu jam dari kartu Background Battery Guard. Alarm suhu tetap aktif. Alarm SOC dapat diaktifkan kembali lebih awal.
+- Alarm kembali siap setelah level atau suhu pulih melewati rentang pemulihan 2 poin persentase atau 2 °C.
+- Benchmark penyimpanan membandingkan SHA-256 data yang dibaca dengan data yang ditulis dan memeriksa jumlah byte.
+- Laporan kesehatan memakai pemisah baris yang benar dan menyertakan kedua baris PSI memori jika tersedia.
+- Pengujian kebijakan alarm tersedia di `tests/BatteryGuardPolicyTest.java` dan dijalankan oleh workflow Android.
+
 ## Fitur 3.6.5 — HyperOS Refresh Policy Control
 
 * **Native HyperOS policy:** writes Xiaomi Secure settings (user_refresh_rate=1, miui_refresh_rate=60/90/120) alongside Android peak/min bounds.

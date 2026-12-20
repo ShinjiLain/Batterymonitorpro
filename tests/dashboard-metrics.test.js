@@ -1,0 +1,18 @@
+const assert = require("assert");
+const metrics = require("../assets/www/dashboard-metrics.js");
+const now = 1700000000000;
+assert.strictEqual(metrics.number(null), null);
+assert.strictEqual(metrics.number(""), null);
+assert.strictEqual(metrics.number(0), 0);
+let history = metrics.append([], {ts: now, soc: 50, temperatureC: 32});
+assert.strictEqual(history.length, 1);
+history = metrics.append(history, {ts: now + 1000, soc: 49});
+assert.strictEqual(history.length, 1);
+history = metrics.append(history, {ts: now + 60000, soc: 49, temperatureC: null});
+assert.strictEqual(history.length, 2);
+assert.deepStrictEqual(metrics.stats(history, "soc"), {min: 49, max: 50, count: 2});
+assert.deepStrictEqual(metrics.stats(history, "temperatureC"), {min: 32, max: 32, count: 1});
+assert.strictEqual(metrics.recent(history, now + metrics.DAY + 60001, metrics.DAY).length, 0);
+assert.strictEqual(metrics.append(history, {ts: now + 120000, soc: null, temperatureC: null}).length, 2);
+assert.ok(metrics.csv(history).includes("timestamp_iso,soc_pct"));
+console.log("Dashboard metrics tests passed");

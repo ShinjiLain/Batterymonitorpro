@@ -56,6 +56,50 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".RefreshRateTiles$Hz60"
+            android:label="@string/tile_hz60"
+            android:icon="@drawable/ic_refresh_rate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".RefreshRateTiles$Hz90"
+            android:label="@string/tile_hz90"
+            android:icon="@drawable/ic_refresh_rate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".RefreshRateTiles$Hz120"
+            android:label="@string/tile_hz120"
+            android:icon="@drawable/ic_refresh_rate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".RefreshRateTiles$DefaultHz"
+            android:label="@string/tile_hz_default"
+            android:icon="@drawable/ic_refresh_rate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".BatteryAlarmReceiver"
             android:enabled="true"

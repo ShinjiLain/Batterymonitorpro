@@ -122,29 +122,30 @@ if "SceneOverlayService.ACTION_START" not in tile_source or "SceneOverlayService
 hud_service = (ROOT / "src/com/bh/monitor/SceneOverlayService.java").read_text(encoding="utf-8")
 for required in (
     "hudAlphaStep = Math.max(3, Math.min(10",
-    "restorePendingRefreshSettings(shellRef)",
-    "isDisplayRefreshRateSupported(target)",
+    "DisplayRefreshController.restoreTemporary(SceneOverlayService.this, shellRef)",
+    "DisplayRefreshController.apply(",
     "touch:NO-NODE",
     "executeConfirmedPowerAction",
-):
-    if required not in hud_service:
-        fail(f"HUD safety regression check is missing: {required}")
-
-for required in (
     "private boolean requestPreferredRefreshRate(int hz)",
     "params.preferredRefreshRate = (float) hz;",
-    "\"low_power\"",
     "int activeDisplayHz = getCurrentDisplayRefreshRate();",
-    "int actualHz = getCurrentDisplayRefreshRate();",
-    "Layar berhasil berpindah ke ",
-    "settingsVerified",
-    "settings put secure user_refresh_rate 1;",
-    '"settings put secure miui_refresh_rate " + target',
-    "private String restoreSecureRefreshSettingCommand",
-    "secure_backup",
+    "DisplayRefreshController.activeHz(SceneOverlayService.this)",
+    "RefreshRateTiles.ACTION_TILE_APPLIED",
 ):
     if required not in hud_service:
-        fail(f"Refresh-rate active-mode verification is incomplete: {required}")
+        fail(f"HUD regression check is missing: {required}")
+
+refresh_source = (ROOT / "src/com/bh/monitor/DisplayRefreshController.java").read_text(encoding="utf-8")
+for required in (
+    'putBoolean("secure_backup", true)',
+    '"miui_refresh_rate"',
+    '"user_refresh_rate"',
+    "restoreTemporary(",
+    "restoreAuto(",
+    "same(wanted, read(shell))",
+):
+    if required not in refresh_source:
+        fail(f"Refresh rate restore or verification is missing: {required}")
 if "if (verified) currentRefreshHz = target;" in hud_service:
     fail("Refresh-rate UI must not claim the requested target without active-mode verification")
 
@@ -158,9 +159,12 @@ for component in application:
     # ShizukuProvider is supplied by the pinned provider AAR bundled during build.
     if qualified == "rikka.shizuku.ShizukuProvider":
         continue
-    source = ROOT / "src" / (qualified.replace(".", "/") + ".java")
+    outer, _, nested = qualified.partition("$")
+    source = ROOT / "src" / (outer.replace(".", "/") + ".java")
     if not source.is_file():
         fail(f"Manifest component {qualified} has no Java source at {source.relative_to(ROOT)}")
+    if nested and f"class {nested} " not in source.read_text(encoding="utf-8"):
+        fail(f"Manifest nested component {qualified} has no class declaration")
 
 # Mini HUD size recovery must not depend on the resize panel or a visible handle.
 hud_reset_checks = (
@@ -289,3 +293,20 @@ print(
     f"{len(xml_files)} XML files, manifest {package} v{version_name} ({version_code}), "
     f"{len(workflow_refs)} documented workflow paths."
 )
+
+# Direct refresh-rate tiles must remain registered and backed by a controller.
+for tile in ("Hz60", "Hz90", "Hz120", "DefaultHz"):
+    if f'android:name=".RefreshRateTiles${tile}"' not in manifest_text:
+        fail(f"Refresh rate tile missing from manifest: {tile}")
+for source in ("RefreshRateTiles.java", "DisplayRefreshController.java"):
+    if not (ROOT / "src/com/bh/monitor" / source).is_file():
+        fail(f"Refresh rate tile source missing: {source}")
+
+# Dashboard modules and their tests must be packaged with the application.
+dashboard_assets = ROOT / "assets/www"
+for asset in ("dashboard-metrics.js", "dashboard-insights.js", "dashboard-insights.css"):
+    if not (dashboard_assets / asset).is_file() or asset not in dashboard:
+        fail(f"Dashboard module is missing or not referenced: {asset}")
+for source in ("BasicTelemetry.java", "CpuResidency.java"):
+    if not (ROOT / "src/com/bh/monitor" / source).is_file():
+        fail(f"Telemetry source is missing: {source}")

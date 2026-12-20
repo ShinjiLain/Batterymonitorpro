@@ -4,4 +4,8 @@
     <string name="tile_hud">Battery HUD</string>
     <string name="widget_title">BATTERY MONITOR PRO</string>
     <string name="widget_description">Status baterai, suhu, dan tegangan terkini.</string>
+    <string name="tile_hz60">60 Hz</string>
+    <string name="tile_hz90">90 Hz</string>
+    <string name="tile_hz120">120 Hz</string>
+    <string name="tile_hz_default">Hz Bawaan</string>
 </resources>
