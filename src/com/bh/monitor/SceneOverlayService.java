@@ -1717,15 +1717,16 @@ public class SceneOverlayService extends Service {
     }
 
     private void ensureStyleButton() {
+        // The selector is kept beside MINI in the header, as in the original #27 HUD.
         if (btnStyleRef == null && hudView != null) {
             btnStyleRef = hudView.findViewById(R.id.btn_hud_style);
-        }
-        if (btnStyleRef != null) {
-            btnStyleRef.setText("STYLE");
-            btnStyleRef.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { setHudStyle(1); }
-            });
-            applyMaterialButton(btnStyleRef);
+            if (btnStyleRef != null) {
+                btnStyleRef.setText("STYLE");
+                btnStyleRef.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { setHudStyle(1); }
+                });
+                applyMaterialButton(btnStyleRef);
+            }
         }
     }
 
@@ -1980,7 +1981,7 @@ public class SceneOverlayService extends Service {
         if (btnModeRef == null) return;
         String label = hudMode == MODE_FULL ? "MINI"
                 : hudMode == MODE_MINI ? "STRIP"
-                : hudMode == MODE_STRIP ? "BUBBLE" : "FULL";
+                : hudMode == MODE_STRIP ? "BULAT" : "FULL";
         btnModeRef.setText(label);
     }
 
