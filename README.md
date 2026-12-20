@@ -49,20 +49,29 @@ Riwayat tren memerlukan aplikasi aktif dan izin penyimpanan WebView lokal; sampe
 
 Semua data dibaca secara **read-only** melalui root shell. Tidak ada pengubahan ukuran ZRAM, swapfile, swappiness, atau parameter kernel.
 
-## Cara Compile Jadi `.apk` (±2 Menit, Tanpa Android Studio)
+## Build APK melalui GitHub Actions
 
-1. Ekstrak folder `BatteryMonitorPro` dari `.zip` ini.
-2. Buat repository baru di GitHub (bisa *Private*).
-3. Unggah seluruh isi folder `BatteryMonitorPro` ke repository tersebut.
-   * **Penting:** Pastikan file tersembunyi **`.github/workflows/build-apk.yml`** ikut terunggah.
-   * Jika mengunggah lewat browser HP dan folder `.github` tidak ikut, klik **Add file → Create new file**, ketik `.github/workflows/build-apk.yml`, tempel isi file tersebut, lalu Commit.
-   * Alternatif paling rapi: push menggunakan `git` dari Termux atau laptop.
-4. Buka tab **Actions** → pilih **Build Battery Monitor Pro APK** (jika belum otomatis jalan, klik **Run workflow**).
-5. Tunggu ±30–60 detik sampai centang hijau, buka run tersebut, lalu unduh artifact **`BatteryMonitorPro-APK`** (berisi **`BatteryMonitorPro.apk`**).
-6. Instal `BatteryMonitorPro.apk` di Poco F6.
-7. Buka **KernelSU Next → Superuser → aktifkan `Battery Monitor Pro`**, lalu buka aplikasinya.
+Repository ini sudah memiliki dua workflow:
 
-> **Catatan Update Versi:** `bh_debug.jks` dibuat otomatis saat build di GitHub Actions. Saat memasang hasil build baru di masa depan, uninstall versi lama terlebih dahulu jika muncul pesan *signature conflict* (semua log di `/storage/emulated/0/pengetesan baterai/` tidak akan terhapus).
+* .github/workflows/android-build.yml: validasi metadata, resource XML, JavaScript dashboard, dan build APK untuk Pull Request serta branch kerja.
+* .github/workflows/build.yml: build APK installable setelah push ke main atau melalui Actions → Build Battery Monitor Pro APK → Run workflow.
+
+Setelah workflow selesai, buka bagian Artifacts dan unduh BatteryMonitorPro-APK yang berisi BatteryMonitorPro.apk.
+
+### Signing key agar update dapat dipasang tanpa uninstall
+
+GitHub-hosted runner bersifat sementara. Tanpa konfigurasi signing key persisten, workflow memakai debug keystore sementara sehingga signature dapat berubah pada build berikutnya. APK seperti ini mungkin mengharuskan uninstall versi lama sebelum update.
+
+Untuk signing yang stabil:
+
+1. Buat satu keystore dan simpan cadangan aman:
+   keytool -genkeypair -v -keystore battery-monitor-release.jks -alias bmp-release -keyalg RSA -keysize 2048 -validity 10000
+2. Encode keystore menjadi satu baris Base64 (Linux/WSL/Termux):
+   base64 battery-monitor-release.jks | tr -d '\n'
+3. Pada Settings → Secrets and variables → Actions di repository, buat empat repository secrets berikut: BMP_KEYSTORE_BASE64, BMP_KEYSTORE_PASSWORD, BMP_KEY_ALIAS, dan BMP_KEY_PASSWORD.
+4. Jangan commit keystore, file Base64, atau password ke repository. Workflow memvalidasi keystore lalu menyimpannya sementara di runner untuk proses signing.
+
+Jika empat secrets tersebut belum tersedia, build tetap berjalan menggunakan debug keystore sementara dengan peringatan. Jangan kehilangan keystore persisten: APK yang ditandatangani dengan kunci berbeda tidak dapat dipasang sebagai pembaruan biasa di atas instalasi yang sudah ada.
 
 ## Cara Build Lokal (Laptop / Linux / WSL dengan Android SDK)
 
@@ -217,7 +226,7 @@ Hasilnya ada di `build/BatteryMonitorPro.apk`.
 * CI build does not replace real-device validation. Validate on the target device before relying on results or tuning.
 
 
-## BatteryMonitorPro 3.1.0 — Device Health & Reliability Center
+## BatteryMonitorPro 3.2.0 — Device Health & Reliability Center
 * Read-only device snapshot: Android/build/kernel/ABI, uptime, MemTotal/MemAvailable, memory PSI, app data storage capacity, battery sysfs indicators, thermal zones, and root connection state.
 * Conservative findings explain low available memory/storage and elevated reported battery temperature; unavailable nodes remain unavailable.
 * Shareable plain-text report via Android Sharesheet; no automatic upload.
