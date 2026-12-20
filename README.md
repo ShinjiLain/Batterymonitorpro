@@ -6,6 +6,13 @@
 * Dukungan node charging bergantung pada kernel/vendor. Deteksi dan read-back tidak menjamin node aman atau efektif pada setiap perangkat; verifikasi langsung pada perangkat target diperlukan. Fitur ini tidak mengubah firmware atau konfigurasi permanen.
 
 
+## HUD Frame-Time Accuracy
+
+* AVG FPS, 1% LOW, rata-rata frame time, dan STUTTER dihitung dari delta histogram `presentToPresent` SurfaceFlinger, bukan rata-rata pembacaan FPS periodik.
+* Statistik menggunakan rolling window 60 detik berbasis batch histogram; memori lebih terkontrol daripada menyimpan satu objek untuk setiap frame.
+* Headline FPS kembali memakai node kernel `measured_fps` ketika TimeStats tidak tersedia atau tidak menghasilkan data frame yang segar.
+* Histogram TimeStats beresolusi bucket milidetik dan bergantung pada dukungan vendor/ROM serta akses root. STUTTER adalah indikator interval frame yang melewati 1,5× budget refresh, bukan pengukuran definitif deadline miss atau jank dari Perfetto FrameTimeline.
+ 
 ## Fitur 1.7.0 — UFS Health & Storage I/O Laboratory
 
 * Daftar block device non-virtual, kapasitas, ukuran blok, serta indikator rotational.
