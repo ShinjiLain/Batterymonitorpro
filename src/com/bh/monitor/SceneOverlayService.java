@@ -181,10 +181,9 @@ public class SceneOverlayService extends Service {
                                         pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
                                         if (tvHud != null) tvHud.setText(cleanTheme ? buildCleanHudText(sample) : sample.hudText);
                                         if (tvTitle != null) {
-                                            tvTitle.setText(cleanTheme ? "CLEAN METER" : (
-                                                hudMode == MODE_STRIP ? "FPS" :
-                                                (hudMode == MODE_MINI ? "MINI" : "SCENE v1.5")
-                                            ));
+                                            tvTitle.setText(cleanTheme ? "CLEAN PERFORMANCE HUD" :
+                                                    (hudMode == MODE_STRIP ? "FPS STRIP" :
+                                                    (hudMode == MODE_MINI ? "MINI HUD" : "SCENE PERFORMANCE HUD")));
                                         }
                                         if (tvGraphLegend != null) tvGraphLegend.setText(buildLegendText(sample));
                                         if (miniBarView != null) {
