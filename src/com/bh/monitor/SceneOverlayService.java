@@ -1442,6 +1442,8 @@ public class SceneOverlayService extends Service {
         lastFpsHistogramMs = 0L;
         lastFpsPackage = "";
         hasPreviousFpsHistogram = false;
+        frameStatsWindow.clear();
+        lastSurfaceFlingerFpsMs = 0L;
         surfaceFlingerFps = -1.0;
     }
 
