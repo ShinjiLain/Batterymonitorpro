@@ -391,11 +391,17 @@ public class TelemetryCollector {
         return x;
     }
 
-    private double toMa(double x, boolean isUv) {
-        if ((isUv && Math.abs(x) >= 1000.0) || Math.abs(x) >= 20000.0) {
-            return x / 1000.0;
-        }
-        return x;
+    /**
+     * Linux power_supply ABI reports current_now/current_avg/current_max and
+     * input_current_limit in microamps, independently of voltage_now units.
+     * Do not infer current scale from voltage magnitude or a single current
+     * sample: low-current trickle readings can still be valid microamps.
+     *
+     * Vendor kernels that violate this ABI need an explicit per-device
+     * calibration option; silently guessing here can create a 1000x error.
+     */
+    private double toMa(double microAmps) {
+        return microAmps / 1000.0;
     }
 
     private double toMah(double x) {
@@ -474,14 +480,13 @@ public class TelemetryCollector {
             String uiRawStr = pickNonZero(fastMap, "U_IN", "U_IL");
 
             double vRaw = parseNum(vRawStr);
-            boolean vIsUv = vRaw > 100000.0;
             double v = toV(vRaw);
             double vOcv = toV(parseNum(voRawStr));
             double vMax = toV(parseNum(vmRawStr));
-            double iMaSigned = toMa(parseNum(iRawStr), vIsUv);
+            double iMaSigned = toMa(parseNum(iRawStr));
             double iMa = Math.abs(iMaSigned);
             double iA = iMa / 1000.0;
-            double iAvgMa = toMa(parseNum(iaRawStr), vIsUv);
+            double iAvgMa = toMa(parseNum(iaRawStr));
             double cFull = toMah(parseNum(cfRawStr));
             double cDes = toMah(parseNum(cdRawStr));
             double cNow = toMah(parseNum(cnRawStr));
@@ -493,9 +498,8 @@ public class TelemetryCollector {
             double rRaw = parseNum(rsRawStr);
             double rOhmSys = rRaw > 0.0 ? (rRaw >= 1000.0 ? rRaw / 1000000.0 : rRaw / 1000.0) : 0.0;
             double uvRaw = parseNum(uvRawStr);
-            boolean uvIsUv = uvRaw > 100000.0;
             double usbV = toV(uvRaw);
-            double usbA = Math.abs(toMa(parseNum(uiRawStr), uvIsUv)) / 1000.0;
+            double usbA = Math.abs(toMa(parseNum(uiRawStr))) / 1000.0;
             double pIn = usbV * usbA;
             double pBat = v * iA;
 
@@ -734,9 +738,9 @@ public class TelemetryCollector {
             usb.put("powerSupplies", psArr);
             root.put("usb", usb);
 
-            double maxChgI = toMa(parseNum(pick(medMap, "L_CC", "L_CC2")), false);
+            double maxChgI = toMa(parseNum(pick(medMap, "L_CC", "L_CC2")));
             double maxChgV = toV(parseNum(pick(medMap, "L_CV", "L_CV2")));
-            double inLim = toMa(parseNum(pick(medMap, "L_IL", "U_IL")), false);
+            double inLim = toMa(parseNum(pick(medMap, "L_IL", "U_IL")));
             String suspendVal = pick(medMap, "Q_SUS", "B_SUS");
             JSONObject lim = new JSONObject();
             lim.put("maxChgIMa", maxChgI);

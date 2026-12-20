@@ -15,7 +15,7 @@
     <LinearLayout
         android:id="@+id/row_hud_header"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="48dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -39,7 +39,9 @@
         <TextView
             android:id="@+id/btn_hud_style"
             android:layout_width="48dp"
-            android:layout_height="38dp"
+            android:layout_height="48dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:layout_marginStart="4dp"
             android:background="#382B52"
             android:gravity="center"
@@ -51,7 +53,8 @@
         <TextView
             android:id="@+id/btn_hud_mini"
             android:layout_width="54dp"
-            android:layout_height="38dp"
+            android:layout_height="48dp"
+            android:minHeight="48dp"
             android:layout_marginStart="4dp"
             android:background="#152638"
             android:gravity="center"
@@ -63,7 +66,8 @@
         <TextView
             android:id="@+id/btn_hud_theme"
             android:layout_width="52dp"
-            android:layout_height="38dp"
+            android:layout_height="48dp"
+            android:minHeight="48dp"
             android:layout_marginStart="5dp"
             android:background="#123C49"
             android:gravity="center"
@@ -74,8 +78,10 @@
 
         <TextView
             android:id="@+id/btn_hud_close"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:layout_marginStart="4dp"
             android:background="#3A151A"
             android:gravity="center"
@@ -98,7 +104,7 @@
     <LinearLayout
         android:id="@+id/row_hud_display"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="48dp"
         android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
@@ -187,7 +193,7 @@
     <LinearLayout
         android:id="@+id/row_hud_actions"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="48dp"
         android:layout_marginTop="6dp"
         android:orientation="horizontal">
 
@@ -247,7 +253,7 @@
     <LinearLayout
         android:id="@+id/row_hud_lock"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="48dp"
         android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
@@ -266,7 +272,7 @@
     <LinearLayout
         android:id="@+id/row_hud_alpha_settings"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="48dp"
         android:layout_marginTop="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -283,10 +289,11 @@
         <SeekBar
             android:id="@+id/seek_hud_alpha"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
-            android:max="9"
-            android:progress="8"
+            android:max="7"
+            android:progress="6"
+            android:contentDescription="Transparansi HUD, 30 sampai 100 persen"
             android:progressTint="#38BDF8"
             android:thumbTint="#7DD3FC" />
 
@@ -314,7 +321,7 @@
     <LinearLayout
         android:id="@+id/row_hud_quick"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="48dp"
         android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
@@ -358,7 +365,7 @@
     <LinearLayout
         android:id="@+id/row_hud_power"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="48dp"
         android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
@@ -392,7 +399,7 @@
     <LinearLayout
         android:id="@+id/row_hud_root_tools"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="48dp"
         android:layout_marginTop="4dp"
         android:orientation="horizontal" />
 
@@ -414,7 +421,7 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
