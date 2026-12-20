@@ -1143,7 +1143,9 @@ public class SceneOverlayService extends Service {
                         postTouchState(false, "touch:READ-FAIL", null, null);
                         return;
                     }
-                    String originalValue = savedTouchOrigVal.isEmpty() ? old.trim() : savedTouchOrigVal;
+                    String originalValue = savedTouchOrigVal.isEmpty()
+                            ? ((parseTouchRateHz(old.trim()) >= 480 || "1".equals(old.trim())) ? "0" : old.trim())
+                            : savedTouchOrigVal;
                     String desired = target ? "1" : originalValue;
                     String cmd = "printf '%s' '" + desired + "' > '" + safeNode + "' 2>/dev/null; RC=$?; "
                             + "printf 'BH_TR=%d|%s|%s\\n' \"$RC\" \"$(cat '" + safeNode + "' 2>/dev/null | head -n 1 | tr -d '\\r\\n')\" '" + originalValue + "'";
