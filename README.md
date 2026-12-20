@@ -1,3 +1,10 @@
+## Kontrol refresh rate dari Quick Settings
+
+- Tambahkan tile **60 Hz**, **90 Hz**, dan **120 Hz** melalui menu Edit pada panel Quick Settings / Control Center Android. Tile dapat ditekan dari aplikasi lain tanpa membuka dashboard atau Mini HUD.
+- Tile **Hz Bawaan** mengembalikan setelan refresh rate sebelum pilihan pertama. Pilihan dari tile tetap tersimpan sampai dipulihkan.
+- Perubahan memerlukan akses root yang sudah disetujui melalui pengelola root. Mode yang tersedia mengikuti kemampuan layar dan ROM. Penghemat baterai, aplikasi foreground, dan kebijakan termal dapat membatasi mode aktual.
+- Pada Android 10+ subtitle tile menunjukkan mode layar aktual saat tersedia. Jika mode target tidak tercapai, notifikasi singkat menjelaskan hasilnya. Tile perlu ditambahkan satu kali melalui editor panel.
+
 ## Pembaruan Battery Guard dan diagnostik
 
 - Jeda alarm SOC selama satu jam dari kartu Background Battery Guard. Alarm suhu tetap aktif. Alarm SOC dapat diaktifkan kembali lebih awal.

@@ -46,6 +46,16 @@ public class SceneOverlayService extends Service {
     private WindowManager.LayoutParams params;
     private android.content.SharedPreferences hudLayoutPrefs;
     private android.content.SharedPreferences refreshSettingsPrefs;
+    private final android.content.BroadcastReceiver displayTileReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+            if (intent == null || !RefreshRateTiles.ACTION_TILE_APPLIED.equals(intent.getAction())) return;
+            if (params != null && wm != null && hudView != null && overlayAttached) {
+                params.preferredDisplayModeId = 0;
+                params.preferredRefreshRate = 0f;
+                try { wm.updateViewLayout(hudView, params); } catch (RuntimeException ignored) {}
+            }
+        }
+    };
     private boolean supports60Hz, supports90Hz, supports120Hz;
     private int materialPrimary = 0xFF7DD3FC, materialSecondary = 0xFFD8B4FE;
     private int materialSurface = 0xFF1E293B, materialContainer = 0xFF263449;
@@ -234,6 +244,9 @@ public class SceneOverlayService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
         refreshSettingsPrefs = getSharedPreferences("scene_refresh_restore_v1", MODE_PRIVATE);
+        android.content.IntentFilter displayFilter = new android.content.IntentFilter(RefreshRateTiles.ACTION_TILE_APPLIED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(displayTileReceiver, displayFilter, android.content.Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(displayTileReceiver, displayFilter);
         cleanTheme = hudLayoutPrefs.getBoolean("clean_theme", false);
         hudLocked = hudLayoutPrefs.getBoolean("hud_locked", false);
         hudHeightCustom = hudLayoutPrefs.getBoolean("height_customized", false);
@@ -269,7 +282,7 @@ public class SceneOverlayService extends Service {
             try {
                 hudExecutor.execute(new Runnable() {
                     @Override public void run() {
-                        restorePendingRefreshSettings(shell);
+                        DisplayRefreshController.restoreTemporary(SceneOverlayService.this, shell);
                     }
                 });
             } catch (java.util.concurrent.RejectedExecutionException ignored) {}
@@ -1652,87 +1665,6 @@ public class SceneOverlayService extends Service {
                 ? Math.round(display.getMode().getRefreshRate()) : -1;
     }
 
-    private boolean isSafeRefreshSetting(String value) {
-        return value != null && ("null".equalsIgnoreCase(value)
-                || value.matches("[0-9]+(?:\\.[0-9]+)?"));
-    }
-
-    private boolean ensureRefreshSettingsBackup() {
-        if (refreshSettingsPrefs == null || shell == null) return false;
-        boolean pending = refreshSettingsPrefs.getBoolean("pending", false);
-        if (pending && refreshSettingsPrefs.getBoolean("secure_backup", false)) return true;
-        String result = shell.exec(
-                "printf 'BH_PEAK=%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\"; "
-                        + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"; "
-                        + "printf 'BH_MIUI=%s\\n' \"$(settings get secure miui_refresh_rate 2>/dev/null)\"; "
-                        + "printf 'BH_USER=%s\\n' \"$(settings get secure user_refresh_rate 2>/dev/null)\"",
-                2500L);
-        String peak = pending ? refreshSettingsPrefs.getString("peak", "null") : extractAfterPrefix(result, "BH_PEAK=");
-        String min = pending ? refreshSettingsPrefs.getString("min", "null") : extractAfterPrefix(result, "BH_MIN=");
-        String miui = extractAfterPrefix(result, "BH_MIUI=");
-        String user = extractAfterPrefix(result, "BH_USER=");
-        if (!isSafeRefreshSetting(peak) || !isSafeRefreshSetting(min)
-                || !isSafeRefreshSetting(miui) || !isSafeRefreshSetting(user)) return false;
-        return refreshSettingsPrefs.edit()
-                .putString("peak", peak)
-                .putString("min", min)
-                .putString("miui_refresh_rate", miui)
-                .putString("user_refresh_rate", user)
-                .putBoolean("secure_backup", true)
-                .putBoolean("pending", true)
-                .commit();
-    }
-
-    private String restoreRefreshSettingCommand(String key, String value) {
-        if ("null".equalsIgnoreCase(value)) return "settings delete system " + key + " 2>/dev/null";
-        if (!isSafeRefreshSetting(value)) return "";
-        return "settings put system " + key + " " + value + " 2>/dev/null";
-    }
-
-    private String restoreSecureRefreshSettingCommand(String key, String value) {
-        if ("null".equalsIgnoreCase(value)) return "settings delete secure " + key + " 2>/dev/null";
-        if (!isSafeRefreshSetting(value)) return "";
-        return "settings put secure " + key + " " + value + " 2>/dev/null";
-    }
-
-    private void restorePendingRefreshSettings(RootShell rootShell) {
-        if (rootShell == null || refreshSettingsPrefs == null
-                || !refreshSettingsPrefs.getBoolean("pending", false)) return;
-        String oldPeak = refreshSettingsPrefs.getString("peak", "null");
-        String oldMin = refreshSettingsPrefs.getString("min", "null");
-        String peakCommand = restoreRefreshSettingCommand("peak_refresh_rate", oldPeak);
-        String minCommand = restoreRefreshSettingCommand("min_refresh_rate", oldMin);
-        if (peakCommand.isEmpty() || minCommand.isEmpty()) return;
-        boolean secureBackup = refreshSettingsPrefs.getBoolean("secure_backup", false);
-        String miuiCommand = secureBackup ? restoreSecureRefreshSettingCommand("miui_refresh_rate",
-                refreshSettingsPrefs.getString("miui_refresh_rate", "null")) : "";
-        String userCommand = secureBackup ? restoreSecureRefreshSettingCommand("user_refresh_rate",
-                refreshSettingsPrefs.getString("user_refresh_rate", "null")) : "";
-        String restoreCommands = peakCommand + "; " + minCommand;
-        if (secureBackup) restoreCommands += "; " + miuiCommand + "; " + userCommand;
-
-        String result = rootShell.exec(restoreCommands + "; "
-                + "printf 'BH_PEAK=%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\"; "
-                + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"; "
-                + "printf 'BH_MIUI=%s\\n' \"$(settings get secure miui_refresh_rate 2>/dev/null)\"; "
-                + "printf 'BH_USER=%s\\n' \"$(settings get secure user_refresh_rate 2>/dev/null)\"",
-                3000L);
-        String actualPeak = extractAfterPrefix(result, "BH_PEAK=");
-        String actualMin = extractAfterPrefix(result, "BH_MIN=");
-        boolean restored = oldPeak.equalsIgnoreCase(actualPeak) && oldMin.equalsIgnoreCase(actualMin);
-        if (secureBackup) {
-            restored &= refreshSettingsPrefs.getString("miui_refresh_rate", "null")
-                            .equalsIgnoreCase(extractAfterPrefix(result, "BH_MIUI="))
-                    && refreshSettingsPrefs.getString("user_refresh_rate", "null")
-                            .equalsIgnoreCase(extractAfterPrefix(result, "BH_USER="));
-        }
-        if (restored) {
-            refreshSettingsPrefs.edit().clear().commit();
-        } else {
-            android.util.Log.w("SceneOverlayService", "Refresh rate restore did not verify; backup retained for retry.");
-        }
-    }
-
     private void executeConfirmedPowerAction(final String command, final String label) {
         try {
             hudExecutor.execute(new Runnable() {
@@ -1789,76 +1721,38 @@ public class SceneOverlayService extends Service {
 
     private void applyRefreshRate(final int hz) {
         final int target = (hz == 60 || hz == 90 || hz == 120) ? hz : 120;
-        if (!isDisplayRefreshRateSupported(target)) {
-            uiToast("Refresh rate " + target + " Hz tidak didukung mode layar perangkat ini.");
+        if (!DisplayRefreshController.supported(this, target)) {
+            uiToast("Refresh rate " + target + " Hz tidak didukung layar.");
             return;
         }
+        final boolean persistent = !overlayAttached;
         try {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
                     if (destroyed || shell == null) return;
-                    if (overlayAttached && !ensureRefreshSettingsBackup()) {
-                        uiToast("Setelan refresh rate awal tidak dapat dicadangkan; perubahan dibatalkan.");
-                        return;
-                    }
-                    if (overlayAttached) {
+                    if (!persistent) {
                         handler.post(new Runnable() {
                             @Override public void run() {
                                 if (!destroyed) requestPreferredRefreshRate(target);
                             }
                         });
                     }
-                    String out = shell.exec(
-                            "settings put secure user_refresh_rate 1; "
-                                    + "settings put secure miui_refresh_rate " + target + "; "
-                                    + "settings put system peak_refresh_rate " + target + ".0; "
-                                    + "settings put system min_refresh_rate " + target + ".0; "
-                                    + "sleep 0.15; "
-                                    + "printf 'BH_RR=%s|%s|%s|%s\\n' "
-                                    + "\"$(settings get secure user_refresh_rate 2>/dev/null)\" "
-                                    + "\"$(settings get secure miui_refresh_rate 2>/dev/null)\" "
-                                    + "\"$(settings get system peak_refresh_rate 2>/dev/null)\" "
-                                    + "\"$(settings get system min_refresh_rate 2>/dev/null)\"",
-                            2500L);
-                    String values = extractAfterPrefix(out, "BH_RR=");
-                    String[] pair = values.split("\\|", -1);
-                    final boolean settingsVerified = pair.length == 4
-                            && "1".equals(pair[0].trim())
-                            && Math.abs(parseDouble(pair[1]) - target) < 0.5d
-                            && Math.abs(parseDouble(pair[2]) - target) < 0.5d
-                            && Math.abs(parseDouble(pair[3]) - target) < 0.5d;
-                    handler.post(new Runnable() {
+                    final boolean applied = DisplayRefreshController.apply(
+                            SceneOverlayService.this, shell, target, persistent);
+                    handler.postDelayed(new Runnable() {
                         @Override public void run() {
-                            if (destroyed) return;
-                            handler.postDelayed(new Runnable() {
-                                @Override public void run() {
-                                    if (destroyed) return;
-                                    int actualHz = getCurrentDisplayRefreshRate();
-                                    if (actualHz == 60 || actualHz == 90 || actualHz == 120) {
-                                        currentRefreshHz = actualHz;
-                                    } else {
-                                        actualHz = currentRefreshHz;
-                                    }
-                                    updateControlsUi();
-                                    final String status;
-                                    if (actualHz == target) {
-                                        status = "Layar berhasil berpindah ke " + target + " Hz.";
-                                    } else if (isBatterySaverEnabled()) {
-                                        status = "Target " + target + " Hz tersimpan, tetapi Battery Saver membatasi layar ke "
-                                                + actualHz + " Hz. Matikan Penghemat Baterai lalu coba lagi.";
-                                    } else if (settingsVerified) {
-                                        status = "Target " + target + " Hz tersimpan, tetapi mode panel aktual masih "
-                                                + actualHz + " Hz. ROM/thermal policy dapat membatasi perpindahan.";
-                                    } else {
-                                        status = "Gagal menerapkan " + target + " Hz. Mode panel aktual "
-                                                + actualHz + " Hz; periksa izin root dan kebijakan ROM.";
-                                    }
-                                    android.widget.Toast.makeText(SceneOverlayService.this, status,
-                                            android.widget.Toast.LENGTH_LONG).show();
-                                }
-                            }, 1400L);
+                            int actual = DisplayRefreshController.activeHz(SceneOverlayService.this);
+                            if (!destroyed) {
+                                currentRefreshHz = actual;
+                                updateControlsUi();
+                            }
+                            String status = !applied ? "Gagal mengatur refresh rate. Periksa akses root dan dukungan ROM."
+                                    : actual == target ? "Layar aktif pada " + actual + " Hz."
+                                    : "Target " + target + " Hz tersimpan. Layar aktif " + actual + " Hz; kebijakan sistem dapat membatasi.";
+                            android.widget.Toast.makeText(getApplicationContext(), status,
+                                    android.widget.Toast.LENGTH_LONG).show();
                         }
-                    });
+                    }, 1500L);
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {}
@@ -2251,6 +2145,7 @@ public class SceneOverlayService extends Service {
     @Override
     public void onDestroy() {
         destroyed = true;
+        try { unregisterReceiver(displayTileReceiver); } catch (RuntimeException ignored) {}
         if (styleOverlay != null) styleOverlay.hide();
         removeBubbleSafe();
         if (isRecordingSession) {
@@ -2285,7 +2180,7 @@ public class SceneOverlayService extends Service {
                             hudExecutor.shutdownNow();
                             Thread.currentThread().interrupt();
                         }
-                        restorePendingRefreshSettings(shellRef);
+                        DisplayRefreshController.restoreTemporary(SceneOverlayService.this, shellRef);
                         if (stopFrameStats) shellRef.exec("dumpsys SurfaceFlinger --timestats -disable 2>/dev/null", 2500L);
                         if (restoreTouch) {
                             String rv = valCopy.isEmpty() ? "0" : cleanPath(valCopy);
