@@ -144,6 +144,24 @@ for component in application:
     if not source.is_file():
         fail(f"Manifest component {qualified} has no Java source at {source.relative_to(ROOT)}")
 
+# Mini HUD size recovery must not depend on the resize panel or a visible handle.
+hud_reset_checks = (
+    'params.width = WindowManager.LayoutParams.WRAP_CONTENT;',
+    'params.height = WindowManager.LayoutParams.WRAP_CONTENT;',
+    'putBoolean("height_customized", false)',
+    'private void resetHudSizeToDefault(boolean notifyUser)',
+    'setOnLongClickListener(new View.OnLongClickListener()',
+    'if (hudMode == MODE_MINI) resetHudSizeToDefault(false);',
+    'btnResetSizeRef.setOnClickListener',
+    'rowHudResizeHandles.setVisibility(View.GONE)',
+)
+for required in hud_reset_checks:
+    if required not in hud_service:
+        fail(f"Mini HUD emergency size reset is incomplete: {required}")
+hud_layout = (ROOT / "res/layout/scene_hud_overlay.xml").read_text(encoding="utf-8")
+if 'android:id="@+id/btn_hud_reset_size"' not in hud_layout or 'android:text="RESET"' not in hud_layout:
+    fail("Mini HUD must expose a dedicated RESET size control")
+
 # Pending feature integration must stay wired into the manifest and app bridge.
 required_feature_sources = (
     "ShizukuIntegration.java",

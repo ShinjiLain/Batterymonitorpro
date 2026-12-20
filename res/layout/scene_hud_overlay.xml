@@ -237,6 +237,19 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btn_hud_reset_size"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="2dp"
+            android:layout_weight="1"
+            android:background="#173B2B"
+            android:gravity="center"
+            android:text="RESET"
+            android:textColor="#9AF0B8"
+            android:textSize="8sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/btn_hud_alpha"
             android:layout_width="0dp"
             android:layout_height="match_parent"

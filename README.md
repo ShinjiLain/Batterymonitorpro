@@ -1,3 +1,11 @@
+## Fitur 3.6.3 — Mini HUD Default Size & Emergency Reset
+
+* **Auto-reset saat Mini HUD dibuka:** jika mode tersimpan adalah MINI, overlay selalu dimulai dengan ukuran XML default (`WRAP_CONTENT`) dan posisi aman. Ukuran/posisi custom lama tidak akan membuat tombol MINI/RESIZE hilang pada sesi baru.
+* **Reset manual satu ketukan:** tombol `RESET` tersedia langsung di baris action, terpisah dari panel handle RESIZE. Reset mengembalikan lebar/tinggi, posisi, dan status height-custom ke default tanpa menghapus tema, transparansi, grafik, atau rekaman.
+* **Shortcut darurat:** tekan dan tahan tombol mode MINI untuk mengembalikan ukuran standar, jadi pemulihan tidak bergantung pada tombol RESIZE atau handle yang mungkin tertutup.
+* **Panel RESIZE dibersihkan:** reset otomatis menutup panel handle, menghapus tinggi ekstra sementara, dan mengembalikan label tombol ke `RESIZE`.
+* **Persistensi aman:** nilai ukuran custom dibersihkan dari preferensi sebelum relayout; jika WindowManager vendor menolak relayout saat itu, ukuran default tetap dipakai ketika HUD dibuka ulang.
+
 ## Fitur 3.6.2 — Android Navigation Bar / Edge-to-Edge Fix
 
 * **Inset ditangani native:** WebView sekarang berada di dalam container FrameLayout yang menerima inset status bar, navigation bar, dan display cutout sebelum mengukur viewport dashboard.
