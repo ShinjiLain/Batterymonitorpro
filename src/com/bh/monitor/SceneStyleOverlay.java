@@ -26,7 +26,7 @@ final class SceneStyleOverlay {
     private final Context ctx; private final WindowManager wm; private final Host host;
     private final SharedPreferences prefs; private final float dp;
     private StyleView view; private WindowManager.LayoutParams lp;
-    private int style; private boolean dockOpen;
+    private int style; private boolean dockOpen, locked;
     private double fps = -1, cpu, gpu, watt, temp; private int hz, soc;
     private float[] hc = new float[0], hg = new float[0], hw = new float[0]; private int hn;
 
@@ -61,6 +61,10 @@ final class SceneStyleOverlay {
     void hide() {
         if (view != null) { try { wm.removeView(view); } catch (Exception ignored) {} view = null; }
     }
+
+    boolean isShowing() { return view != null; }
+
+    void setLocked(boolean value) { locked = value; }
 
     void update(double fpsNum, int hz, double cpu, double gpu, double watt, double temp, int soc,
                 float[] hc, float[] hg, float[] hw, int hn) {
@@ -109,6 +113,7 @@ final class SceneStyleOverlay {
             }
             @Override public void onLongPress(MotionEvent e) { host.onClassic(); }
             @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
+                if (locked) return false;
                 if (style != BAR) lp.x += Math.round(b.getRawX() - lx);
                 lp.y += Math.round(b.getRawY() - ly);
                 lx = b.getRawX(); ly = b.getRawY();

@@ -1,3 +1,16 @@
+## Fitur 3.4.0 — Responsive Scene HUD & Interaction Overhaul
+
+* **Stable toolbar:** REC, STYLE, mode, theme, graph, resize, opacity, lock, close, display and touch controls have fixed XML positions; the polling loop no longer injects toolbar widgets dynamically.
+* **Real HUD lock:** LOCK now disables drag, pinch and edge resizing. It does not send a device power key or lock the phone screen.
+* **10-step opacity:** background surfaces and buttons use a 10–100% opacity slider while text remains fully legible. Opacity and lock state persist across service restarts.
+* **Responsive modes:** FULL, MINI, STRIP and BUBBLE adjust their control groups and telemetry layout. The selected mode, graph visibility and bubble location are saved.
+* **Free resize:** edge handles and pinch resize clamp to screen bounds. Default height stays WRAP_CONTENT; a fixed height is persisted only after the user explicitly resizes vertically or pinches.
+* **Session REC:** REC has a stable toolbar button and updates its state clearly. An active session is finalized when the HUD service is stopped; the service waits for the export task before closing the root shell.
+* **Lifecycle cleanup:** the bubble overlay is removed on shutdown, HUD state is reported by the service broadcast, and the dashboard no longer optimistically marks the HUD active before the service confirms it.
+* **Theme separation:** Clean/Classic changes styling without silently removing the display, touch or quick controls.
+
+HUD rendering and service compilation are checked by CI. Real-world overlay behavior, gesture feel and OEM window-manager behavior still require validation on the target device and ROM.
+
 ## Fitur 3.3.0 — Scene Smart & Game Boost Functional Tuning
 
 * **CPU profiles:** Eco, Balanced, Scene, and Game evaluate every discovered cpufreq policy. Governor and frequency targets are constrained to kernel-reported capabilities; Qualcomm kernels without an OPP list accept only exact hardware min/max boundaries.

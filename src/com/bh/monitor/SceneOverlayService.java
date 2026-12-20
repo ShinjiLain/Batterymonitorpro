@@ -133,6 +133,12 @@ public class SceneOverlayService extends Service {
     private android.widget.TextView btnModeRef;
     private android.widget.TextView btnThemeRef;
     private boolean cleanTheme = false;
+    private boolean hudLocked = false;
+    private int hudAlphaStep = 9;
+    private int renderedRefreshHz = -1;
+    private String renderedTouchStatus = "";
+    private boolean renderedLockState = false;
+    private boolean hudHeightCustom = false;
     private SceneStyleOverlay styleOverlay;
     private int hudStyle = 0;
     private TextView btnStyleRef;
@@ -140,10 +146,14 @@ public class SceneOverlayService extends Service {
         @Override public void onNext() { setHudStyle(hudStyle % 3 + 1); }
         @Override public void onClassic() { setHudStyle(0); }
     };
-    private android.widget.TextView btnGraphRef, btnAlphaRef;
+    private android.widget.TextView btnCloseRef, btnGraphRef, btnAlphaRef, btnResizeRef, btnLockRef;
+    private android.widget.TextView btnRebootRef, btnShutdownRef, btnSilentRef, btnDndRef;
     private android.widget.SeekBar alphaSliderRef;
-    private android.widget.TextView btnResizeRef, btnLockRef, btnRebootRef, btnShutdownRef;
-    private TextView btnSilentRef, btnDndRef;
+    private android.widget.LinearLayout rowHudAlphaSettings, rowHudDisplay, rowHudActions;
+    private android.widget.LinearLayout rowHudLock, rowHudQuick, rowHudPower, rowHudRootTools;
+    private android.widget.LinearLayout rowHudResizeHandles;
+    private android.widget.TextView labelHudDisplay, labelHudTelemetry, labelHudQuick, labelHudPower;
+    private android.widget.TextView txtHudAlphaValue;
     private boolean silentEnabled = false, dndEnabled = false;
     private volatile int chargeLimit = 0;
     private volatile boolean limitHeld = false;
@@ -153,6 +163,7 @@ public class SceneOverlayService extends Service {
     private boolean graphVisible = true;
     private float hudScale = 1.0f, hudAlpha = 0.90f;
     private long rebootConfirmAt = 0L, shutdownConfirmAt = 0L;
+    private long lastAudioRefreshMs = 0L;
 
     private final Runnable pollRunnable = new Runnable() {
         @Override public void run() {
@@ -166,15 +177,14 @@ public class SceneOverlayService extends Service {
                                     @Override public void run() {
                                         if (destroyed) return;
                                         ensureVisualWidgets();
-                                        applyCardPolish();
+                                        if (sample.hz == 60 || sample.hz == 90 || sample.hz == 120) currentRefreshHz = sample.hz;
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
                                         pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
                                         if (tvHud != null) tvHud.setText(cleanTheme ? buildCleanHudText(sample) : sample.hudText);
                                         if (tvTitle != null) {
-                                            tvTitle.setText(cleanTheme ? "CLEAN METER" : (
-                                                hudMode == MODE_STRIP ? "FPS" :
-                                                (hudMode == MODE_MINI ? "MINI" : "SCENE v1.5")
-                                            ));
+                                            tvTitle.setText(cleanTheme ? "CLEAN PERFORMANCE HUD" :
+                                                    (hudMode == MODE_STRIP ? "FPS STRIP" :
+                                                    (hudMode == MODE_MINI ? "MINI HUD" : "SCENE PERFORMANCE HUD")));
                                         }
                                         if (tvGraphLegend != null) tvGraphLegend.setText(buildLegendText(sample));
                                         if (miniBarView != null) {
@@ -182,25 +192,10 @@ public class SceneOverlayService extends Service {
                                         }
                                         updateBubbleUi(sample);
                                         pushStyleSample(sample);
-                                        ensureStyleButton();
                                         ensureRootButtons();
                                         updateControlsUi();
-                                        refreshAudioControls();
-                                        if (btnRecRef == null && btnModeRef != null && btnModeRef.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
-            int pos = bar.indexOfChild(btnModeRef);
-            btnRecRef = new android.widget.TextView(SceneOverlayService.this);
-            btnRecRef.setText("● REC");
-            btnRecRef.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
-            btnRecRef.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            btnRecRef.setTextColor(0xFF4ADE80);
-            btnRecRef.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
-            btnRecRef.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { toggleSessionRecord(); }
-            });
-            bar.addView(btnRecRef, Math.max(0, pos));
-        }
-        syncModeButtonLabel();
+                                        updateRootButtonLabels();
+                                        if (System.currentTimeMillis() - lastAudioRefreshMs >= 1500L) refreshAudioControls();
                                     }
                                 });
                             } finally { pollingBusy.set(false); }
@@ -223,6 +218,13 @@ public class SceneOverlayService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
         cleanTheme = hudLayoutPrefs.getBoolean("clean_theme", false);
+        hudLocked = hudLayoutPrefs.getBoolean("hud_locked", false);
+        hudHeightCustom = hudLayoutPrefs.getBoolean("height_customized", false);
+        hudAlphaStep = Math.max(1, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
+        hudAlpha = hudAlphaStep / 10.0f;
+        hudMode = Math.max(MODE_FULL, Math.min(MODE_BUBBLE, hudLayoutPrefs.getInt("hud_mode", MODE_FULL)));
+        hudStyle = Math.max(0, Math.min(3, hudLayoutPrefs.getInt("hud_style", 0)));
+        graphVisible = hudLayoutPrefs.getBoolean("graph_visible", true);
         resolveMaterialYouColors();
         createChannel();
         startForeground(4043, buildNotification("Scene HUD v1.4.0 aktif"));
@@ -269,7 +271,13 @@ public class SceneOverlayService extends Service {
         }
         if (!Settings.canDrawOverlays(this)) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
         if (!overlayAttached) {
-            attachOverlay();
+            if (!attachOverlay()) {
+                overlayAttached = false;
+                notifyHudState(false);
+                stopForeground(true);
+                stopSelfResult(startId);
+                return START_NOT_STICKY;
+            }
             overlayAttached = true;
             notifyHudState(true);
             syncTouchStateAsync();
@@ -284,7 +292,7 @@ public class SceneOverlayService extends Service {
         return START_STICKY;
     }
 
-    private void attachOverlay() {
+    private boolean attachOverlay() {
         removeBubbleSafe();
         removeOverlaySafe();
         View root = LayoutInflater.from(this).inflate(R.layout.scene_hud_overlay, null);
@@ -318,98 +326,258 @@ public class SceneOverlayService extends Service {
         params.y = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("y", 140) : 140;
         if (hudLayoutPrefs != null) {
             int savedWidth = hudLayoutPrefs.getInt("width", WindowManager.LayoutParams.WRAP_CONTENT);
-            int savedHeight = hudLayoutPrefs.getInt("height", WindowManager.LayoutParams.WRAP_CONTENT);
+            int savedHeight = hudLayoutPrefs.getInt("height", 0);
             if (savedWidth > 0) params.width = savedWidth;
-            if (savedHeight > 0) params.height = savedHeight;
+            if (hudHeightCustom && savedHeight > 0) params.height = savedHeight;
         }
 
         attachDragListener(root.findViewById(R.id.tv_hud_title));
         attachPinchResizeListener(root.findViewById(R.id.tv_hud_body));
-        wm.addView(hudView, params);
+        try {
+            if (wm == null) throw new IllegalStateException("WindowManager unavailable");
+            wm.addView(hudView, params);
+        } catch (Exception attachError) {
+            removeOverlaySafe();
+            uiToast("Scene HUD gagal dipasang: " + attachError.getClass().getSimpleName());
+            return false;
+        }
+        applyHudModeVisibility();
+        applyHudTheme();
         hudView.post(new Runnable() {
             @Override public void run() {
+                clampHudSize();
                 clampHudPosition();
                 try { if (wm != null && hudView != null && params != null) wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
             }
         });
+        if (hudMode == MODE_BUBBLE && hudStyle == 0) {
+            hudView.setVisibility(View.GONE);
+            showBubble();
+        }
         if (hudStyle != 0) setHudStyle(hudStyle);
+        return true;
     }
 
     private void bindHudControls(View root) {
-        if (btn60 != null) btn60.setOnClickListener(hzListener(60));
-        if (btn90 != null) btn90.setOnClickListener(hzListener(90));
-        if (btn120 != null) btn120.setOnClickListener(hzListener(120));
-        if (btn500 != null) {
-            btn500.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { applyTouchSampling500(!touch500Enabled); }
-            });
-        }
-        View btnMini = root.findViewById(R.id.btn_hud_mini);
-        if (btnMini instanceof android.widget.TextView) {
-            btnModeRef = (android.widget.TextView) btnMini;
-        }
-        if (btnMini != null) {
-            btnMini.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { cycleHudMode(); }
-            });
-        }
-        View btnClose = root.findViewById(R.id.btn_hud_close);
-        if (btnClose != null) {
-            btnClose.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { stopSelf(); }
-            });
-        }
-        syncModeButtonLabel();
+        btn60 = root.findViewById(R.id.btn_hud_60);
+        btn90 = root.findViewById(R.id.btn_hud_90);
+        btn120 = root.findViewById(R.id.btn_hud_120);
+        btn500 = root.findViewById(R.id.btn_hud_500hz);
+        btnModeRef = root.findViewById(R.id.btn_hud_mini);
         btnThemeRef = root.findViewById(R.id.btn_hud_theme);
-        if (btnThemeRef != null) btnThemeRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { cleanTheme = !cleanTheme; if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putBoolean("clean_theme", cleanTheme).apply(); applyHudTheme(); }
-        });
+        btnCloseRef = root.findViewById(R.id.btn_hud_close);
         btnGraphRef = root.findViewById(R.id.btn_hud_graph);
+        btnRecRef = root.findViewById(R.id.btn_hud_rec);
+        btnStyleRef = root.findViewById(R.id.btn_hud_style);
         btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
-        alphaSliderRef = root.findViewById(R.id.seek_hud_alpha);
         btnResizeRef = root.findViewById(R.id.btn_hud_resize);
         btnLockRef = root.findViewById(R.id.btn_hud_lock);
         btnRebootRef = root.findViewById(R.id.btn_hud_reboot);
         btnShutdownRef = root.findViewById(R.id.btn_hud_shutdown);
         btnSilentRef = root.findViewById(R.id.btn_hud_silent);
         btnDndRef = root.findViewById(R.id.btn_hud_dnd);
+        alphaSliderRef = root.findViewById(R.id.seek_hud_alpha);
+        txtHudAlphaValue = root.findViewById(R.id.txt_hud_alpha_value);
+        rowHudAlphaSettings = root.findViewById(R.id.row_hud_alpha_settings);
+        rowHudDisplay = root.findViewById(R.id.row_hud_display);
+        rowHudActions = root.findViewById(R.id.row_hud_actions);
+        rowHudLock = root.findViewById(R.id.row_hud_lock);
+        rowHudQuick = root.findViewById(R.id.row_hud_quick);
+        rowHudPower = root.findViewById(R.id.row_hud_power);
+        rowHudRootTools = root.findViewById(R.id.row_hud_root_tools);
+        rowHudResizeHandles = root.findViewById(R.id.row_hud_resize_handles);
+        labelHudDisplay = root.findViewById(R.id.label_hud_display);
+        labelHudTelemetry = root.findViewById(R.id.label_hud_telemetry);
+        labelHudQuick = root.findViewById(R.id.label_hud_quick);
+        labelHudPower = root.findViewById(R.id.label_hud_power);
+
+        if (btn60 != null) btn60.setOnClickListener(hzListener(60));
+        if (btn90 != null) btn90.setOnClickListener(hzListener(90));
+        if (btn120 != null) btn120.setOnClickListener(hzListener(120));
+        if (btn500 != null) btn500.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { applyTouchSampling500(!touch500Enabled); }
+        });
+        if (btnModeRef != null) btnModeRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cycleHudMode(); }
+        });
+        if (btnThemeRef != null) btnThemeRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                cleanTheme = !cleanTheme;
+                if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putBoolean("clean_theme", cleanTheme).apply();
+                applyHudTheme();
+            }
+        });
+        if (btnCloseRef != null) btnCloseRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { stopSelf(); }
+        });
+        if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                graphVisible = !graphVisible;
+                if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putBoolean("graph_visible", graphVisible).apply();
+                updateGraphVisibility();
+            }
+        });
+        if (btnRecRef != null) btnRecRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { toggleSessionRecord(); }
+        });
+        if (btnStyleRef != null) btnStyleRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setHudStyle(hudStyle >= 3 ? 0 : hudStyle + 1); }
+        });
+        if (btnAlphaRef != null) btnAlphaRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (rowHudAlphaSettings == null) return;
+                boolean show = rowHudAlphaSettings.getVisibility() != View.VISIBLE;
+                rowHudAlphaSettings.setVisibility(show ? View.VISIBLE : View.GONE);
+                btnAlphaRef.setText(show ? "ALPHA ▲" : String.format(Locale.US, "%d%%", hudAlphaStep * 10));
+                applyMaterialButton(btnAlphaRef);
+                applyHudModeVisibility();
+            }
+        });
+        if (btnResizeRef != null) btnResizeRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (hudLocked) {
+                    uiToast("HUD terkunci. Buka LOCK untuk mengubah ukuran.");
+                    return;
+                }
+                if (rowHudResizeHandles == null) return;
+                boolean show = rowHudResizeHandles.getVisibility() != View.VISIBLE;
+                rowHudResizeHandles.setVisibility(show ? View.VISIBLE : View.GONE);
+                btnResizeRef.setText(show ? "DONE" : "RESIZE");
+                applyMaterialButton(btnResizeRef);
+                applyHudModeVisibility();
+            }
+        });
+        if (btnLockRef != null) btnLockRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setHudLocked(!hudLocked); }
+        });
+        if (alphaSliderRef != null) {
+            alphaSliderRef.setMax(9);
+            alphaSliderRef.setProgress(hudAlphaStep - 1);
+            alphaSliderRef.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(android.widget.SeekBar seekBar) {}
+                @Override public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                    if (fromUser) setHudAlphaStep(progress + 1, true);
+                }
+            });
+        }
+        if (btnSilentRef != null) btnSilentRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { toggleSilentMode(); }
+        });
+        if (btnDndRef != null) btnDndRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { toggleDndMode(); }
+        });
+        if (btnRebootRef != null) btnRebootRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                long now = System.currentTimeMillis();
+                if (now - rebootConfirmAt < 5000L) {
+                    rebootConfirmAt = 0L;
+                    if (shell != null) shell.exec("reboot", 3000L);
+                } else {
+                    rebootConfirmAt = now;
+                    android.widget.Toast.makeText(SceneOverlayService.this,
+                            "Ketuk REBOOT sekali lagi dalam 5 detik untuk konfirmasi",
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        if (btnShutdownRef != null) btnShutdownRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                long now = System.currentTimeMillis();
+                if (now - shutdownConfirmAt < 5000L) {
+                    shutdownConfirmAt = 0L;
+                    if (shell != null) shell.exec("reboot -p", 3000L);
+                } else {
+                    shutdownConfirmAt = now;
+                    android.widget.Toast.makeText(SceneOverlayService.this,
+                            "Ketuk POWER OFF sekali lagi dalam 5 detik untuk konfirmasi",
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+        });
         View leftEdge = root.findViewById(R.id.hud_resize_left);
         View rightEdge = root.findViewById(R.id.hud_resize_right);
         View topEdge = root.findViewById(R.id.hud_resize_top);
         View bottomEdge = root.findViewById(R.id.hud_resize_bottom);
-        if (leftEdge != null) leftEdge.setVisibility(View.GONE);
-        if (rightEdge != null) rightEdge.setVisibility(View.GONE);
-        if (topEdge != null) topEdge.setVisibility(View.GONE);
-        if (bottomEdge != null) bottomEdge.setVisibility(View.GONE);
-        refreshAudioControls();
-        if (btnGraphRef != null) btnGraphRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { graphVisible = !graphVisible; updateGraphVisibility(); }
-        });
-        if (btnAlphaRef != null) btnAlphaRef.setVisibility(View.GONE);
-        if (alphaSliderRef != null) { alphaSliderRef.setMax(9); alphaSliderRef.setProgress(8); alphaSliderRef.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() { public void onStartTrackingTouch(android.widget.SeekBar b) {} public void onStopTrackingTouch(android.widget.SeekBar b) {} public void onProgressChanged(android.widget.SeekBar b,int p,boolean user) { hudAlpha=(p+1)/10.0f; applyCardPolish(); } }); }
-        if (btnResizeRef != null) {
-            btnResizeRef.setVisibility(View.VISIBLE);
-            btnResizeRef.setText("RESIZE");
-            btnResizeRef.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    boolean show = leftEdge != null && leftEdge.getVisibility() != View.VISIBLE;
-                    if (leftEdge != null) leftEdge.setVisibility(show ? View.VISIBLE : View.GONE);
-                    if (rightEdge != null) rightEdge.setVisibility(show ? View.VISIBLE : View.GONE);
-                    if (topEdge != null) topEdge.setVisibility(show ? View.VISIBLE : View.GONE);
-                    if (bottomEdge != null) bottomEdge.setVisibility(show ? View.VISIBLE : View.GONE);
-                    btnResizeRef.setText(show ? "DONE" : "RESIZE");
-                }
-            });
-        }
         if (leftEdge != null) attachEdgeResizeListener(leftEdge, true);
         if (rightEdge != null) attachEdgeResizeListener(rightEdge, false);
         if (topEdge != null) attachVerticalResizeListener(topEdge, true);
         if (bottomEdge != null) attachVerticalResizeListener(bottomEdge, false);
-        if (btnSilentRef != null) btnSilentRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleSilentMode(); }});
-        if (btnDndRef != null) btnDndRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ toggleDndMode(); }});
-        if (btnLockRef != null) btnLockRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ if(shell!=null) shell.exec("input keyevent 26",2000L); }});
-        if (btnRebootRef != null) btnRebootRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-rebootConfirmAt<5000L){ rebootConfirmAt=0L; if(shell!=null) shell.exec("reboot",3000L); } else { rebootConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk REBOOT sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
-        if (btnShutdownRef != null) btnShutdownRef.setOnClickListener(new View.OnClickListener(){ @Override public void onClick(View v){ long now=System.currentTimeMillis(); if(now-shutdownConfirmAt<5000L){ shutdownConfirmAt=0L; if(shell!=null) shell.exec("reboot -p",3000L); } else { shutdownConfirmAt=now; android.widget.Toast.makeText(SceneOverlayService.this,"Ketuk POWER OFF sekali lagi dalam 5 detik untuk konfirmasi",android.widget.Toast.LENGTH_LONG).show(); } }});
+
+        if (rowHudResizeHandles != null) rowHudResizeHandles.setVisibility(View.GONE);
+        if (rowHudAlphaSettings != null) rowHudAlphaSettings.setVisibility(View.GONE);
+        refreshAudioControls();
+        syncModeButtonLabel();
+        updateRecordButtonUi();
+        updateControlsUi();
+    }
+
+    private void setHudLocked(boolean locked) {
+        hudLocked = locked;
+        if (locked && rowHudResizeHandles != null) rowHudResizeHandles.setVisibility(View.GONE);
+        if (locked && btnResizeRef != null) {
+            btnResizeRef.setText("RESIZE");
+            applyMaterialButton(btnResizeRef);
+        }
+        if (btnLockRef != null) {
+            btnLockRef.setText(locked ? "LOCKED · POSITION FIXED" : "UNLOCKED · DRAG ENABLED");
+            applyMaterialButton(btnLockRef);
+        }
+        if (styleOverlay != null) styleOverlay.setLocked(locked);
+        if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putBoolean("hud_locked", locked).apply();
+        saveHudLayout();
+        applyHudModeVisibility();
+    }
+
+    private void setHudAlphaStep(int step, boolean persist) {
+        hudAlphaStep = Math.max(1, Math.min(10, step));
+        hudAlpha = hudAlphaStep / 10.0f;
+        if (txtHudAlphaValue != null) txtHudAlphaValue.setText((hudAlphaStep * 10) + "%");
+        if (btnAlphaRef != null && (rowHudAlphaSettings == null || rowHudAlphaSettings.getVisibility() != View.VISIBLE)) {
+            btnAlphaRef.setText((hudAlphaStep * 10) + "%");
+            applyMaterialButton(btnAlphaRef);
+        }
+        if (persist && hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("opacity_step", hudAlphaStep).apply();
+        applyCardPolish();
+    }
+
+    private void applyHudModeVisibility() {
+        if (hudView == null) return;
+        boolean full = hudMode == MODE_FULL;
+        boolean mini = hudMode == MODE_MINI;
+        boolean strip = hudMode == MODE_STRIP;
+        setVisible(labelHudDisplay, full);
+        setVisible(rowHudDisplay, full);
+        setVisible(rowHudActions, !strip);
+        setVisible(rowHudLock, full || mini);
+        setVisible(rowHudQuick, full);
+        setVisible(labelHudQuick, full);
+        setVisible(rowHudPower, full);
+        setVisible(labelHudPower, full);
+        setVisible(rowHudRootTools, full && rowHudRootTools != null && rowHudRootTools.getChildCount() > 0);
+        if (rowHudAlphaSettings != null && strip) rowHudAlphaSettings.setVisibility(View.GONE);
+        if (rowHudResizeHandles != null && (strip || mini || hudLocked)) rowHudResizeHandles.setVisibility(View.GONE);
+        if (tvHud != null) {
+            tvHud.setSingleLine(strip);
+            tvHud.setMaxLines(strip ? 1 : (mini ? 2 : 7));
+            tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+        if (miniGraphView != null) {
+            android.view.ViewGroup.LayoutParams lp = miniGraphView.getLayoutParams();
+            if (lp != null) {
+                lp.height = dpPx(mini ? 34 : 56);
+                miniGraphView.setLayoutParams(lp);
+            }
+            miniGraphView.setVisibility(strip ? View.GONE : View.VISIBLE);
+        }
+        if (tvGraphLegend != null) tvGraphLegend.setVisibility(strip ? View.GONE : View.VISIBLE);
+        if (miniBarView != null) miniBarView.setVisibility(strip ? View.GONE : View.VISIBLE);
+        updateGraphVisibility();
+        syncModeButtonLabel();
+    }
+
+    private void setVisible(View view, boolean visible) {
+        if (view != null) view.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     private int systemMaterialColor(String name, int fallback) {
@@ -430,6 +598,18 @@ public class SceneOverlayService extends Service {
         materialOnSurface = systemMaterialColor("system_neutral1_100", 0xFFE0E7FF);
     }
 
+    private void clampHudSize() {
+        if (params == null) return;
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int minW = dpPx(210), minH = dpPx(120);
+        int maxW = Math.max(minW, sw - dpPx(16));
+        int maxH = Math.max(minH, (int) (sh * 0.72f));
+        // WRAP_CONTENT stays WRAP_CONTENT unless the user manually resizes that axis.
+        if (params.width > 0) params.width = Math.max(minW, Math.min(maxW, params.width));
+        if (params.height > 0) params.height = Math.max(minH, Math.min(maxH, params.height));
+    }
+
     private void clampHudPosition() {
         if (params == null || hudView == null) return;
         int sw = getResources().getDisplayMetrics().widthPixels;
@@ -444,10 +624,16 @@ public class SceneOverlayService extends Service {
 
     private void saveHudLayout() {
         if (params == null || hudLayoutPrefs == null) return;
-        int width = params.width > 0 ? params.width : (hudView != null ? hudView.getWidth() : 0);
-        int height = params.height > 0 ? params.height : (hudView != null ? hudView.getHeight() : 0);
+        int width = params.width > 0 ? params.width : 0;
+        int height = hudHeightCustom && params.height > 0 ? params.height : 0;
         hudLayoutPrefs.edit().putInt("x", params.x).putInt("y", params.y)
-                .putInt("width", width).putInt("height", height).apply();
+                .putInt("width", width).putInt("height", height)
+                .putBoolean("height_customized", hudHeightCustom)
+                .putInt("opacity_step", hudAlphaStep)
+                .putBoolean("hud_locked", hudLocked)
+                .putInt("hud_mode", hudMode)
+                .putBoolean("graph_visible", graphVisible)
+                .apply();
     }
 
     private void attachPinchResizeListener(View target) {
@@ -455,15 +641,16 @@ public class SceneOverlayService extends Service {
         final android.view.ScaleGestureDetector detector = new android.view.ScaleGestureDetector(this,
                 new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override public boolean onScale(android.view.ScaleGestureDetector d) {
-                        if (params == null || wm == null || hudView == null) return false;
+                        if (hudLocked || params == null || wm == null || hudView == null) return false;
                         int sw = getResources().getDisplayMetrics().widthPixels;
                         int sh = getResources().getDisplayMetrics().heightPixels;
                         int baseW = params.width > 0 ? params.width : hudView.getWidth();
                         int baseH = params.height > 0 ? params.height : hudView.getHeight();
-                        int minW = dpPx(190), maxW = Math.max(minW, sw - dpPx(24));
-                        int minH = dpPx(64), maxH = Math.max(minH, (int)(sh * 0.65f));
+                        int minW = dpPx(210), maxW = Math.max(minW, sw - dpPx(16));
+                        int minH = dpPx(120), maxH = Math.max(minH, (int) (sh * 0.72f));
                         params.width = Math.max(minW, Math.min(maxW, Math.round(baseW * d.getScaleFactor())));
                         params.height = Math.max(minH, Math.min(maxH, Math.round(baseH * d.getScaleFactor())));
+                        hudHeightCustom = true;
                         clampHudPosition();
                         try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
                         return true;
@@ -472,8 +659,8 @@ public class SceneOverlayService extends Service {
         target.setOnTouchListener(new View.OnTouchListener() {
             private float lastX, lastY;
             @Override public boolean onTouch(View v, MotionEvent event) {
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
                 detector.onTouchEvent(event);
-                if (params == null || wm == null || hudView == null) return false;
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         lastX = event.getRawX(); lastY = event.getRawY();
@@ -483,9 +670,8 @@ public class SceneOverlayService extends Service {
                     case MotionEvent.ACTION_MOVE:
                         if (event.getPointerCount() == 1 && !detector.isInProgress()) {
                             float x = event.getRawX(), y = event.getRawY();
-                            float dx = x - lastX, dy = y - lastY;
-                            params.x += Math.round(dx);
-                            params.y += Math.round(dy);
+                            params.x += Math.round(x - lastX);
+                            params.y += Math.round(y - lastY);
                             clampHudPosition();
                             lastX = x; lastY = y;
                             try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
@@ -494,6 +680,7 @@ public class SceneOverlayService extends Service {
                     case MotionEvent.ACTION_POINTER_UP:
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        clampHudPosition();
                         saveHudLayout();
                         return true;
                 }
@@ -534,47 +721,67 @@ public class SceneOverlayService extends Service {
     }
 
     private void applyHudTheme() {
-        if (tvTitle != null) tvTitle.setText(cleanTheme ? "CLEAN METER" : "SCENE v1.5");
+        if (tvTitle != null) tvTitle.setText(cleanTheme ? "CLEAN PERFORMANCE HUD" : "SCENE PERFORMANCE HUD");
         if (btnThemeRef != null) btnThemeRef.setText(cleanTheme ? "CLASSIC" : "CLEAN");
-        int visibility = cleanTheme ? View.GONE : View.VISIBLE;
-        if (btn60 != null) btn60.setVisibility(visibility);
-        if (btn90 != null) btn90.setVisibility(visibility);
-        if (btn120 != null) btn120.setVisibility(visibility);
-        if (btn500 != null) btn500.setVisibility(visibility);
-        if (btnLockRef != null) btnLockRef.setVisibility(visibility);
-        if (btnRebootRef != null) btnRebootRef.setVisibility(visibility);
-        if (btnShutdownRef != null) btnShutdownRef.setVisibility(visibility);
-        if (btnSilentRef != null) btnSilentRef.setVisibility(visibility);
-        if (btnDndRef != null) btnDndRef.setVisibility(visibility);
-        if (alphaSliderRef != null) alphaSliderRef.setVisibility(visibility);
-        if (btnGraphRef != null) btnGraphRef.setText(cleanTheme ? "GRAPH" : (graphVisible ? "GRAPH ON" : "GRAPH OFF"));
-        if (tvHud != null) tvHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, cleanTheme ? 12f : 10f);
+        if (tvHud != null) tvHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, cleanTheme ? 12f : 10.5f);
+        applyHudModeVisibility();
         applyCardPolish();
     }
 
     private void attachResizeListener(View handle) {
-        handle.setOnTouchListener(new View.OnTouchListener(){ int startW,startH; float sx,sy; public boolean onTouch(View v,MotionEvent e){ if(params==null||wm==null||hudView==null)return false; if(e.getActionMasked()==MotionEvent.ACTION_DOWN){startW=hudView.getWidth();startH=hudView.getHeight();sx=e.getRawX();sy=e.getRawY();return true;} if(e.getActionMasked()==MotionEvent.ACTION_MOVE){int w=Math.max(dpPx(180),startW+Math.round(e.getRawX()-sx));int h=Math.max(dpPx(54),startH+Math.round(e.getRawY()-sy));params.width=w;params.height=h;try{wm.updateViewLayout(hudView,params);}catch(Exception ignored){}return true;}return true;} });
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private int startW, startH; private float sx, sy;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    startW = hudView.getWidth(); startH = hudView.getHeight();
+                    sx = e.getRawX(); sy = e.getRawY(); return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    params.width = startW + Math.round(e.getRawX() - sx);
+                    params.height = startH + Math.round(e.getRawY() - sy);
+                    hudHeightCustom = true;
+                    clampHudSize(); clampHudPosition();
+                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                    return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    saveHudLayout(); return true;
+                }
+                return true;
+            }
+        });
     }
-
 
     private void attachEdgeResizeListener(View handle, final boolean fromLeft) {
         handle.setOnTouchListener(new View.OnTouchListener() {
             private float downX; private int startWidth, startX;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (params == null || wm == null || hudView == null) return false;
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { downX=e.getRawX(); startWidth=Math.max(dpPx(180),hudView.getWidth()); startX=params.x; return true; }
-                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                    int dx=Math.round(e.getRawX()-downX); int maxW=Math.max(dpPx(180),getResources().getDisplayMetrics().widthPixels-24);
-                    int width=fromLeft?startWidth-dx:startWidth+dx; width=Math.max(dpPx(180),Math.min(maxW,width)); params.width=width;
-                    if(fromLeft) params.x=startX+startWidth-width;
-                    clampHudPosition();
-                    try { wm.updateViewLayout(hudView,params); } catch(Exception ignored) {} return true;
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    downX = e.getRawX();
+                    startWidth = Math.max(dpPx(210), hudView.getWidth());
+                    startX = params.x;
+                    return true;
                 }
-                if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){saveHudLayout();return true;}
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    int dx = Math.round(e.getRawX() - downX);
+                    int maxW = Math.max(dpPx(210), getResources().getDisplayMetrics().widthPixels - dpPx(16));
+                    int width = fromLeft ? startWidth - dx : startWidth + dx;
+                    params.width = Math.max(dpPx(210), Math.min(maxW, width));
+                    if (fromLeft) params.x = startX + startWidth - params.width;
+                    clampHudSize(); clampHudPosition();
+                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                    return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    saveHudLayout(); return true;
+                }
                 return true;
             }
         });
     }
+
     private boolean hasNotificationPolicyAccess() {
         if (Build.VERSION.SDK_INT < 23) return true;
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
@@ -596,22 +803,27 @@ public class SceneOverlayService extends Service {
         handle.setOnTouchListener(new View.OnTouchListener() {
             private float downY; private int startHeight, startY;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (params == null || wm == null || hudView == null) return false;
+                if (hudLocked || params == null || wm == null || hudView == null) return false;
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    downY=e.getRawY(); startHeight=Math.max(dpPx(64),hudView.getHeight()); startY=params.y; return true;
-                }
-                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                    int dy=Math.round(e.getRawY()-downY);
-                    int maxH=Math.max(dpPx(64),(int)(getResources().getDisplayMetrics().heightPixels*0.65f));
-                    int height=fromTop?startHeight-dy:startHeight+dy;
-                    height=Math.max(dpPx(64),Math.min(maxH,height));
-                    params.height=height;
-                    if(fromTop) params.y=startY+startHeight-height;
-                    clampHudPosition();
-                    try { wm.updateViewLayout(hudView,params); } catch(Exception ignored) {}
+                    downY = e.getRawY();
+                    startHeight = Math.max(dpPx(120), hudView.getHeight());
+                    startY = params.y;
                     return true;
                 }
-                if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){saveHudLayout();return true;}
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    int dy = Math.round(e.getRawY() - downY);
+                    int maxH = Math.max(dpPx(120), (int) (getResources().getDisplayMetrics().heightPixels * 0.72f));
+                    params.height = Math.max(dpPx(120), Math.min(maxH,
+                            fromTop ? startHeight - dy : startHeight + dy));
+                    hudHeightCustom = true;
+                    if (fromTop) params.y = startY + startHeight - params.height;
+                    clampHudSize(); clampHudPosition();
+                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                    return true;
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    saveHudLayout(); return true;
+                }
                 return true;
             }
         });
@@ -677,52 +889,80 @@ public class SceneOverlayService extends Service {
     private TextView rootBtn(String text, int color) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9f);
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        t.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setMinHeight(dpPx(38));
+        t.setPadding(dpPx(4), dpPx(3), dpPx(4), dpPx(3));
         applyMaterialButton(t);
         return t;
     }
 
     private void ensureRootButtons() {
-        if (btnResizeRef == null) return;
-        if (btnLimitRef == null && btnResizeRef.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup row = (android.view.ViewGroup) btnResizeRef.getParent();
-            int pos = row.indexOfChild(btnResizeRef);
+        if (rowHudRootTools == null) return;
+        if (btnLimitRef == null) {
             btnLimitRef = rootBtn("LIMIT OFF", 0xFF287B48);
-            btnLimitRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
-                chargeLimit = chargeLimit == 0 ? 90 : (chargeLimit == 90 ? 80 : 0);
-            }});
+            btnLimitRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    chargeLimit = chargeLimit == 0 ? 90 : (chargeLimit == 90 ? 80 : 0);
+                    updateRootButtonLabels();
+                }
+            });
             btnStatsRef = rootBtn("RESET STATS", 0xFF8A641B);
-            btnStatsRef.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
-                long now = System.currentTimeMillis();
-                if (now - statsConfirmAt < 5000L) { statsConfirmAt = 0L; resetBatteryStats(); }
-                else { statsConfirmAt = now; uiToast("Ketuk RESET STATS sekali lagi dalam 5 detik untuk konfirmasi"); }
-            }});
-            row.addView(btnLimitRef, Math.min(row.getChildCount(), pos + 1));
-            row.addView(btnStatsRef, Math.min(row.getChildCount(), pos + 2));
+            btnStatsRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    long now = System.currentTimeMillis();
+                    if (now - statsConfirmAt < 5000L) {
+                        statsConfirmAt = 0L;
+                        resetBatteryStats();
+                    } else {
+                        statsConfirmAt = now;
+                        uiToast("Ketuk RESET STATS sekali lagi dalam 5 detik untuk konfirmasi");
+                    }
+                }
+            });
+            rowHudRootTools.addView(btnLimitRef, new android.widget.LinearLayout.LayoutParams(0,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            lp.leftMargin = dpPx(5);
+            rowHudRootTools.addView(btnStatsRef, lp);
         }
-        if (btnLimitRef != null && btnLockRef != null) {
-            btnLimitRef.setText(chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " JEDA" : "") : "LIMIT OFF");
-            int visibility = btnLockRef.getVisibility();
-            btnLimitRef.setVisibility(visibility);
-            btnStatsRef.setVisibility(visibility);
-            applyMaterialButton(btnLimitRef);
-            applyMaterialButton(btnStatsRef);
+        updateRootButtonLabels();
+        rowHudRootTools.setVisibility(hudMode == MODE_FULL ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateRootButtonLabels() {
+        if (btnLimitRef != null) {
+            String label = chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " · HOLD" : "") : "LIMIT OFF";
+            if (!label.contentEquals(btnLimitRef.getText())) {
+                btnLimitRef.setText(label);
+                applyMaterialButton(btnLimitRef);
+            }
         }
     }
 
     private void refreshAudioControls() {
+        lastAudioRefreshMs = System.currentTimeMillis();
         AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
         if(am!=null) {
             silentEnabled=am.getRingerMode()==AudioManager.RINGER_MODE_SILENT;
-            if(btnSilentRef!=null) btnSilentRef.setText(hasNotificationPolicyAccess()?(silentEnabled?"SILENT ON":"SILENT OFF"):"SILENT SETUP");
+            if(btnSilentRef!=null) {
+            btnSilentRef.setText(hasNotificationPolicyAccess()?(silentEnabled?"SILENT ON":"SILENT OFF"):"SILENT SETUP");
+            applyMaterialButton(btnSilentRef);
+        }
         }
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if(nm!=null && Build.VERSION.SDK_INT>=23 && nm.isNotificationPolicyAccessGranted()) {
             dndEnabled=nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL;
-            if(btnDndRef!=null) btnDndRef.setText(dndEnabled?"DND ON":"DND OFF");
-        } else if(btnDndRef!=null) btnDndRef.setText("DND SETUP");
+            if(btnDndRef!=null) {
+                btnDndRef.setText(dndEnabled?"DND ON":"DND OFF");
+                applyMaterialButton(btnDndRef);
+            }
+        } else if(btnDndRef!=null) {
+            btnDndRef.setText("DND SETUP");
+            applyMaterialButton(btnDndRef);
+        }
     }
 
     private void toggleSilentMode() {
@@ -755,8 +995,12 @@ public class SceneOverlayService extends Service {
     }
 
     private void updateGraphVisibility() {
-        if (graphContainer != null) graphContainer.setVisibility(graphVisible && (hudMode == MODE_FULL || hudMode == MODE_MINI) ? View.VISIBLE : View.GONE);
-        if (btnGraphRef != null) btnGraphRef.setText(graphVisible ? "GRAPH ON" : "GRAPH OFF");
+        boolean visible = graphVisible && (hudMode == MODE_FULL || hudMode == MODE_MINI);
+        if (graphContainer != null) graphContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (btnGraphRef != null) {
+            btnGraphRef.setText(graphVisible ? "GRAPH ON" : "GRAPH OFF");
+            applyMaterialButton(btnGraphRef);
+        }
     }
 
     private View.OnClickListener hzListener(final int hz) {
@@ -769,23 +1013,31 @@ public class SceneOverlayService extends Service {
     }
 
     private void updateControlsUi() {
-        styleHz(btn60, currentRefreshHz == 60);
-        styleHz(btn90, currentRefreshHz == 90);
-        styleHz(btn120, currentRefreshHz == 120);
-
-        if (btn500 != null) {
-            if (touch500Enabled) {
-                btn500.setText("480Hz ON");
-                applyMaterialButton(btn500);
-            } else {
-                btn500.setText("480Hz OFF");
-                applyMaterialButton(btn500);
-            }
+        if (currentRefreshHz != renderedRefreshHz) {
+            styleHz(btn60, currentRefreshHz == 60);
+            styleHz(btn90, currentRefreshHz == 90);
+            styleHz(btn120, currentRefreshHz == 120);
+            renderedRefreshHz = currentRefreshHz;
         }
+        String touchStatus = touch500Enabled ? "TOUCH 480Hz"
+                : ("TOUCH " + (lastTouchStatus == null ? "OFF" : lastTouchStatus.replace("touch:", "")));
+        if (btn500 != null && !touchStatus.equals(renderedTouchStatus)) {
+            btn500.setText(touchStatus);
+            applyMaterialButton(btn500);
+            renderedTouchStatus = touchStatus;
+        }
+        if (btnLockRef != null && renderedLockState != hudLocked) {
+            btnLockRef.setText(hudLocked ? "LOCKED · POSITION FIXED" : "UNLOCKED · DRAG ENABLED");
+            applyMaterialButton(btnLockRef);
+            renderedLockState = hudLocked;
+        }
+        // Resize and opacity buttons repaint only from their own click/slider callbacks.
     }
 
     private void styleHz(TextView tv, boolean active) {
         if (tv == null) return;
+        String label = tv == btn60 ? "60 Hz" : (tv == btn90 ? "90 Hz" : "120 Hz");
+        tv.setText(active ? "✓ " + label : label);
         applyMaterialButton(tv);
     }
 
@@ -794,30 +1046,26 @@ public class SceneOverlayService extends Service {
         dragTarget.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downRawX, downRawY;
-            private boolean moved;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (hudView == null || wm == null || params == null) return false;
+                if (hudLocked || hudView == null || wm == null || params == null) return false;
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         startX = params.x; startY = params.y;
                         downRawX = e.getRawX(); downRawY = e.getRawY();
-                        moved = false; return true;
+                        return true;
                     case MotionEvent.ACTION_MOVE:
-                        int dx = Math.round(e.getRawX() - downRawX);
-                        int dy = Math.round(e.getRawY() - downRawY);
-                        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
-                        int sw = getResources().getDisplayMetrics().widthPixels;
-                        int sh = getResources().getDisplayMetrics().heightPixels;
-                        params.x = startX + dx;
-                        params.y = startY + dy;
+                        params.x = startX + Math.round(e.getRawX() - downRawX);
+                        params.y = startY + Math.round(e.getRawY() - downRawY);
                         clampHudPosition();
-                        try { wm.updateViewLayout(hudView, params); } catch (IllegalArgumentException | IllegalStateException ignored) {}
+                        try { wm.updateViewLayout(hudView, params); }
+                        catch (IllegalArgumentException | IllegalStateException ignored) {}
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         saveHudLayout();
                         return true;
-                    default: return false;
+                    default:
+                        return false;
                 }
             }
         });
@@ -1359,14 +1607,33 @@ public class SceneOverlayService extends Service {
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", hudStyle).apply();
         if (hudStyle == 0) {
             if (styleOverlay != null) styleOverlay.hide();
-            if (hudMode == MODE_BUBBLE) showBubble();
-            else if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            if (hudMode == MODE_BUBBLE) {
+                if (hudView != null) hudView.setVisibility(View.GONE);
+                showBubble();
+            } else {
+                removeBubbleSafe();
+                if (hudView != null) hudView.setVisibility(View.VISIBLE);
+                applyHudModeVisibility();
+            }
             return;
         }
         removeBubbleSafe();
         if (hudView != null) hudView.setVisibility(View.GONE);
         if (styleOverlay == null) styleOverlay = new SceneStyleOverlay(this, wm, styleHost);
+        styleOverlay.setLocked(hudLocked);
         styleOverlay.show(hudStyle);
+        if (!styleOverlay.isShowing()) {
+            hudStyle = 0;
+            if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", 0).apply();
+            if (hudMode == MODE_BUBBLE) {
+                if (hudView != null) hudView.setVisibility(View.GONE);
+                showBubble();
+            } else {
+                if (hudView != null) hudView.setVisibility(View.VISIBLE);
+                applyHudModeVisibility();
+            }
+            uiToast("Style HUD tidak dapat dipasang. Kembali ke HUD utama.");
+        }
     }
 
     private void pushStyleSample(HudSample s) {
@@ -1376,32 +1643,24 @@ public class SceneOverlayService extends Service {
     }
 
     private void ensureStyleButton() {
-        if (btnStyleRef != null || btnModeRef == null || !(btnModeRef.getParent() instanceof android.view.ViewGroup)) return;
-        android.view.ViewGroup bar = (android.view.ViewGroup) btnModeRef.getParent();
-        btnStyleRef = new TextView(this);
-        btnStyleRef.setText("STYLE");
-        btnStyleRef.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
-        btnStyleRef.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        btnStyleRef.setTextColor(0xFF7DD3FC);
-        btnStyleRef.setPadding(dpPx(6), dpPx(2), dpPx(6), dpPx(2));
-        btnStyleRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setHudStyle(hudStyle >= 3 ? 0 : hudStyle + 1); }
-        });
-        applyMaterialButton(btnStyleRef);
-        bar.addView(btnStyleRef, Math.max(0, bar.indexOfChild(btnModeRef)));
+        // STYLE is declared in XML so the header layout remains stable.
     }
 
     private void removeOverlaySafe() {
         if (hudView != null && wm != null) {
             try { wm.removeView(hudView); } catch (Exception ignored) {}
-            hudView = null;
         }
+        hudView = null;
     }
 
     @Override
     public void onDestroy() {
         destroyed = true;
         if (styleOverlay != null) styleOverlay.hide();
+        removeBubbleSafe();
+        if (isRecordingSession) {
+            try { stopAndSaveSessionRecord(); } catch (Exception ignored) {}
+        }
         handler.removeCallbacks(pollRunnable);
         final boolean restoreTouch = touch500Enabled && touchModifiedByApp && !cachedTouchNode.isEmpty() && shell != null;
         final String nodeCopy = cachedTouchNode;
@@ -1412,8 +1671,9 @@ public class SceneOverlayService extends Service {
         final boolean heldCopy = limitHeld;
         final String limNode = limitNode, limAllow = limitAllow;
         chargeLimit = 0;
-        shell = null;
-        hudExecutor.shutdownNow();
+        // Keep the shared root-shell reference alive until in-flight telemetry/REC
+        // work has drained from the single-thread worker.
+        hudExecutor.shutdown();
         overlayAttached = false;
         saveHudLayout();
         removeOverlaySafe();
@@ -1422,6 +1682,14 @@ public class SceneOverlayService extends Service {
             Thread cleanup = new Thread(new Runnable() {
                 @Override public void run() {
                     try {
+                        try {
+                            if (!hudExecutor.awaitTermination(10L, java.util.concurrent.TimeUnit.SECONDS)) {
+                                hudExecutor.shutdownNow();
+                            }
+                        } catch (InterruptedException interrupted) {
+                            hudExecutor.shutdownNow();
+                            Thread.currentThread().interrupt();
+                        }
                         if (stopFrameStats) shellRef.exec("dumpsys SurfaceFlinger --timestats -disable 2>/dev/null", 2500L);
                         if (restoreTouch) {
                             String rv = valCopy.isEmpty() ? "0" : cleanPath(valCopy);
@@ -1432,6 +1700,7 @@ public class SceneOverlayService extends Service {
                         }
                     } catch (Exception ignored) {
                     } finally {
+                        if (shell == shellRef) shell = null;
                         try { shellRef.disconnect(); } catch (Exception ignored) {}
                     }
                 }
@@ -1626,53 +1895,31 @@ public class SceneOverlayService extends Service {
 
     private void syncModeButtonLabel() {
         if (btnModeRef == null) return;
-        String lbl = (hudMode == MODE_FULL) ? "MINI"
-                   : (hudMode == MODE_MINI) ? "STRIP"
-                   : (hudMode == MODE_STRIP) ? "BULAT" : "FULL";
-        btnModeRef.setText(lbl);
+        String label = hudMode == MODE_FULL ? "MINI"
+                : hudMode == MODE_MINI ? "STRIP"
+                : hudMode == MODE_STRIP ? "BUBBLE" : "FULL";
+        btnModeRef.setText(label);
     }
 
     private void cycleHudMode() {
         hudMode = (hudMode + 1) % 4;
-        miniMode = (hudMode == MODE_MINI || hudMode == MODE_STRIP);
+        if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_mode", hudMode).apply();
+        miniMode = hudMode == MODE_MINI || hudMode == MODE_STRIP;
         if (hudMode == MODE_BUBBLE) {
             if (hudView != null) hudView.setVisibility(View.GONE);
             showBubble();
         } else {
             removeBubbleSafe();
-            if (hudView != null) {
-                hudView.setVisibility(View.VISIBLE);
-                applyCardPolish();
-                if (params != null && wm != null) {
-                    clampHudPosition();
-                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
-                }
-            }
-            if (tvHud != null) {
-                tvHud.setVisibility(View.VISIBLE);
-                if (hudMode == MODE_STRIP) {
-                    tvHud.setSingleLine(true);
-                    tvHud.setMaxLines(1);
-                    tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                } else if (hudMode == MODE_MINI) {
-                    tvHud.setSingleLine(false);
-                    tvHud.setMaxLines(2);
-                    tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                } else {
-                    tvHud.setSingleLine(false);
-                    tvHud.setMaxLines(7);
-                    tvHud.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                }
-            }
-            ensureVisualWidgets();
-            if (graphContainer != null) {
-                updateGraphVisibility();
-            }
-            if (miniBarView != null) {
-                miniBarView.setVisibility(hudMode == MODE_STRIP ? View.GONE : View.VISIBLE);
+            if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            if (tvHud != null) tvHud.setVisibility(View.VISIBLE);
+            applyHudModeVisibility();
+            if (hudView != null && params != null && wm != null) {
+                clampHudPosition();
+                try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
             }
         }
         syncModeButtonLabel();
+        saveHudLayout();
         handler.removeCallbacks(pollRunnable);
         handler.post(pollRunnable);
     }
@@ -1749,8 +1996,9 @@ public class SceneOverlayService extends Service {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         bubbleParams = new WindowManager.LayoutParams(sz, sz, params.type, params.flags, params.format);
         bubbleParams.gravity = params.gravity;
-        bubbleParams.x = params.x;
-        bubbleParams.y = params.y;
+        bubbleParams.x = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("bubble_x", params.x) : params.x;
+        bubbleParams.y = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("bubble_y", params.y) : params.y;
+        clampBubblePosition();
         bubbleView.setOnTouchListener(new View.OnTouchListener() {
             private int sx, sy; private float dx0, dy0; private boolean mv;
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -1760,11 +2008,13 @@ public class SceneOverlayService extends Service {
                         sx = bubbleParams.x; sy = bubbleParams.y;
                         dx0 = e.getRawX(); dy0 = e.getRawY(); mv = false; return true;
                     case MotionEvent.ACTION_MOVE:
+                        if (hudLocked) return true;
                         int dx = Math.round(e.getRawX() - dx0);
                         int dy = Math.round(e.getRawY() - dy0);
                         if (Math.abs(dx) > 10 || Math.abs(dy) > 10) mv = true;
                         bubbleParams.x = Math.max(0, sx + dx);
                         bubbleParams.y = Math.max(0, sy + dy);
+                        clampBubblePosition();
                         try { wm.updateViewLayout(bubbleView, bubbleParams); } catch (Exception ignored) {}
                         return true;
                     case MotionEvent.ACTION_UP:
@@ -1773,13 +2023,36 @@ public class SceneOverlayService extends Service {
                         int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpPx(62);
                         bubbleParams.x = (bubbleParams.x + bw / 2 < sw / 2) ? 12 : Math.max(12, sw - bw - 12);
                         if (params != null) { params.x = bubbleParams.x; params.y = bubbleParams.y; }
+                        if (hudLayoutPrefs != null) hudLayoutPrefs.edit()
+                                .putInt("bubble_x", bubbleParams.x).putInt("bubble_y", bubbleParams.y).apply();
                         try { wm.updateViewLayout(bubbleView, bubbleParams); } catch (Exception ignored) {}
                         return true;
                     default: return false;
                 }
             }
         });
-        try { wm.addView(bubbleView, bubbleParams); } catch (Exception ignored) { removeBubbleSafe(); }
+        try {
+            if (wm == null) throw new IllegalStateException("WindowManager unavailable");
+            wm.addView(bubbleView, bubbleParams);
+        } catch (Exception bubbleError) {
+            removeBubbleSafe();
+            hudMode = MODE_FULL;
+            if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_mode", MODE_FULL).apply();
+            if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            applyHudModeVisibility();
+            syncModeButtonLabel();
+            uiToast("Bubble HUD tidak didukung saat ini. Kembali ke FULL.");
+        }
+    }
+
+    private void clampBubblePosition() {
+        if (bubbleParams == null || bubbleView == null) return;
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int width = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpPx(62);
+        int height = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpPx(62);
+        bubbleParams.x = Math.max(0, Math.min(Math.max(0, sw - width), bubbleParams.x));
+        bubbleParams.y = Math.max(0, Math.min(Math.max(0, sh - height), bubbleParams.y));
     }
 
     private void updateBubbleUi(HudSample s) {
@@ -1795,7 +2068,11 @@ public class SceneOverlayService extends Service {
         if (bubbleView != null && wm != null) {
             try { wm.removeView(bubbleView); } catch (Exception ignored) {}
         }
-        bubbleView = null; tvBubbleFps = null; tvBubbleSub = null; bubbleBg = null; bubbleParams = null;
+        bubbleView = null;
+        tvBubbleFps = null;
+        tvBubbleSub = null;
+        bubbleBg = null;
+        bubbleParams = null;
     }
 
     private void recordHist(double cpu, double gpu, double watt) {
@@ -1951,13 +2228,17 @@ public class SceneOverlayService extends Service {
 
     private void applyCardPolish() {
         if (hudView == null) return;
+        int alpha = Math.round(hudAlpha * 255f);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                 new int[]{0xF52B3548, 0xF51E293B, 0xF5263449});
-        int rad = cleanTheme ? dpPx(18) : ((hudMode == MODE_STRIP) ? dpPx(16) : dpPx(13));
-        bg.setCornerRadius(rad);
+        int radius = cleanTheme ? dpPx(18) : (hudMode == MODE_STRIP ? dpPx(16) : dpPx(13));
+        bg.setCornerRadius(radius);
         bg.setStroke(dpPx(1), materialOutline);
+        bg.setAlpha(alpha);
         hudView.setBackground(bg);
+        // Opacity affects surfaces, not labels and telemetry text.
+        hudView.setAlpha(1.0f);
         if (tvTitle != null) {
             tvTitle.setTextColor(materialPrimary);
             tvTitle.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
@@ -1966,6 +2247,7 @@ public class SceneOverlayService extends Service {
             titleBg.setColor(materialContainer);
             titleBg.setCornerRadius(dpPx(8));
             titleBg.setStroke(dpPx(1), materialOutline);
+            titleBg.setAlpha(alpha);
             tvTitle.setBackground(titleBg);
             tvTitle.setPadding(dpPx(9), dpPx(5), dpPx(9), dpPx(5));
         }
@@ -1974,6 +2256,7 @@ public class SceneOverlayService extends Service {
             bodyBg.setColor(materialContainer);
             bodyBg.setCornerRadius(dpPx(12));
             bodyBg.setStroke(dpPx(1), materialOutline);
+            bodyBg.setAlpha(alpha);
             tvHud.setBackground(bodyBg);
             tvHud.setPadding(dpPx(10), dpPx(8), dpPx(10), dpPx(8));
             tvHud.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
@@ -1982,8 +2265,11 @@ public class SceneOverlayService extends Service {
             tvHud.setLineSpacing(dpPx(3), 1.04f);
         }
         applyMaterialControls();
-        hudView.setScaleX(hudScale); hudView.setScaleY(hudScale); hudView.setAlpha(hudAlpha);
-        if (btnAlphaRef != null) btnAlphaRef.setText(String.format(Locale.US, "ALPHA %.0f%%", hudAlpha * 100f));
+        hudView.setScaleX(hudScale);
+        hudView.setScaleY(hudScale);
+        if (txtHudAlphaValue != null) txtHudAlphaValue.setText((hudAlphaStep * 10) + "%");
+        if (btnAlphaRef != null && (rowHudAlphaSettings == null || rowHudAlphaSettings.getVisibility() != View.VISIBLE))
+            btnAlphaRef.setText((hudAlphaStep * 10) + "%");
         if (android.os.Build.VERSION.SDK_INT >= 21) hudView.setElevation(dpPx(8));
     }
 
@@ -2007,10 +2293,21 @@ public class SceneOverlayService extends Service {
                 || id == R.id.btn_hud_90 || id == R.id.btn_hud_120) {
             bg = 0xFF153A55; fg = 0xFFB8E6FF; stroke = 0xFF39769A;
         } else if (id == R.id.btn_hud_theme || id == R.id.btn_hud_mini
-                || tv == btnStyleRef) {
+                || id == R.id.btn_hud_style || tv == btnStyleRef) {
             bg = 0xFF382B52; fg = 0xFFE0C7FF; stroke = 0xFF8062B5;
         } else if (id == R.id.btn_hud_resize || id == R.id.btn_hud_alpha) {
             bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096;
+        }
+
+        // Recording and telemetry controls use stateful semantic surfaces.
+        if (tv == btnRecRef) {
+            if (isRecordingSession) {
+                bg = 0xFF4A2028; fg = 0xFFFFB4AB; stroke = 0xFFB85C68;
+            } else {
+                bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666;
+            }
+        } else if (tv == btnGraphRef && graphVisible) {
+            bg = 0xFF153A55; fg = 0xFFB8E6FF; stroke = 0xFF39769A;
         }
 
         // Dynamic controls show their actual state, not just their function.
@@ -2038,6 +2335,7 @@ public class SceneOverlayService extends Service {
         button.setColor(bg);
         button.setCornerRadius(dpPx(7));
         button.setStroke(dpPx(1), stroke);
+        button.setAlpha(Math.round(hudAlpha * 255f));
         tv.setBackground(button);
         tv.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
         tv.setTextColor(fg);
@@ -2048,9 +2346,10 @@ public class SceneOverlayService extends Service {
         if (hudView == null) return;
         int[] ids = { R.id.btn_hud_60, R.id.btn_hud_90, R.id.btn_hud_120, R.id.btn_hud_500hz,
                 R.id.btn_hud_mini, R.id.btn_hud_theme, R.id.btn_hud_close, R.id.btn_hud_graph,
-                R.id.btn_hud_resize, R.id.btn_hud_alpha, R.id.btn_hud_lock, R.id.btn_hud_reboot,
-                R.id.btn_hud_shutdown, R.id.btn_hud_silent, R.id.btn_hud_dnd, R.id.hud_resize_left,
-                R.id.hud_resize_right, R.id.hud_resize_top, R.id.hud_resize_bottom };
+                R.id.btn_hud_rec, R.id.btn_hud_style, R.id.btn_hud_resize, R.id.btn_hud_alpha,
+                R.id.btn_hud_lock, R.id.btn_hud_reboot, R.id.btn_hud_shutdown, R.id.btn_hud_silent,
+                R.id.btn_hud_dnd, R.id.hud_resize_left, R.id.hud_resize_right,
+                R.id.hud_resize_top, R.id.hud_resize_bottom };
         for (int id : ids) {
             View v = hudView.findViewById(id);
             if (v instanceof TextView) applyMaterialButton((TextView) v);
@@ -2118,15 +2417,29 @@ public class SceneOverlayService extends Service {
         }
     }
 
+    private void updateRecordButtonUi() {
+        if (btnRecRef == null) return;
+        btnRecRef.setText(isRecordingSession ? "■ STOP" : "● REC");
+        btnRecRef.setTextColor(isRecordingSession ? 0xFFFF7185 : 0xFF86EFAC);
+        applyMaterialButton(btnRecRef);
+    }
+
     private void toggleSessionRecord() {
-        if (isRecordingSession) { stopAndSaveSessionRecord(); return; }
+        if (isRecordingSession) {
+            stopAndSaveSessionRecord();
+            updateRecordButtonUi();
+            return;
+        }
         isRecordingSession = true;
-        recStartMs = System.currentTimeMillis(); recLastSampleMs = recStartMs;
+        recStartMs = System.currentTimeMillis();
+        recLastSampleMs = recStartMs;
         recPrimaryPkg = shortPkg(lastPkg);
-        recTotalMahUsed = 0; recTotalWhUsed = 0; recStartTempC = 0; recMaxTempC = 0;
-        recSumCpu = 0; recSumGpu = 0; recSumWatt = 0; recMaxCpu = 0; recMaxGpu = 0; recMaxWatt = 0; recStartSoc = 0;
+        recTotalMahUsed = 0; recTotalWhUsed = 0;
+        recStartTempC = 0; recMaxTempC = 0;
+        recSumCpu = 0; recSumGpu = 0; recSumWatt = 0;
+        recMaxCpu = 0; recMaxGpu = 0; recMaxWatt = 0; recStartSoc = 0;
         synchronized (recPoints) { recPoints.clear(); }
-        if (btnRecRef != null) { btnRecRef.setText("■ STOP"); btnRecRef.setTextColor(0xFFFB7185); }
+        updateRecordButtonUi();
         android.widget.Toast.makeText(this, "REC dimulai: " + recPrimaryPkg, android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -2155,7 +2468,7 @@ public class SceneOverlayService extends Service {
 
     private void stopAndSaveSessionRecord() {
         isRecordingSession = false;
-        if (btnRecRef != null) { btnRecRef.setText("● REC"); btnRecRef.setTextColor(0xFF4ADE80); }
+        updateRecordButtonUi();
         final java.util.List<RecPoint> snap;
         synchronized (recPoints) { snap = new java.util.ArrayList<>(recPoints); }
         if (snap.isEmpty()) {
@@ -2163,6 +2476,7 @@ public class SceneOverlayService extends Service {
             return;
         }
         final String pkgSafe = (recPrimaryPkg == null || recPrimaryPkg.isEmpty()) ? "app" : recPrimaryPkg.replaceAll("[^a-zA-Z0-9._-]", "_");
+        final RootShell sessionShell = shell;
         final long startMs = recStartMs, endMs = System.currentTimeMillis();
         final double totalMah = recTotalMahUsed, totalWh = recTotalWhUsed, tStart = recStartTempC, tMax = recMaxTempC;
         final double sCpu = recSumCpu, sGpu = recSumGpu, sWatt = recSumWatt, mCpu = recMaxCpu, mGpu = recMaxGpu, mWatt = recMaxWatt;
@@ -2233,7 +2547,7 @@ public class SceneOverlayService extends Service {
                     java.io.File th = new java.io.File(getCacheDir(), base + ".html"), tc = new java.io.File(getCacheDir(), base + ".csv"), tt = new java.io.File(getCacheDir(), base + ".txt");
                     writeUtf8File(th, h.toString()); writeUtf8File(tc, csv.toString()); writeUtf8File(tt, txt.toString());
                     String cmd = "mkdir -p '" + dir + "' && cp -f '" + th.getAbsolutePath() + "' '" + dir + "/" + base + ".html' && cp -f '" + tc.getAbsolutePath() + "' '" + dir + "/" + base + ".csv' && cp -f '" + tt.getAbsolutePath() + "' '" + dir + "/" + base + ".txt' && chmod 0664 '" + dir + "/" + base + ".html' '" + dir + "/" + base + ".csv' '" + dir + "/" + base + ".txt' && test -s '" + dir + "/" + base + ".html' && test -s '" + dir + "/" + base + ".csv' && test -s '" + dir + "/" + base + ".txt' && echo BH_SAVE_OK || echo BH_SAVE_FAIL";
-                    String saveResult = shell == null ? "BH_SAVE_FAIL" : shell.exec(cmd, 10000L);
+                    String saveResult = sessionShell == null ? "BH_SAVE_FAIL" : sessionShell.exec(cmd, 10000L);
                     final String out = dir + "/" + base;
                     final boolean saved = saveResult != null && saveResult.contains("BH_SAVE_OK") && !saveResult.contains("__ERR__");
                     handler.post(new Runnable() { @Override public void run() { android.widget.Toast.makeText(SceneOverlayService.this, saved ? "Tersimpan HTML/TXT/CSV: " + out : "Gagal menyimpan laporan. Periksa akses root/storage.", android.widget.Toast.LENGTH_LONG).show(); } });
