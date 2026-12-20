@@ -281,6 +281,12 @@ public class MainActivity extends Activity {
         logManager = new LogManager(this, shell);
         worker = Executors.newSingleThreadExecutor();
         benchmarkWorker = Executors.newSingleThreadExecutor();
+        ShizukuIntegration.register(this, new Runnable() {
+            @Override public void run() {
+                sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
+            }
+        });
+        BatteryAlarmReceiver.ensureScheduled(this);
 
         webView = createDashboardWebView();
         setContentView(webView);
@@ -468,6 +474,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         alive = false;
+        ShizukuIntegration.unregister(this);
         try {
             unregisterReceiver(screenReceiver);
         } catch (Exception ignored) {
@@ -490,6 +497,103 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface
+        public void getShizukuStatus() {
+            sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
+        }
+
+        @JavascriptInterface
+        public void requestShizukuPermission() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    String result = ShizukuIntegration.requestPermission();
+                    showToast("Shizuku: " + result);
+                    sendToJs("onShizukuStatus", ShizukuIntegration.status(MainActivity.this).toString());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void runShizukuDiagnostics() {
+            benchmarkWorker.execute(new Runnable() {
+                @Override public void run() {
+                    sendToJs("onShizukuDiagnostics", ShizukuIntegration.runDiagnostics());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openShizukuDownload() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"));
+                        startActivity(intent);
+                    } catch (Exception error) {
+                        showToast("Browser tidak tersedia untuk membuka halaman Shizuku.");
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void scanDualCells() {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    sendToJs("onDualCellScan", DualCellCalibrator.inspect(MainActivity.this, shell));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveDualCellCalibration(final double cell1Mv, final double cell2Mv) {
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    sendToJs("onDualCellCalibration", DualCellCalibrator.calibrate(
+                            MainActivity.this, shell, cell1Mv, cell2Mv));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void getBatteryAlarmStatus() {
+            sendToJs("onBatteryAlarmStatus", BatteryAlarmReceiver.status(MainActivity.this).toString());
+        }
+
+        @JavascriptInterface
+        public void configureBatteryAlarms(final boolean enabled, final int low, final int high, final int temp) {
+            JSONObject status = BatteryAlarmReceiver.configure(MainActivity.this, enabled, low, high, temp);
+            sendToJs("onBatteryAlarmStatus", status.toString());
+            if (enabled && Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        requestPermissions(
+                                new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5307);
+                    }
+                });
+            }
+        }
+
+        @JavascriptInterface
+        public void captureDeepSleepBaseline() {
+            benchmarkWorker.execute(new Runnable() {
+                @Override public void run() {
+                    sendToJs("onDeepSleepCapture", DeepSleepAnalyzer.captureBaseline(MainActivity.this, shell));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void analyzeDeepSleep() {
+            benchmarkWorker.execute(new Runnable() {
+                @Override public void run() {
+                    sendToJs("onDeepSleepAnalysis", DeepSleepAnalyzer.analyze(MainActivity.this, shell));
+                }
+            });
+        }
+
         @JavascriptInterface
         public void requestRoot() {
             connectRootAsync();
@@ -769,6 +873,17 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 5307) {
+            sendToJs("onBatteryAlarmStatus", BatteryAlarmReceiver.status(this).toString());
+            showToast(grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ? "Izin notifikasi Battery Guard aktif."
+                    : "Izin notifikasi belum diberikan; alarm terjadwal tidak dapat menampilkan peringatan.");
         }
     }
 
