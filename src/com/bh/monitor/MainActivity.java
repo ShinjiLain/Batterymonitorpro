@@ -651,6 +651,14 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface public void openPulseHud() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    startActivity(new Intent(MainActivity.this, PulseHudPermissionActivity.class));
+                }
+            });
+        }
+
         @JavascriptInterface public void studioScan() { runStudio("scan", "", ""); }
         @JavascriptInterface public void studioApply(String id, String value) { runStudio("apply", id, value); }
         @JavascriptInterface public void studioRestore(String id) { runStudio("restore", id, ""); }

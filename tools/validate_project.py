@@ -359,3 +359,25 @@ if len(refresh_icons) != 3:
 for relative in ("src/com/bh/monitor/PerformanceControls.java", "src/com/bh/monitor/PerformancePolicy.java", "tests/PerformancePolicyTest.java"):
     if not (ROOT / relative).is_file():
         fail(f"Performance control file missing: {relative}")
+
+# The independent Pulse HUD must coexist with the original Scene HUD and tile.
+for service_name in (".HudQuickSettingsTile", ".PulseHudTile", ".PulseHudService"):
+    if not any(s.get(ANDROID + "name") == service_name for s in manifest.findall("./application/service")):
+        fail(f"HUD service missing: {service_name}")
+pulse_tile = next(s for s in manifest.findall("./application/service")
+                  if s.get(ANDROID + "name") == ".PulseHudTile")
+if pulse_tile.get(ANDROID + "icon") != "@drawable/ic_pulse_hud":
+    fail("Pulse HUD tile icon missing")
+for relative in (
+    "res/drawable/ic_pulse_hud.xml",
+    "src/com/bh/monitor/PulseHudService.java",
+    "src/com/bh/monitor/PulseHudTile.java",
+    "src/com/bh/monitor/PulseHudView.java",
+    "src/com/bh/monitor/PulseHudPermissionActivity.java",
+    "src/com/bh/monitor/PulseTelemetry.java",
+    "src/com/bh/monitor/PulseMetrics.java",
+    "tests/PulseMetricsTest.java",
+    "docs/pulse-mini-hud.md",
+):
+    if not (ROOT / relative).is_file():
+        fail(f"Pulse HUD file missing: {relative}")

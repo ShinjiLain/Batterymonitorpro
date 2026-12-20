@@ -143,5 +143,27 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started persistent floating HUD showing battery and device performance telemetry with quick display controls while another app is in use." />
         </service>
+
+        <activity android:name=".PulseHudPermissionActivity" android:exported="false"
+            android:excludeFromRecents="true" />
+
+        <service
+            android:name=".PulseHudTile"
+            android:label="@string/tile_pulse_hud"
+            android:icon="@drawable/ic_pulse_hud"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".PulseHudService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started floating performance and battery overlay." />
+        </service>
     </application>
 </manifest>

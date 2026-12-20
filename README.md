@@ -1,3 +1,7 @@
+## Pulse Mini HUD
+
+Tambahkan tile **Pulse Mini HUD** di Pusat Kontrol untuk mengaktifkan overlay baru. HUD lama tetap tersedia. Lihat [panduan Pulse Mini HUD](docs/pulse-mini-hud.md).
+
 ## Root Studio
 
 Analisis root kini dikelompokkan pada Home, Live, dan Power. Panel menyediakan 20 jenis kontrol baca/tulis dengan pembacaan ulang dan pemulihan. Lihat [panduan Root Studio](docs/root-studio.md).
