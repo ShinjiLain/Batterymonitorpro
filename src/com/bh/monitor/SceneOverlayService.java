@@ -579,7 +579,7 @@ public class SceneOverlayService extends Service {
         setVisible(labelHudPower, full);
         setVisible(rowHudRootTools, full && rowHudRootTools != null && rowHudRootTools.getChildCount() > 0);
         if (rowHudAlphaSettings != null && strip) rowHudAlphaSettings.setVisibility(View.GONE);
-        if (rowHudResizeHandles != null && (strip || mini || hudLocked)) rowHudResizeHandles.setVisibility(View.GONE);
+        if (rowHudResizeHandles != null && (strip || hudLocked)) rowHudResizeHandles.setVisibility(View.GONE);
         if (tvHud != null) {
             tvHud.setSingleLine(strip);
             tvHud.setMaxLines(strip ? 1 : (mini ? 2 : 7));
@@ -823,29 +823,53 @@ public class SceneOverlayService extends Service {
     }
 
     private void attachVerticalResizeListener(View handle, final boolean fromTop) {
+        if (handle == null) return;
+        handle.setClickable(true);
+        handle.setFocusable(true);
         handle.setOnTouchListener(new View.OnTouchListener() {
-            private float downY; private int startHeight, startY;
+            private float downY;
+            private int startHeight, startY, fixedBottom;
+
             @Override public boolean onTouch(View v, MotionEvent e) {
                 if (hudLocked || params == null || wm == null || hudView == null) return false;
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    downY = e.getRawY();
-                    startHeight = Math.max(dpPx(120), hudView.getHeight());
-                    startY = params.y;
-                    return true;
-                }
-                if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                    int dy = Math.round(e.getRawY() - downY);
-                    int maxH = Math.max(dpPx(120), (int) (getResources().getDisplayMetrics().heightPixels * 0.72f));
-                    params.height = Math.max(dpPx(120), Math.min(maxH,
-                            fromTop ? startHeight - dy : startHeight + dy));
-                    hudHeightCustom = true;
-                    if (fromTop) params.y = startY + startHeight - params.height;
-                    clampHudSize(); clampHudPosition();
-                    try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
-                    return true;
-                }
-                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                    saveHudLayout(); return true;
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downY = e.getRawY();
+                        startHeight = Math.max(dpPx(120),
+                                params.height > 0 ? params.height : hudView.getHeight());
+                        startY = params.y;
+                        fixedBottom = startY + startHeight;
+                        v.setPressed(true);
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE:
+                        int dy = Math.round(e.getRawY() - downY);
+                        int minH = dpPx(120);
+                        int screenH = getResources().getDisplayMetrics().heightPixels;
+                        int maxGlobal = Math.max(minH, (int) (screenH * 0.72f));
+                        // Keep the opposite edge anchored while resizing.
+                        int available = fromTop
+                                ? fixedBottom - dpPx(8)
+                                : screenH - startY - dpPx(8);
+                        int maxH = Math.max(minH, Math.min(maxGlobal, available));
+                        int targetH = fromTop ? startHeight - dy : startHeight + dy;
+                        int nextH = Math.max(minH, Math.min(maxH, targetH));
+
+                        params.height = nextH;
+                        if (fromTop) params.y = Math.max(0, fixedBottom - nextH);
+                        hudHeightCustom = true;
+                        try {
+                            wm.updateViewLayout(hudView, params);
+                        } catch (Exception ex) {
+                            android.util.Log.w("SceneOverlayService", "Vertical HUD resize failed", ex);
+                        }
+                        return true;
+
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setPressed(false);
+                        saveHudLayout();
+                        return true;
                 }
                 return true;
             }
