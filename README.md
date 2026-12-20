@@ -6,7 +6,7 @@
 * **Deep Sleep / Wakeup Analyzer:** menyimpan baseline dan menghitung delta wakeup source, menampilkan ringkasan partial wakelock dan status Device Idle bila tersedia. Counter wakeup menunjukkan aktivitas suspend blocker, bukan konsumsi mAh atau atribusi energi per aplikasi yang presisi. Analisis perlu root dan sebaiknya dilakukan dalam boot yang sama.
 * **Home-screen battery widget:** widget ringkas untuk SOC, status pengisian, suhu, dan tegangan dari BatteryManager; diperbarui oleh launcher, alarm pembaruan periodik, serta event charger. Ketuk widget untuk membuka aplikasi.
 
-Shizuku memerlukan aplikasi Shizuku atau modul Sui aktif dan izin pengguna. API yang digunakan dipin ke 13.1.5 dan diunduh saat build dari Maven Central. Alarm background menggunakan penjadwalan inexact agar tidak meminta akses exact-alarm yang tidak dibutuhkan. Semua fitur tetap capability-aware: sensor, izin, dan data yang tidak tersedia ditampilkan sebagai tidak tersedia.
+Shizuku memerlukan aplikasi Shizuku atau modul Sui aktif dan izin pengguna. API yang digunakan dipin ke 13.1.5 dan diunduh saat build; pemberitahuan lisensi MIT upstream disertakan di assets/licenses/SHIZUKU-API-MIT.txt. Alarm background menggunakan penjadwalan inexact agar tidak meminta akses exact-alarm yang tidak dibutuhkan. Semua fitur tetap capability-aware: sensor, izin, dan data yang tidak tersedia ditampilkan sebagai tidak tersedia.
 
 Validasi CI mencakup metadata, XML/resource, JavaScript dashboard, kompilasi Java/Dex, dan APK signing. Pengujian perangkat fisik tetap diperlukan untuk variasi kernel/OEM, izin Shizuku, keterlambatan alarm, dan tampilan widget.
 
