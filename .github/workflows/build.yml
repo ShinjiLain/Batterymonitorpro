@@ -8,9 +8,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: bmp-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -20,6 +25,35 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Prepare persistent signing key (optional)
+        env:
+          BMP_KEYSTORE_BASE64: ${{ secrets.BMP_KEYSTORE_BASE64 }}
+          BMP_KEYSTORE_PASSWORD: ${{ secrets.BMP_KEYSTORE_PASSWORD }}
+          BMP_KEY_ALIAS: ${{ secrets.BMP_KEY_ALIAS }}
+          BMP_KEY_PASSWORD: ${{ secrets.BMP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BMP_KEYSTORE_BASE64" && -z "$BMP_KEYSTORE_PASSWORD" && -z "$BMP_KEY_ALIAS" && -z "$BMP_KEY_PASSWORD" ]]; then
+            echo "::warning::Persistent signing secrets are not configured. This run will use a temporary debug keystore; future APKs may not update this installation in place."
+            exit 0
+          fi
+          for value in "$BMP_KEYSTORE_BASE64" "$BMP_KEYSTORE_PASSWORD" "$BMP_KEY_ALIAS" "$BMP_KEY_PASSWORD"; do
+            if [[ -z "$value" ]]; then
+              echo "::error::Configure all four BMP_KEYSTORE_BASE64, BMP_KEYSTORE_PASSWORD, BMP_KEY_ALIAS, and BMP_KEY_PASSWORD repository secrets together."
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="$RUNNER_TEMP/bmp-release.jks"
+          printf '%s' "$BMP_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$BMP_KEYSTORE_PASSWORD" -alias "$BMP_KEY_ALIAS" >/dev/null
+          {
+            echo "BMP_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "BMP_KEYSTORE_PASSWORD=$BMP_KEYSTORE_PASSWORD"
+            echo "BMP_KEY_ALIAS=$BMP_KEY_ALIAS"
+            echo "BMP_KEY_PASSWORD=$BMP_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Build and Sign APK (Android SDK)
         run: |

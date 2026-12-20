@@ -1,0 +1,16 @@
+# Android build output
+/build/
+*.apk
+*.aab
+
+# Local signing material (never commit private keys)
+/bh_debug.jks
+*.jks
+*.keystore
+
+# Local Android SDK configuration
+/local.properties
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
