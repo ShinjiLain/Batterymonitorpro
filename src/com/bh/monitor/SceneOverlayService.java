@@ -151,7 +151,7 @@ public class SceneOverlayService extends Service {
         @Override public void onNext() { setHudStyle(hudStyle % 3 + 1); }
         @Override public void onClassic() { setHudStyle(0); }
     };
-    private android.widget.TextView btnCloseRef, btnGraphRef, btnAlphaRef, btnResizeRef, btnLockRef;
+    private android.widget.TextView btnCloseRef, btnGraphRef, btnAlphaRef, btnResizeRef, btnLockRef, btnResetSizeRef;
     private android.widget.TextView btnRebootRef, btnShutdownRef, btnSilentRef, btnDndRef;
     private android.widget.SeekBar alphaSliderRef;
     private android.widget.LinearLayout rowHudAlphaSettings, rowHudDisplay, rowHudActions;
@@ -373,6 +373,24 @@ public class SceneOverlayService extends Service {
             if (savedWidth > 0) params.width = savedWidth;
             if (hudHeightCustom && savedHeight > 0) params.height = savedHeight;
         }
+        // Mini HUD always starts from the safe XML size and a reachable position.
+        // This also recovers a Mini HUD that was accidentally resized off-screen.
+        if (hudMode == MODE_MINI) {
+            params.width = WindowManager.LayoutParams.WRAP_CONTENT;
+            params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            params.x = dpPx(24);
+            params.y = dpPx(140);
+            hudHeightCustom = false;
+            if (hudLayoutPrefs != null) {
+                hudLayoutPrefs.edit()
+                        .putInt("width", 0)
+                        .putInt("height", 0)
+                        .putBoolean("height_customized", false)
+                        .putInt("x", params.x)
+                        .putInt("y", params.y)
+                        .apply();
+            }
+        }
 
         attachDragListener(root.findViewById(R.id.tv_hud_title));
         attachPinchResizeListener(root.findViewById(R.id.tv_hud_body));
@@ -414,6 +432,7 @@ public class SceneOverlayService extends Service {
         btnStyleRef = root.findViewById(R.id.btn_hud_style);
         btnAlphaRef = root.findViewById(R.id.btn_hud_alpha);
         btnResizeRef = root.findViewById(R.id.btn_hud_resize);
+        btnResetSizeRef = root.findViewById(R.id.btn_hud_reset_size);
         btnLockRef = root.findViewById(R.id.btn_hud_lock);
         btnRebootRef = root.findViewById(R.id.btn_hud_reboot);
         btnShutdownRef = root.findViewById(R.id.btn_hud_shutdown);
@@ -455,7 +474,9 @@ public class SceneOverlayService extends Service {
         describeControl(btnStyleRef, "Ganti gaya visual HUD");
         describeControl(btnAlphaRef, "Atur transparansi HUD");
         describeControl(btnResizeRef, "Tampilkan atau sembunyikan pengendali ukuran HUD");
+        describeControl(btnResetSizeRef, "Kembalikan ukuran dan posisi HUD ke ukuran standar");
         describeControl(btnLockRef, "Kunci atau buka kunci posisi HUD");
+        describeControl(btnModeRef, "Ganti mode HUD. Tekan dan tahan untuk reset ukuran Mini HUD");
         describeControl(btnRebootRef, "Reboot perangkat, konfirmasi dengan ketukan kedua");
         describeControl(btnShutdownRef, "Matikan perangkat, konfirmasi dengan ketukan kedua");
         describeControl(btnSilentRef, "Aktifkan atau nonaktifkan mode senyap");
@@ -468,8 +489,19 @@ public class SceneOverlayService extends Service {
         if (btn500 != null) btn500.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { applyTouchSampling500(!touch500Enabled); }
         });
-        if (btnModeRef != null) btnModeRef.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { cycleHudMode(); }
+        if (btnModeRef != null) {
+            btnModeRef.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { cycleHudMode(); }
+            });
+            btnModeRef.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override public boolean onLongClick(View v) {
+                    resetHudSizeToDefault(true);
+                    return true;
+                }
+            });
+        }
+        if (btnResetSizeRef != null) btnResetSizeRef.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { resetHudSizeToDefault(true); }
         });
         if (btnThemeRef != null) btnThemeRef.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -793,6 +825,47 @@ public class SceneOverlayService extends Service {
                 .putInt("hud_mode", hudMode)
                 .putBoolean("graph_visible", graphVisible)
                 .apply();
+    }
+
+    /**
+     * Emergency recovery path for accidental or inaccessible HUD resizing.
+     * It is intentionally independent of the resize handles and lock state.
+     * WRAP_CONTENT restores the dimensions declared by scene_hud_overlay.xml.
+     */
+    private void resetHudSizeToDefault(boolean notifyUser) {
+        if (params == null || hudView == null || wm == null) return;
+
+        if (rowHudResizeHandles != null) rowHudResizeHandles.setVisibility(View.GONE);
+        resizePanelExtraHeight = 0;
+        params.width = WindowManager.LayoutParams.WRAP_CONTENT;
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        params.x = dpPx(24);
+        params.y = dpPx(140);
+        hudHeightCustom = false;
+
+        if (btnResizeRef != null) {
+            btnResizeRef.setText("RESIZE");
+            applyMaterialButton(btnResizeRef);
+        }
+        // Persist the recovery before updating WindowManager. If an OEM rejects
+        // the live relayout, the next HUD start still loads the safe defaults.
+        saveHudLayout();
+        try {
+            wm.updateViewLayout(hudView, params);
+        } catch (Exception ex) {
+            android.util.Log.w("SceneOverlayService", "HUD size reset relayout failed", ex);
+            if (notifyUser) uiToast("Ukuran standar tersimpan. Tutup lalu buka HUD lagi untuk memulihkan tampilan.");
+            return;
+        }
+        hudView.post(new Runnable() {
+            @Override public void run() {
+                if (hudView == null || params == null || wm == null) return;
+                clampHudPosition();
+                try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
+                saveHudLayout();
+            }
+        });
+        if (notifyUser) uiToast("Ukuran Mini HUD dikembalikan ke standar.");
     }
 
     private void attachPinchResizeListener(View target) {
@@ -2321,6 +2394,7 @@ public class SceneOverlayService extends Service {
         hudMode = (hudMode + 1) % 4;
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_mode", hudMode).apply();
         miniMode = hudMode == MODE_MINI || hudMode == MODE_STRIP;
+        if (hudMode == MODE_MINI) resetHudSizeToDefault(false);
         if (hudMode == MODE_BUBBLE) {
             if (hudView != null) hudView.setVisibility(View.GONE);
             showBubble();
@@ -2711,6 +2785,8 @@ public class SceneOverlayService extends Service {
         } else if (id == R.id.btn_hud_theme || id == R.id.btn_hud_mini
                 || id == R.id.btn_hud_style || tv == btnStyleRef) {
             bg = 0xFF382B52; fg = 0xFFE0C7FF; stroke = 0xFF8062B5;
+        } else if (id == R.id.btn_hud_reset_size) {
+            bg = 0xFF174532; fg = 0xFF9AF0B8; stroke = 0xFF3D9666;
         } else if (id == R.id.btn_hud_resize || id == R.id.btn_hud_alpha) {
             bg = 0xFF303B4D; fg = 0xFFE2E8F0; stroke = 0xFF718096;
         }
@@ -2762,8 +2838,9 @@ public class SceneOverlayService extends Service {
         if (hudView == null) return;
         int[] ids = { R.id.btn_hud_60, R.id.btn_hud_90, R.id.btn_hud_120, R.id.btn_hud_500hz,
                 R.id.btn_hud_mini, R.id.btn_hud_theme, R.id.btn_hud_close, R.id.btn_hud_graph,
-                R.id.btn_hud_rec, R.id.btn_hud_style, R.id.btn_hud_resize, R.id.btn_hud_alpha,
-                R.id.btn_hud_lock, R.id.btn_hud_reboot, R.id.btn_hud_shutdown, R.id.btn_hud_silent,
+                R.id.btn_hud_rec, R.id.btn_hud_style, R.id.btn_hud_resize, R.id.btn_hud_reset_size,
+                R.id.btn_hud_alpha, R.id.btn_hud_lock, R.id.btn_hud_reboot, R.id.btn_hud_shutdown,
+                R.id.btn_hud_silent,
                 R.id.btn_hud_dnd, R.id.hud_resize_left, R.id.hud_resize_right,
                 R.id.hud_resize_top, R.id.hud_resize_bottom };
         for (int id : ids) {
