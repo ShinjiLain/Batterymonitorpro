@@ -162,6 +162,7 @@ public class SceneOverlayService extends Service {
     private boolean graphVisible = true;
     private float hudScale = 1.0f, hudAlpha = 0.90f;
     private long rebootConfirmAt = 0L, shutdownConfirmAt = 0L;
+    private long lastAudioRefreshMs = 0L;
 
     private final Runnable pollRunnable = new Runnable() {
         @Override public void run() {
