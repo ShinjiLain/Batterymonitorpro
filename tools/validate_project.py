@@ -301,3 +301,12 @@ for tile in ("Hz60", "Hz90", "Hz120", "DefaultHz"):
 for source in ("RefreshRateTiles.java", "DisplayRefreshController.java"):
     if not (ROOT / "src/com/bh/monitor" / source).is_file():
         fail(f"Refresh rate tile source missing: {source}")
+
+# Dashboard modules and their tests must be packaged with the application.
+dashboard_assets = ROOT / "assets/www"
+for asset in ("dashboard-metrics.js", "dashboard-insights.js", "dashboard-insights.css"):
+    if not (dashboard_assets / asset).is_file() or asset not in dashboard:
+        fail(f"Dashboard module is missing or not referenced: {asset}")
+for source in ("BasicTelemetry.java", "CpuResidency.java"):
+    if not (ROOT / "src/com/bh/monitor" / source).is_file():
+        fail(f"Telemetry source is missing: {source}")

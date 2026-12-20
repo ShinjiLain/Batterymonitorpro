@@ -59,6 +59,8 @@ public class MainActivity extends Activity {
     private volatile boolean forceSlow = false;
     private volatile boolean sceneHudRunning = false;
     private volatile int intervalMs = 250;
+    private long lastBasicAt;
+    private volatile boolean basicModeRequested;
     private volatile boolean pageLoaded = false;
     private volatile boolean activityVisible = false;
     private int rendererRecoveryAttempts = 0;
@@ -338,7 +340,8 @@ public class MainActivity extends Activity {
 
         alive = true;
         startPollLoop();
-        connectRootAsync();
+        basicModeRequested = !getSharedPreferences("display_mode", MODE_PRIVATE).getBoolean("root_requested", false);
+        if (!basicModeRequested) connectRootAsync();
     }
 
     private void connectRootAsync() {
@@ -346,23 +349,22 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 boolean ok = shell.connect();
+                getSharedPreferences("display_mode", MODE_PRIVATE).edit().putBoolean("root_requested", ok).apply();
                 if (ok) {
+                    basicModeRequested = false;
                     collector.forceSlowRefresh();
                     JSONObject snap = collector.poll(true);
                     sendToJs("onTelemetry", snap.toString());
                 } else {
-                    JSONObject j = new JSONObject();
-                    try {
-                        j.put("mode", "NOROOT");
-                        j.put("rootOk", false);
-                        j.put("rootError", shell.getLastError());
-                    } catch (JSONException ignored) {
-                    }
-                    sendToJs("onTelemetry", j.toString());
+                    publishBasicTelemetry();
                 }
                 pushStatus();
             }
         });
+    }
+
+    private void publishBasicTelemetry() {
+        sendToJs("onTelemetry", BasicTelemetry.collect(getApplicationContext()).toString());
     }
 
     private void startPollLoop() {
@@ -372,27 +374,39 @@ public class MainActivity extends Activity {
                 while (alive) {
                     long t0 = System.currentTimeMillis();
                     boolean recording = logManager != null && logManager.isRecording();
-                    if (!paused && shell.isConnected() && (activityVisible || recording)) {
-                        boolean slow = forceSlow;
-                        forceSlow = false;
-                        JSONObject snap = collector.poll(slow);
-                        if (logManager.isRecording()) {
-                            logManager.appendCsvRow(snap);
+                    try {
+                        if (!paused && !basicModeRequested && shell.isConnected() && (activityVisible || recording)) {
+                            boolean slow = forceSlow;
+                            forceSlow = false;
+                            JSONObject snap = collector.poll(slow);
+                            if (logManager.isRecording()) {
+                                logManager.appendCsvRow(snap);
+                            }
+                            try {
+                                JSONObject meta = new JSONObject();
+                                meta.put("hud", sceneHudRunning);
+                                meta.put("rec", logManager.isRecording());
+                                meta.put("recRows", logManager.getRecRows());
+                                meta.put("recSec", logManager.getRecElapsedSec());
+                                meta.put("recFile", logManager.getRecFileName());
+                                meta.put("intervalMs", intervalMs);
+                                meta.put("activeHz", DisplayRefreshController.activeHz(MainActivity.this));
+                                snap.put("meta", meta);
+                            } catch (JSONException ignored) {
+                            }
+                            if (!basicModeRequested && activityVisible && screenOn) {
+                                sendToJs("onTelemetry", snap.toString());
+                            }
                         }
-                        try {
-                            JSONObject meta = new JSONObject();
-                            meta.put("hud", sceneHudRunning);
-                            meta.put("rec", logManager.isRecording());
-                            meta.put("recRows", logManager.getRecRows());
-                            meta.put("recSec", logManager.getRecElapsedSec());
-                            meta.put("recFile", logManager.getRecFileName());
-                            meta.put("intervalMs", intervalMs);
-                            snap.put("meta", meta);
-                        } catch (JSONException ignored) {
+                        else if (!paused && (basicModeRequested || !shell.isConnected()) && activityVisible && screenOn) {
+                            long now = android.os.SystemClock.elapsedRealtime();
+                            if (lastBasicAt == 0 || now - lastBasicAt >= Math.max(2000, intervalMs)) {
+                                publishBasicTelemetry();
+                                lastBasicAt = now;
+                            }
                         }
-                        if (activityVisible && screenOn) {
-                            sendToJs("onTelemetry", snap.toString());
-                        }
+                    } catch (RuntimeException error) {
+                        android.util.Log.w("BatteryMonitorPro", "Telemetry sample failed", error);
                     }
                     boolean recordingNow = logManager != null && logManager.isRecording();
                     long target = activityVisible && screenOn
@@ -663,6 +677,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void requestRoot() {
             connectRootAsync();
+        }
+
+        @JavascriptInterface
+        public void useBasicMode() {
+            if (logManager.isRecording()) {
+                showToast("Hentikan perekaman CSV sebelum beralih mode.");
+                return;
+            }
+            basicModeRequested = true;
+            getSharedPreferences("display_mode", MODE_PRIVATE).edit().putBoolean("root_requested", false).apply();
+            worker.execute(new Runnable() {
+                @Override public void run() {
+                    shell.disconnect();
+                    publishBasicTelemetry();
+                    pushStatus();
+                }
+            });
         }
 
         @JavascriptInterface

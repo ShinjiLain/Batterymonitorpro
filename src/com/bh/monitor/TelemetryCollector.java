@@ -60,6 +60,9 @@ public class TelemetryCollector {
 
     private static final String MED_CMD =
         "rd(){ _v=''; [ -r \"$1\" ] && IFS= read -r _v < \"$1\" 2>/dev/null; printf '%s' \"$_v\"; }; " +
+        "for _cp in /sys/devices/system/cpu/cpufreq/policy*; do " +
+        "[ -r \"$_cp/stats/time_in_state\" ] || continue; " +
+        "while read -r _freq _ticks _rest; do echo \"CPU_T=${_cp##*/}|$_freq|$_ticks\"; done < \"$_cp/stats/time_in_state\"; done; " +
         "B=/sys/class/power_supply/battery; M=/sys/class/power_supply/bms; U=/sys/class/power_supply/usb; Q=/sys/class/qcom-battery; " +
         "echo \"MOD=$(getprop ro.product.model)\"; echo \"DEV=$(getprop ro.product.device)\"; " +
         "_nr=0; for _nf in $B/status $B/voltage_now $B/current_now $B/charge_full $B/charge_full_design $B/charge_counter $B/capacity $B/temp $B/cycle_count $B/resistance $B/technology $M/capacity_raw $M/voltage_ocv $M/resistance_id $M/soh $Q/authentic $Q/battery_type $Q/soc_decimal $Q/soh $U/voltage_now $U/current_now $U/real_type; do [ -r \"$_nf\" ] && _nr=$((_nr+1)); done; echo \"NR=$_nr\"; " +
@@ -120,6 +123,9 @@ public class TelemetryCollector {
     private final Map<String, String> accMap = new LinkedHashMap<String, String>();
     private final List<String> cpuLines = new ArrayList<String>();
     private final List<String> cpuStatLines = new ArrayList<String>();
+    private final CpuResidency cpuResidency = new CpuResidency();
+    private final List<String> cpuTimeLines = new ArrayList<String>();
+    private List<CpuResidency.Policy> cpuResidencyResult = Collections.emptyList();
     private final Map<String, long[]> previousCpuTicks = new HashMap<String, long[]>();
     private final List<String> diskLines = new ArrayList<String>();
     private final List<String> ufsHealthLines = new ArrayList<String>();
@@ -237,6 +243,7 @@ public class TelemetryCollector {
     }
 
     private void parseMed(String out) {
+        cpuTimeLines.clear();
         psLines.clear();
         tzLines.clear();
         ueLines.clear();
@@ -245,7 +252,9 @@ public class TelemetryCollector {
         String[] lines = out.split("\\n");
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
-            if (line.startsWith("PS=")) {
+            if (line.startsWith("CPU_T=")) {
+                cpuTimeLines.add(line.substring(6));
+            } else if (line.startsWith("PS=")) {
                 psLines.add(line.substring(3));
             } else if (line.startsWith("TZ=")) {
                 tzLines.add(line.substring(3));
@@ -264,6 +273,7 @@ public class TelemetryCollector {
                 }
             }
         }
+        cpuResidencyResult = cpuResidency.update(cpuTimeLines, System.nanoTime() / 1_000_000L);
     }
 
     private void parseSlow(String out) {
@@ -306,6 +316,25 @@ public class TelemetryCollector {
         }
         dumpsysBattery = db.toString().trim();
         dumpsysBstat = bs.toString().trim();
+    }
+
+    private JSONArray cpuResidencyJson() throws JSONException {
+        JSONArray policies = new JSONArray();
+        for (CpuResidency.Policy policy : cpuResidencyResult) {
+            JSONObject item = new JSONObject();
+            item.put("name", policy.name);
+            item.put("intervalMs", policy.intervalMs);
+            JSONArray bins = new JSONArray();
+            for (CpuResidency.Bin bin : policy.bins) {
+                JSONObject value = new JSONObject();
+                value.put("mhz", bin.khz / 1000.0);
+                value.put("percent", bin.percent);
+                bins.put(value);
+            }
+            item.put("bins", bins);
+            policies.put(item);
+        }
+        return policies;
     }
 
     private String pick(Map<String, String> map, String... keys) {
@@ -845,6 +874,7 @@ public class TelemetryCollector {
                 }
             }
             hw.put("cpuClusters", cpuArr);
+            hw.put("cpuResidency", cpuResidencyJson());
 
             JSONArray coreUsage = new JSONArray();
             double usageSum = 0.0;

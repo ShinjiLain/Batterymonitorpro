@@ -215,6 +215,7 @@ body{padding-bottom:176px}
 @media(min-width:560px){.power-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.mode-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.hm-nav{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:360px){.hm-soc{font-size:50px}.mode-title{font-size:16px}.mode-card{padding:10px;min-height:88px}#hzBar{left:6px;right:6px;gap:3px!important}}
 </style>
+<link rel="stylesheet" href="dashboard-insights.css">
 </head>
 <body>
 
@@ -229,18 +230,19 @@ body{padding-bottom:176px}
     <div id="gradeChip" class="grade-chip">-- [--]</div>
   </div>
   <div class="pills">
-    <span id="rootPill" class="pill warn btn" onclick="onRootClick()">MEMUAT...</span>
+    <button type="button" id="rootPill" class="pill warn btn" onclick="onRootClick()">MEMUAT...</button>
     <span id="statusPill" class="pill cyan">--</span>
     <span id="sysfsPill" class="pill">Sysfs --/22</span>
     <span id="devPill" class="pill">--</span>
   </div>
+  <div class="sample-row"><div id="sampleFreshness" class="sample-freshness" aria-live="off">Menunggu sampel</div><button type="button" id="basicModeSwitch" onclick="if(window.AndroidBridge)AndroidBridge.useBasicMode()">Mode dasar</button></div>
   <div class="poll-strip">
-    <div class="pbtn" data-ms="100" onclick="setSpeed(100)">100ms</div>
-    <div class="pbtn active" data-ms="250" onclick="setSpeed(250)">250ms</div>
-    <div class="pbtn" data-ms="500" onclick="setSpeed(500)">500ms</div>
-    <div class="pbtn" data-ms="1000" onclick="setSpeed(1000)">1s</div>
-    <div class="pbtn" data-ms="2000" onclick="setSpeed(2000)">2s</div>
-    <div class="pbtn" data-ms="0" onclick="togglePause()">❚❚</div>
+    <button type="button" class="pbtn" data-ms="100" onclick="setSpeed(100)">100ms</button>
+    <button type="button" class="pbtn active" data-ms="250" onclick="setSpeed(250)">250ms</button>
+    <button type="button" class="pbtn" data-ms="500" onclick="setSpeed(500)">500ms</button>
+    <button type="button" class="pbtn" data-ms="1000" onclick="setSpeed(1000)">1s</button>
+    <button type="button" class="pbtn" data-ms="2000" onclick="setSpeed(2000)">2s</button>
+    <button type="button" class="pbtn" data-ms="0" onclick="togglePause()">❚❚</button>
   </div>
   <div id="fastNote" class="pnote">Catatan: driver fuel-gauge umumnya refresh tiap ~200–1000 ms; 100 ms menjaga UI responsif maksimal tanpa mengubah laju fisik IC.</div>
 </header>
@@ -248,6 +250,45 @@ body{padding-bottom:176px}
 <main class="container">
 
   <section id="tab-home" class="tab-pane active">
+    <div id="basicDashboard" class="basic-dashboard">
+      <div class="basic-heading"><div><div class="eyebrow">MONITOR PERANGKAT</div><h1>Mode dasar</h1></div><span class="basic-tag">Tanpa root</span></div>
+      <p class="basic-intro">Data dari API Android. Aktifkan root jika ingin melihat sensor dan kontrol lanjutan.</p>
+      <div class="basic-hero"><div><span>Level baterai</span><strong id="basicSoc">—</strong></div><span id="basicStatus" class="basic-tag">Menunggu data</span><progress id="basicProgress" max="100" value="0" aria-label="Level baterai"></progress></div>
+      <div class="basic-grid">
+        <div><span>Suhu baterai</span><b id="basicTemp">—</b></div>
+        <div><span>Tegangan</span><b id="basicVoltage">—</b></div>
+        <div><span>Arus baterai</span><b id="basicCurrent">—</b></div>
+        <div><span>Daya perkiraan</span><b id="basicPower">—</b></div>
+        <div><span>Muatan tersisa</span><b id="basicCharge">—</b></div>
+        <div><span>Kesehatan dilaporkan</span><b id="basicHealth">—</b></div>
+      </div>
+      <div class="basic-panel">
+        <div class="basic-panel-head"><h2>Tren baterai</h2><span id="basicCount">0 sampel</span></div>
+        <div class="basic-controls" role="group" aria-label="Metrik grafik">
+          <button type="button" data-metric="soc" aria-pressed="true">SOC</button><button type="button" data-metric="temperatureC" aria-pressed="false">Suhu</button>
+        </div>
+        <div class="basic-controls" role="group" aria-label="Rentang waktu">
+          <button type="button" data-hours="1" aria-pressed="true">1 jam</button><button type="button" data-hours="24" aria-pressed="false">24 jam</button>
+        </div>
+        <canvas id="basicChart" role="img" aria-label="Grafik tren baterai"></canvas>
+        <div id="basicChartStats" class="basic-chart-stats"></div>
+        <p class="basic-hint">Sampel disimpan tiap menit selama dashboard terbuka. Jeda panjang dipisahkan pada grafik.</p>
+        <div class="basic-controls"><button type="button" id="basicPause">Jeda pembaruan</button><button type="button" id="basicCopy">Salin CSV</button><button type="button" id="basicClear">Hapus tren</button></div>
+        <div id="basicFeedback" role="status"></div>
+      </div>
+      <div class="basic-panel">
+        <div class="basic-panel-head"><h2>Perangkat</h2></div>
+        <div class="basic-grid">
+          <div><span>RAM tersedia</span><b id="basicRam">—</b></div>
+          <div><span>Penyimpanan tersedia</span><b id="basicStorage">—</b></div>
+          <div><span>Refresh layar</span><b id="basicHz">—</b></div>
+          <div><span>Penghemat daya</span><b id="basicSaver">—</b></div>
+          <div><span>Status termal Android</span><b id="basicThermal">—</b></div>
+          <div><span>Uptime</span><b id="basicUptime">—</b></div>
+        </div>
+      </div>
+      <button type="button" class="basic-root-button" onclick="onRootClick()">Aktifkan akses root</button>
+    </div>
     <div id="homeHero" class="hm-hero">
       <div id="homeSoc" class="hm-soc">--%</div>
       <div class="hm-state">Status: <b id="homeState">menunggu data</b></div>
@@ -469,6 +510,10 @@ body{padding-bottom:176px}
     <div id="card15" class="card c-red"></div>
     <div id="memoryLab" class="card c-cyan"></div>
     <div id="storageLab" class="card c-teal"></div>
+    <div id="cpuResidencyCard" class="card c-sky">
+      <div class="card-h"><span>Residensi Frekuensi CPU</span><span class="pill">ROOT</span></div>
+      <div class="card-b" id="cpuResidencyBody">Menunggu dua sampel counter kernel.</div>
+    </div>
     <div id="cpuLab" class="card c-sky"></div>
     <div id="gamingLab" class="card c-purple"></div>
     <div id="perfSessionLab" class="card c-purple"></div>
@@ -553,7 +598,7 @@ body{padding-bottom:176px}
 
 </main>
 
-<div id="hzBar"><span>Display</span><button class="sbtn" data-hz="60" onclick="setHz(60)">60 Hz</button><button class="sbtn" data-hz="90" onclick="setHz(90)">90 Hz</button><button class="sbtn active" data-hz="120" onclick="setHz(120)">120 Hz</button><button id="touchBoostBtn" class="sbtn" onclick="toggleTouchBoost()">Touch boost OFF</button></div>
+<div id="hzBar"><span>Display</span><button class="sbtn" data-hz="60" onclick="setHz(60)">60 Hz</button><button class="sbtn" data-hz="90" onclick="setHz(90)">90 Hz</button><button class="sbtn" data-hz="120" onclick="setHz(120)">120 Hz</button><button id="touchBoostBtn" class="sbtn" onclick="toggleTouchBoost()">Touch boost OFF</button></div>
 <div class="actionbar">
   <button class="abtn snap" onclick="doSnapshot()">Snapshot</button>
   <button id="recBtn" class="abtn rec" onclick="doRec()">Rec CSV</button>
@@ -750,7 +795,10 @@ body{padding-bottom:176px}
   function card(id, title, badge, bodyHtml){
     var el = $(id);
     if(!el) return;
-    el.innerHTML = "<div class='card-h'><span>" + esc(title) + "</span><span class='mono' style='font-size:10px'>" + esc(badge || "") + "</span></div><div class='card-b'>" + bodyHtml + "</div>";
+    var pane=el.closest(".tab-pane");
+    if(pane&&!pane.classList.contains("active"))return;
+    var markup="<div class='card-h'><span>" + esc(title) + "</span><span class='mono' style='font-size:10px'>" + esc(badge || "") + "</span></div><div class='card-b'>" + bodyHtml + "</div>";
+    if(el._bmpMarkup!==markup){el.innerHTML=markup;el._bmpMarkup=markup;}
   }
   var toastTimer = null;
   function toast(msg){
@@ -772,6 +820,7 @@ body{padding-bottom:176px}
     }
     if(name === "live") drawScope();
     if(name === "logs" && state.logs.length === 0) refreshLogs();
+    if(name === "logs") renderRaw();
     window.scrollTo(0, 0);
   };
 
@@ -997,16 +1046,15 @@ body{padding-bottom:176px}
       window.__bmpPendingFeaturesLoaded=true;
       AndroidBridge.getBatteryAlarmStatus();
       AndroidBridge.getShizukuStatus();
-      AndroidBridge.scanDualCells();
     }
     if(st.rootOk){
       $("rootPill").textContent = "ROOT UID " + (st.uid || "0");
       $("rootPill").className = "pill ok btn";
       $("liveDot").className = "dot";
     } else {
-      $("rootPill").textContent = "NO ROOT (TAP)";
-      $("rootPill").className = "pill err btn";
-      $("liveDot").className = "dot err";
+      $("rootPill").textContent = "Aktifkan root";
+      $("rootPill").className = "pill warn btn";
+      $("liveDot").className = "dot warn";
     }
     var rb = $("recBtn");
     if(st.rec){
@@ -1022,8 +1070,6 @@ body{padding-bottom:176px}
     window.setHz = function(hz){
     if(hasBridge && window.AndroidBridge.setRefreshRate) window.AndroidBridge.setRefreshRate(hz);
     else toast("Demo mode: target " + hz + "Hz");
-    var buttons=document.querySelectorAll("#hzBar [data-hz]");
-    for(var i=0;i<buttons.length;i++)buttons[i].classList.toggle("active",Number(buttons[i].getAttribute("data-hz"))===hz);
   };
   window.onHudState = function(running){
     var b = $("hudBtn"); if(b) b.className = "abtn hud" + (running ? " on" : "");
@@ -1052,7 +1098,7 @@ body{padding-bottom:176px}
     var html="";
     for(var i=0;i<filtered.length;i++){
       var fl=filtered[i],name=String(fl.name||""),isTxt=name.slice(-4)===".txt",sel=state.cmpSel.indexOf(name)>=0;
-      var kb=f((fl.size||0)/1024,1)+" KB",ext=name.indexOf(".")>=0?name.split(".").pop().toUpperCase():"FILE",safeName=encodeURIComponent(name);
+      var kb=f((fl.size||0)/1024,1)+" KB",ext=name.indexOf(".")>=0?name.split(".").pop().toUpperCase():"FILE",safeName=encodeURIComponent(name).replace(/'/g,"%27");
       html+="<div class='log-item'><div class='log-topline'><div class='log-name'>"+esc(name)+"</div><span class='pill'>"+esc(ext)+"</span></div><div class='log-meta'>"+esc(kb)+" · tersimpan lokal</div><div class='log-acts'>"+
       "<button class='sbtn cyan' onclick=\"viewLog(decodeURIComponent('"+safeName+"'))\">Buka</button>"+
       (isTxt?"<button class='sbtn "+(sel?"sel":"")+"' onclick=\"pickCompare(decodeURIComponent('"+safeName+"'))\">"+(sel?"Dipilih ✓":"Bandingkan")+"</button>":"")+
@@ -1076,6 +1122,7 @@ body{padding-bottom:176px}
   };
   window.onLogDeleted = function(res){
     if(res && res.ok){ toast("Dihapus: " + res.name); refreshLogs(); }
+    else toast("Gagal menghapus log: "+((res&&res.error)||"Tidak diketahui"));
   };
   var pendingCompare = false;
   window.pickCompare = function(name){
@@ -1140,7 +1187,7 @@ body{padding-bottom:176px}
     for(var i=0;i<rows.length;i++){
       var lb=rows[i][0], key=rows[i][1], dec=rows[i][2], higherGood=rows[i][3];
       var va = m1[key], vb = m2[key];
-      var okA = (va !== undefined && va >= 0), okB = (vb !== undefined && vb >= 0);
+      var okA = (va !== null && va !== undefined && va !== "" && isFinite(Number(va)) && va >= 0), okB = (vb !== null && vb !== undefined && vb !== "" && isFinite(Number(vb)) && vb >= 0);
       var sa = okA ? f(va, dec) : "N/A";
       var sb = okB ? f(vb, dec) : "N/A";
       var sd = "--", cls = "";
@@ -1562,7 +1609,7 @@ body{padding-bottom:176px}
     recordTelemetryQuality(d, cap, el, ls, usb, th, hw);
     recordBatteryPoint(d, cap, hl, el, ls);
     recordChargeSession(d, cap, hl, el, ls, usb);
-    renderDataVaultStats();
+    if(!state.lastVaultRender || Date.now()-state.lastVaultRender>=30000){renderDataVaultStats();state.lastVaultRender=Date.now();}
     recordPerfSample(d, hw, th, ls, el, cap);
     renderBatteryGuard(d, cap, hl, ls, th);
 
@@ -1897,7 +1944,7 @@ body{padding-bottom:176px}
       kv("FastCharge Mode", id.fastChargeMode || "N/A"));
 
     state.rawText = d.rawDump || "";
-    renderRaw();
+    if($("tab-logs").classList.contains("active"))renderRaw();
   };
 
   function drawScope(){
@@ -2250,5 +2297,7 @@ window.scanRootTuning = function(){
   sync();
 })();
 </script>
+<script src="dashboard-metrics.js"></script>
+<script src="dashboard-insights.js"></script>
 </body>
 </html>

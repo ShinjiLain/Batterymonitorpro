@@ -1,3 +1,11 @@
+## Mode dasar dan analisis frekuensi CPU
+
+- Mode dasar berjalan tanpa root melalui API Android. Dashboard menampilkan SOC, suhu, tegangan, arus, daya perkiraan, RAM, penyimpanan, refresh layar, dan status termal jika tersedia.
+- Tren SOC dan suhu disimpan lokal tiap menit ketika dashboard terlihat. Pilih rentang 1 atau 24 jam, salin CSV, atau hapus tren. Data yang tidak tersedia ditampilkan sebagai tanda pisah.
+- Root diaktifkan melalui tombol pada header. Setelah akses berhasil, pilihan diingat. Gunakan tombol **Mode dasar** untuk kembali ke pemantauan tanpa root. Hentikan perekaman CSV terlebih dahulu.
+- Di tab System, kartu Residensi Frekuensi CPU menampilkan persentase delta `time_in_state` per policy bila kernel menyediakan counter. Hasil menunggu dua sampel dan direset saat counter atau daftar frekuensi berubah.
+- Modul dashboard baru dipisahkan ke `dashboard-metrics.js`, `dashboard-insights.js`, dan `dashboard-insights.css`. Pengujian metrik dan residensi dijalankan di CI. Detail alur tersedia di [docs/architecture.md](docs/architecture.md).
+
 ## Kontrol refresh rate dari Quick Settings
 
 - Tambahkan tile **60 Hz**, **90 Hz**, dan **120 Hz** melalui menu Edit pada panel Quick Settings / Control Center Android. Tile dapat ditekan dari aplikasi lain tanpa membuka dashboard atau Mini HUD.
