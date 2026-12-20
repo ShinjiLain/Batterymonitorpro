@@ -40,8 +40,11 @@ final class SceneStyleOverlay {
     private int sw() { return ctx.getResources().getDisplayMetrics().widthPixels; }
     private int sh() { return ctx.getResources().getDisplayMetrics().heightPixels; }
 
+    private String lastShowError = "";
+
     void show(int s) {
         hide();
+        lastShowError = "";
         style = s; dockOpen = false;
         view = new StyleView(ctx);
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -55,12 +58,24 @@ final class SceneStyleOverlay {
         lp.x = s == BAR ? 0 : prefs.getInt("x" + s, px(12));
         lp.y = prefs.getInt("y" + s, s == BAR ? px(24) : px(120));
         clamp();
-        try { wm.addView(view, lp); } catch (Exception e) { view = null; }
+        try {
+            if (wm == null) throw new IllegalStateException("WindowManager tidak tersedia");
+            wm.addView(view, lp);
+        } catch (Exception e) {
+            lastShowError = e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : ": " + e.getMessage());
+            android.util.Log.e("SceneStyleOverlay", "Gagal memasang overlay style " + s, e);
+            view = null;
+        }
     }
 
     void hide() {
         if (view != null) { try { wm.removeView(view); } catch (Exception ignored) {} view = null; }
     }
+
+    boolean isShowing() { return view != null; }
+
+    String getLastShowError() { return lastShowError; }
 
     void update(double fpsNum, int hz, double cpu, double gpu, double watt, double temp, int soc,
                 float[] hc, float[] hg, float[] hw, int hn) {
