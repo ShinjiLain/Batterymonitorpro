@@ -1335,7 +1335,7 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
     if($("homePower")) $("homePower").textContent = f((d.electrical||{}).pW,2) + " W";
     if($("powerSoc")) $("powerSoc").textContent = f((d.capacity||{}).sys,0) + "%";
     if($("powerBatteryW")) $("powerBatteryW").textContent = f((d.electrical||{}).pW,2) + " W";
-    if($("powerUsbW")) $("powerUsbW").textContent = f((d.usb||{}).usbW,2) + " W";
+    if($("powerUsbW")) $("powerUsbW").textContent = f((d.loss||{}).usbW,2) + " W";
     if($("powerTemp")) $("powerTemp").textContent = f((d.loss||{}).tempC,1) + " °C";
     if(d.meta){
       var rb = $("recBtn");
