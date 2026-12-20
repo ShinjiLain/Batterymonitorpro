@@ -152,7 +152,14 @@ public class TelemetryCollector {
         lastSlowAt = 0L;
     }
 
-    public synchronized JSONObject poll(boolean forceSlow) {
+    public JSONObject poll(boolean forceSlow) { return pollInternal(forceSlow, false); }
+
+    /** Publish the first sample before expensive system summaries are collected. */
+    public JSONObject pollInitial() { return pollInternal(false, true); }
+
+    private long lastPackageAttemptAt;
+
+    private synchronized JSONObject pollInternal(boolean forceSlow, boolean initial) {
         long now = System.currentTimeMillis();
         if (!shell.isConnected()) {
             return buildDisconnectedJson();
@@ -161,22 +168,28 @@ public class TelemetryCollector {
         if (fastOut.length() > 0) {
             parseFast(fastOut);
         }
-        if (forceSlow || lastMedAt == 0L || (now - lastMedAt) >= 2000L) {
+        // Spread expensive refreshes across polls so ordinary samples can be delivered in between.
+        boolean slowDue = forceSlow || lastSlowAt == 0L || now - lastSlowAt >= 30000L;
+        boolean packagesDue = !packagesLoaded
+                && (lastPackageAttemptAt == 0L || now - lastPackageAttemptAt >= 300000L);
+        boolean medDue = forceSlow || lastMedAt == 0L || now - lastMedAt >= 2000L;
+        boolean medAttempted = false;
+        if (!initial && medDue && (forceSlow || lastMedAt == 0L || (!slowDue && !packagesDue))) {
+            medAttempted = true;
             String medOut = shell.exec(MED_CMD, 5000L);
-            if (medOut.length() > 0) {
-                parseMed(medOut);
-                lastMedAt = now;
-            }
+            lastMedAt = System.currentTimeMillis();
+            if (medOut.length() > 0) parseMed(medOut);
         }
-        if (!packagesLoaded) {
-            loadPackages();
-        }
-        if (forceSlow || lastSlowAt == 0L || (now - lastSlowAt) >= 30000L) {
+        boolean slowAttempted = false;
+        if (!initial && slowDue && (!medAttempted || forceSlow)) {
+            slowAttempted = true;
             String slowOut = shell.exec(SLOW_CMD, 10000L);
-            if (slowOut.length() > 0) {
-                parseSlow(slowOut);
-                lastSlowAt = now;
-            }
+            lastSlowAt = System.currentTimeMillis();
+            if (slowOut.length() > 0) parseSlow(slowOut);
+        }
+        if (!initial && packagesDue && !medAttempted && !slowAttempted) {
+            loadPackages();
+            lastPackageAttemptAt = System.currentTimeMillis();
         }
         JSONObject json = buildJson(now);
         lastSnapshot = json;
@@ -598,6 +611,7 @@ public class TelemetryCollector {
 
             JSONObject cap = new JSONObject();
             cap.put("sys", capSys);
+            cap.put("sysAvailable", csRawStr.length() > 0);
             cap.put("rawPct", capRawPct);
             cap.put("rawStr", crRawStr);
             cap.put("socDec", socDecFmt);
@@ -645,6 +659,7 @@ public class TelemetryCollector {
             String rGrade = rMohmEff <= 0 ? "N/A" : (rMohmEff < 80 ? "Sangat Baik" : (rMohmEff <= 150 ? "Normal" : (rMohmEff <= 250 ? "Agak Tinggi" : "Degradasi")));
             JSONObject loss = new JSONObject();
             loss.put("tempC", tempC);
+            loss.put("tempAvailable", tmRawStr.length() > 0);
             loss.put("tempLabel", tempLbl);
             loss.put("rOhmSys", rOhmSys);
             loss.put("rOhmOcv", rOhmOcv);

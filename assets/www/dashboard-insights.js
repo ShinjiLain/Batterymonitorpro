@@ -176,7 +176,7 @@
     document.body.classList.remove("basic-mode");
     document.body.classList.toggle("root-mode", data.mode === "LIVE");
     if (typeof originalTelemetry === "function") originalTelemetry(data);
-    if (data.mode !== "DEMO") renderResidency(data);
+    if (data.mode !== "DEMO" && !window.__catalogOpen) renderResidency(data);
     var actual = data.meta && metrics.number(data.meta.activeHz);
     document.querySelectorAll("#hzBar [data-hz]").forEach(function (button) {
       button.classList.toggle("active", actual !== null && Number(button.dataset.hz) === actual);

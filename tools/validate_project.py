@@ -320,3 +320,11 @@ if not (ROOT / "tests/battery-lab.test.js").is_file():
 
 if not (ROOT / "src/com/bh/monitor/CpuTickDelta.java").is_file():
     fail("CPU tick delta helper is missing")
+
+# Monitor catalog modules must be bundled and covered by tests.
+for asset in ("catalog-engine.js", "catalog-definitions.js", "catalog-ui.js", "catalog.css"):
+    if not (dashboard_assets / asset).is_file() or asset not in dashboard:
+        fail(f"Monitor catalog asset missing or unreferenced: {asset}")
+for relative in ("tests/catalog.test.js", "tests/catalog-ui.test.js", "docs/monitor-catalog.md"):
+    if not (ROOT / relative).is_file():
+        fail(f"Monitor catalog file missing: {relative}")
