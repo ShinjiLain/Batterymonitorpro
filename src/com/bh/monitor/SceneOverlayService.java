@@ -138,6 +138,7 @@ public class SceneOverlayService extends Service {
     private int renderedRefreshHz = -1;
     private String renderedTouchStatus = "";
     private boolean renderedLockState = false;
+    private boolean hudHeightCustom = false;
     private SceneStyleOverlay styleOverlay;
     private int hudStyle = 0;
     private TextView btnStyleRef;
@@ -219,6 +220,7 @@ public class SceneOverlayService extends Service {
         hudLayoutPrefs = getSharedPreferences("scene_hud_layout_v2", MODE_PRIVATE);
         cleanTheme = hudLayoutPrefs.getBoolean("clean_theme", false);
         hudLocked = hudLayoutPrefs.getBoolean("hud_locked", false);
+        hudHeightCustom = hudLayoutPrefs.getBoolean("height_customized", false);
         hudAlphaStep = Math.max(1, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
         hudAlpha = hudAlphaStep / 10.0f;
         hudMode = Math.max(MODE_FULL, Math.min(MODE_BUBBLE, hudLayoutPrefs.getInt("hud_mode", MODE_FULL)));
@@ -319,9 +321,9 @@ public class SceneOverlayService extends Service {
         params.y = hudLayoutPrefs != null ? hudLayoutPrefs.getInt("y", 140) : 140;
         if (hudLayoutPrefs != null) {
             int savedWidth = hudLayoutPrefs.getInt("width", WindowManager.LayoutParams.WRAP_CONTENT);
-            int savedHeight = hudLayoutPrefs.getInt("height", WindowManager.LayoutParams.WRAP_CONTENT);
+            int savedHeight = hudLayoutPrefs.getInt("height", 0);
             if (savedWidth > 0) params.width = savedWidth;
-            if (savedHeight > 0) params.height = savedHeight;
+            if (hudHeightCustom && savedHeight > 0) params.height = savedHeight;
         }
 
         attachDragListener(root.findViewById(R.id.tv_hud_title));
@@ -584,10 +586,9 @@ public class SceneOverlayService extends Service {
         int minW = dpPx(210), minH = dpPx(120);
         int maxW = Math.max(minW, sw - dpPx(16));
         int maxH = Math.max(minH, (int) (sh * 0.72f));
-        int width = params.width > 0 ? params.width : (hudView != null ? hudView.getWidth() : minW);
-        int height = params.height > 0 ? params.height : (hudView != null ? hudView.getHeight() : minH);
-        params.width = Math.max(minW, Math.min(maxW, width));
-        params.height = Math.max(minH, Math.min(maxH, height));
+        // WRAP_CONTENT stays WRAP_CONTENT unless the user manually resizes that axis.
+        if (params.width > 0) params.width = Math.max(minW, Math.min(maxW, params.width));
+        if (params.height > 0) params.height = Math.max(minH, Math.min(maxH, params.height));
     }
 
     private void clampHudPosition() {
@@ -604,10 +605,11 @@ public class SceneOverlayService extends Service {
 
     private void saveHudLayout() {
         if (params == null || hudLayoutPrefs == null) return;
-        int width = params.width > 0 ? params.width : (hudView != null ? hudView.getWidth() : 0);
-        int height = params.height > 0 ? params.height : (hudView != null ? hudView.getHeight() : 0);
+        int width = params.width > 0 ? params.width : 0;
+        int height = hudHeightCustom && params.height > 0 ? params.height : 0;
         hudLayoutPrefs.edit().putInt("x", params.x).putInt("y", params.y)
                 .putInt("width", width).putInt("height", height)
+                .putBoolean("height_customized", hudHeightCustom)
                 .putInt("opacity_step", hudAlphaStep)
                 .putBoolean("hud_locked", hudLocked)
                 .putInt("hud_mode", hudMode)
@@ -629,6 +631,7 @@ public class SceneOverlayService extends Service {
                         int minH = dpPx(120), maxH = Math.max(minH, (int) (sh * 0.72f));
                         params.width = Math.max(minW, Math.min(maxW, Math.round(baseW * d.getScaleFactor())));
                         params.height = Math.max(minH, Math.min(maxH, Math.round(baseH * d.getScaleFactor())));
+                        hudHeightCustom = true;
                         clampHudPosition();
                         try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
                         return true;
@@ -718,6 +721,7 @@ public class SceneOverlayService extends Service {
                 if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
                     params.width = startW + Math.round(e.getRawX() - sx);
                     params.height = startH + Math.round(e.getRawY() - sy);
+                    hudHeightCustom = true;
                     clampHudSize(); clampHudPosition();
                     try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
                     return true;
@@ -792,6 +796,7 @@ public class SceneOverlayService extends Service {
                     int maxH = Math.max(dpPx(120), (int) (getResources().getDisplayMetrics().heightPixels * 0.72f));
                     params.height = Math.max(dpPx(120), Math.min(maxH,
                             fromTop ? startHeight - dy : startHeight + dy));
+                    hudHeightCustom = true;
                     if (fromTop) params.y = startY + startHeight - params.height;
                     clampHudSize(); clampHudPosition();
                     try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
