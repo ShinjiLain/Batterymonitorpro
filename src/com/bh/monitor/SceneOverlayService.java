@@ -1611,8 +1611,13 @@ public class SceneOverlayService extends Service {
         if (!styleOverlay.isShowing()) {
             hudStyle = 0;
             if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", 0).apply();
-            if (hudView != null) hudView.setVisibility(View.VISIBLE);
-            applyHudModeVisibility();
+            if (hudMode == MODE_BUBBLE) {
+                if (hudView != null) hudView.setVisibility(View.GONE);
+                showBubble();
+            } else {
+                if (hudView != null) hudView.setVisibility(View.VISIBLE);
+                applyHudModeVisibility();
+            }
             uiToast("Style HUD tidak dapat dipasang. Kembali ke HUD utama.");
         }
     }
