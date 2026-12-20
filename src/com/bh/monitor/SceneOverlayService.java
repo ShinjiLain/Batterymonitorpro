@@ -184,7 +184,15 @@ public class SceneOverlayService extends Service {
                                     @Override public void run() {
                                         if (destroyed) return;
                                         ensureVisualWidgets();
-                                        if (sample.hz == 60 || sample.hz == 90 || sample.hz == 120) currentRefreshHz = sample.hz;
+                                        // Prefer Android's active display mode over the vendor sysfs hint.
+                                        // Some MIUI/HyperOS kernels keep dynamic_fps at 60 while the
+                                        // framework has already switched to 90/120 Hz.
+                                        int activeDisplayHz = getCurrentDisplayRefreshRate();
+                                        if (activeDisplayHz == 60 || activeDisplayHz == 90 || activeDisplayHz == 120) {
+                                            currentRefreshHz = activeDisplayHz;
+                                        } else if (sample.hz == 60 || sample.hz == 90 || sample.hz == 120) {
+                                            currentRefreshHz = sample.hz;
+                                        }
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
                                         pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
                                         if (tvHud != null) tvHud.setText(cleanTheme ? buildCleanHudText(sample) : sample.hudText);
@@ -1714,6 +1722,36 @@ public class SceneOverlayService extends Service {
         }
     }
 
+    /**
+     * Ask Android's display policy for this window's preferred refresh rate.
+     * This complements peak/min Settings values and avoids relying on Settings
+     * read-back alone. The framework may still override the request for policy
+     * reasons such as Battery Saver or thermal constraints.
+     */
+    private boolean requestPreferredRefreshRate(int hz) {
+        if (Build.VERSION.SDK_INT < 21 || params == null || wm == null
+                || hudView == null || !overlayAttached) return false;
+        params.preferredDisplayModeId = 0;
+        params.preferredRefreshRate = (float) hz;
+        try {
+            wm.updateViewLayout(hudView, params);
+            return true;
+        } catch (Exception e) {
+            android.util.Log.w("SceneOverlayService",
+                    "Window preferred refresh-rate request failed", e);
+            return false;
+        }
+    }
+
+    private boolean isBatterySaverEnabled() {
+        try {
+            return Settings.Global.getInt(getContentResolver(),
+                    Settings.Global.LOW_POWER_MODE, 0) != 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private void applyRefreshRate(final int hz) {
         final int target = (hz == 60 || hz == 90 || hz == 120) ? hz : 120;
         if (!isDisplayRefreshRateSupported(target)) {
@@ -1728,6 +1766,13 @@ public class SceneOverlayService extends Service {
                         uiToast("Setelan refresh rate awal tidak dapat dicadangkan; perubahan dibatalkan.");
                         return;
                     }
+                    if (overlayAttached) {
+                        handler.post(new Runnable() {
+                            @Override public void run() {
+                                if (!destroyed) requestPreferredRefreshRate(target);
+                            }
+                        });
+                    }
                     String out = shell.exec(
                             "settings put system peak_refresh_rate " + target + ".0; "
                                     + "settings put system min_refresh_rate " + target + ".0; "
@@ -1737,19 +1782,39 @@ public class SceneOverlayService extends Service {
                             2500L);
                     String values = extractAfterPrefix(out, "BH_RR=");
                     String[] pair = values.split("\\|", -1);
-                    final boolean verified = pair.length == 2
+                    final boolean settingsVerified = pair.length == 2
                             && Math.abs(parseDouble(pair[0]) - target) < 0.5d
                             && Math.abs(parseDouble(pair[1]) - target) < 0.5d;
-                    final String status = verified
-                            ? "Refresh setting tersimpan " + target + " Hz (mode panel aktual tetap dikelola Android)."
-                            : "Refresh rate tidak terverifikasi; periksa dukungan ROM/display.";
                     handler.post(new Runnable() {
                         @Override public void run() {
                             if (destroyed) return;
-                            if (verified) currentRefreshHz = target;
-                            updateControlsUi();
-                            android.widget.Toast.makeText(SceneOverlayService.this, status,
-                                    android.widget.Toast.LENGTH_LONG).show();
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    if (destroyed) return;
+                                    int actualHz = getCurrentDisplayRefreshRate();
+                                    if (actualHz == 60 || actualHz == 90 || actualHz == 120) {
+                                        currentRefreshHz = actualHz;
+                                    } else {
+                                        actualHz = currentRefreshHz;
+                                    }
+                                    updateControlsUi();
+                                    final String status;
+                                    if (actualHz == target) {
+                                        status = "Layar berhasil berpindah ke " + target + " Hz.";
+                                    } else if (isBatterySaverEnabled()) {
+                                        status = "Target " + target + " Hz tersimpan, tetapi Battery Saver membatasi layar ke "
+                                                + actualHz + " Hz. Matikan Penghemat Baterai lalu coba lagi.";
+                                    } else if (settingsVerified) {
+                                        status = "Target " + target + " Hz tersimpan, tetapi mode panel aktual masih "
+                                                + actualHz + " Hz. ROM/thermal policy dapat membatasi perpindahan.";
+                                    } else {
+                                        status = "Gagal menerapkan " + target + " Hz. Mode panel aktual "
+                                                + actualHz + " Hz; periksa izin root dan kebijakan ROM.";
+                                    }
+                                    android.widget.Toast.makeText(SceneOverlayService.this, status,
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            }, 1400L);
                         }
                     });
                 }
