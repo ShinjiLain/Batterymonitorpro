@@ -130,6 +130,20 @@ for required in (
     if required not in hud_service:
         fail(f"HUD safety regression check is missing: {required}")
 
+for required in (
+    "private boolean requestPreferredRefreshRate(int hz)",
+    "params.preferredRefreshRate = (float) hz;",
+    "\"low_power\"",
+    "int activeDisplayHz = getCurrentDisplayRefreshRate();",
+    "int actualHz = getCurrentDisplayRefreshRate();",
+    "Layar berhasil berpindah ke ",
+    "settingsVerified",
+):
+    if required not in hud_service:
+        fail(f"Refresh-rate active-mode verification is incomplete: {required}")
+if "if (verified) currentRefreshHz = target;" in hud_service:
+    fail("Refresh-rate UI must not claim the requested target without active-mode verification")
+
 for component in application:
     if component.tag not in {"activity", "service", "receiver", "provider", "instrumentation"}:
         continue

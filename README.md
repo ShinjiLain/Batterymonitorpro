@@ -1,3 +1,11 @@
+## Fitur 3.6.4 — Refresh Rate Active-Mode Verification
+
+* **Window-level refresh request:** HUD now requests the selected supported refresh rate through Android's `WindowManager.LayoutParams.preferredRefreshRate`, in addition to the existing peak/min Settings values.
+* **Actual panel verification:** the app waits for Android to apply the request, then reads the active `Display.Mode`. A successful Settings database write is no longer reported as proof that the panel switched.
+* **No false 60 Hz fallback from stale sysfs:** the control highlight prioritizes Android's active display mode over the vendor-specific `dynamic_fps` sysfs node.
+* **Battery Saver awareness:** if Low Power Mode is enabled and Android holds the panel at 60 Hz, the HUD explains the restriction instead of silently claiming 90/120 Hz.
+* **Honest failure reporting:** if the ROM or thermal policy overrides the request, the HUD shows the actual active rate and reports that the target was only stored, not achieved.
+
 ## Fitur 3.6.3 — Mini HUD Default Size & Emergency Reset
 
 * **Auto-reset saat Mini HUD dibuka:** jika mode tersimpan adalah MINI, overlay selalu dimulai dengan ukuran XML default (`WRAP_CONTENT`) dan posisi aman. Ukuran/posisi custom lama tidak akan membuat tombol MINI/RESIZE hilang pada sesi baru.
