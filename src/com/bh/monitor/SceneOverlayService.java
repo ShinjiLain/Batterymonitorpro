@@ -505,6 +505,7 @@ public class SceneOverlayService extends Service {
             btnLockRef.setText(locked ? "LOCKED · POSITION FIXED" : "UNLOCKED · DRAG ENABLED");
             applyMaterialButton(btnLockRef);
         }
+        if (styleOverlay != null) styleOverlay.setLocked(locked);
         if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putBoolean("hud_locked", locked).apply();
         saveHudLayout();
         applyHudModeVisibility();
@@ -1601,7 +1602,15 @@ public class SceneOverlayService extends Service {
         removeBubbleSafe();
         if (hudView != null) hudView.setVisibility(View.GONE);
         if (styleOverlay == null) styleOverlay = new SceneStyleOverlay(this, wm, styleHost);
+        styleOverlay.setLocked(hudLocked);
         styleOverlay.show(hudStyle);
+        if (!styleOverlay.isShowing()) {
+            hudStyle = 0;
+            if (hudLayoutPrefs != null) hudLayoutPrefs.edit().putInt("hud_style", 0).apply();
+            if (hudView != null) hudView.setVisibility(View.VISIBLE);
+            applyHudModeVisibility();
+            uiToast("Style HUD tidak dapat dipasang. Kembali ke HUD utama.");
+        }
     }
 
     private void pushStyleSample(HudSample s) {
