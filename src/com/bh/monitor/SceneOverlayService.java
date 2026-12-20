@@ -195,6 +195,7 @@ public class SceneOverlayService extends Service {
                                         }
                                         updateBubbleUi(sample);
                                         pushStyleSample(sample);
+                                        ensureStyleButton();
                                         ensureRootButtons();
                                         updateControlsUi();
                                         updateRootButtonLabels();
@@ -226,14 +227,10 @@ public class SceneOverlayService extends Service {
         hudAlphaStep = Math.max(1, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
         hudAlpha = hudAlphaStep / 10.0f;
         hudMode = Math.max(MODE_FULL, Math.min(MODE_BUBBLE, hudLayoutPrefs.getInt("hud_mode", MODE_FULL)));
-        int storedStyle = hudLayoutPrefs.getInt("hud_style", 0);
-        boolean styleFamilyV2 = hudLayoutPrefs.getBoolean("style_family_v2", false);
-        // v3.4.0 stored BAR/CARD/DOCK as 1/2/3. Move those to 3/4/5
-        // before assigning 1/2 to the restored STRIPBAR/MODERN styles.
-        hudStyle = !styleFamilyV2 && storedStyle >= 1 && storedStyle <= 3
-                ? storedStyle + 2 : Math.max(0, Math.min(5, storedStyle));
-        hudLayoutPrefs.edit().putBoolean("style_family_v2", true)
-                .putInt("hud_style", hudStyle).apply();
+        // Always start a fresh HUD session with the original Scene layout.
+        // The selected alternate style is session-only; it is not restored after service restart.
+        hudStyle = 0;
+        hudLayoutPrefs.edit().putInt("hud_style", 0).apply();
         graphVisible = hudLayoutPrefs.getBoolean("graph_visible", true);
         resolveMaterialYouColors();
         createChannel();
@@ -1747,7 +1744,16 @@ public class SceneOverlayService extends Service {
     }
 
     private void ensureStyleButton() {
-        // STYLE is declared in XML so the header layout remains stable.
+        // STYLE is a stable XML control; rebind defensively if the HUD view was recreated.
+        if (btnStyleRef == null && hudView != null) {
+            btnStyleRef = hudView.findViewById(R.id.btn_hud_style);
+            if (btnStyleRef != null) {
+                btnStyleRef.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { setHudStyle(hudStyle == 0 ? 1 : (hudStyle >= 5 ? 0 : hudStyle + 1)); }
+                });
+            }
+        }
+        syncStyleButtonLabel();
     }
 
     private void removeOverlaySafe() {
@@ -2012,6 +2018,7 @@ public class SceneOverlayService extends Service {
                 : hudStyle == 2 ? "MODERN"
                 : hudStyle == 3 ? "BAR"
                 : hudStyle == 4 ? "CARD" : "DOCK";
+        if (label.contentEquals(btnStyleRef.getText())) return;
         btnStyleRef.setText(label);
         applyMaterialButton(btnStyleRef);
     }
