@@ -85,6 +85,16 @@ for forbidden in (
     if forbidden in main_activity:
         fail(f"Unsafe legacy WebView configuration remains: {forbidden}")
 
+telemetry_source = (ROOT / "src/com/bh/monitor/TelemetryCollector.java").read_text(encoding="utf-8")
+current_converter = re.search(
+    r"private double toMa\(double microAmps\)\s*\{([^}]+)\}",
+    telemetry_source,
+)
+if current_converter is None or "microAmps / 1000.0" not in current_converter.group(1):
+    fail("Sysfs current values must be normalized from microamps using the kernel ABI")
+if "Math.abs(x) >= 20000.0" in telemetry_source:
+    fail("Magnitude-based sysfs current unit guessing must not return")
+
 hud_service = (ROOT / "src/com/bh/monitor/SceneOverlayService.java").read_text(encoding="utf-8")
 for required in (
     "hudAlphaStep = Math.max(3, Math.min(10",

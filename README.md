@@ -7,6 +7,7 @@
 * **Capability-aware controls:** unsupported display refresh modes are hidden; the Touch Write control is hidden when no compatible sysfs node is found, and unverified touch rates are labelled as a boost rather than a fabricated 480/500 Hz value.
 * **Refresh-rate rollback:** changes made from an active HUD session first persist the original peak/min settings and restore them when the service stops. A pending restore is retried after a subsequent service start.
 * **Power action safety:** reboot and power-off retain the two-tap confirmation and now execute the root command on the HUD worker instead of blocking the UI thread.
+* **Current-unit normalization:** battery/USB sysfs current attributes use the Linux power-supply ABI microamp unit and are converted to mA independently of voltage units. Magnitude-based 1000x guessing has been removed; non-standard vendor kernels still require a future explicit device calibration option.
 
 Device-specific sysfs access, refresh-mode switching, service lifecycle restrictions, and renderer recovery still require on-device testing. One-shot refresh changes issued outside an active HUD session remain persistent by design.
 
