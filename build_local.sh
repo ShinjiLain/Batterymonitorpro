@@ -44,9 +44,13 @@ for ARTIFACT in api aidl shared provider; do
   test -s "build/shizuku/${ARTIFACT}.jar"
 done
 ANNOTATION_JAR="build/shizuku/annotation-1.3.0.jar"
-curl --fail --location --silent --show-error --retry 3 \
-  "${MAVEN_BASE}/androidx/annotation/annotation/1.3.0/annotation-1.3.0.jar" \
-  -o "${ANNOTATION_JAR}"
+ANNOTATION_URL="https://maven.google.com/androidx/annotation/annotation/1.3.0/annotation-1.3.0.jar"
+if ! curl --fail --location --silent --show-error --retry 3 "${ANNOTATION_URL}" -o "${ANNOTATION_JAR}"; then
+  curl --fail --location --silent --show-error --retry 3 \
+    "https://repo1.maven.org/maven2/androidx/annotation/annotation/1.3.0/annotation-1.3.0.jar" \
+    -o "${ANNOTATION_JAR}"
+fi
+test -s "${ANNOTATION_JAR}"
 mapfile -d '' -t SHIZUKU_JARS < <(find build/shizuku -name '*.jar' -print0 | sort -z)
 JAVA_CLASSPATH="${PLAT}/android.jar"
 for JAR in "${SHIZUKU_JARS[@]}"; do JAVA_CLASSPATH+=":${JAR}"; done
