@@ -275,7 +275,7 @@ body{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
         <button class="mode-card eco" onclick="applyPerformanceProfile('eco')"><span class="mode-name">Eco Saver</span><small>Hemat daya · batas maksimum CPU adaptif</small></button>
         <button class="mode-card" onclick="applyPerformanceProfile('balanced')"><span class="mode-name">Balanced</span><small>Profil harian · respons dan efisiensi</small></button>
         <button class="mode-card scene" onclick="applyPerformanceProfile('scene')"><span class="mode-name">Scene Smart</span><small>Headroom CPU lebih tinggi · untuk game</small></button>
-        <button class="mode-card game" onclick="applyPerformanceProfile('game')"><span class="mode-name">Game Boost</span><small>CPU ceiling maksimum yang didukung kernel</small></button>
+        <button class="mode-card game" onclick="applyPerformanceProfile('game')"><span class="mode-name">Game Boost</span><small>CPU + GPU headroom sesuai dukungan kernel</small></button>
         <button class="mode-card restore" onclick="restorePerformanceProfile()">Pulihkan nilai CPU awal / Stock</button>
       </div>
       <div class="mode-options">
@@ -1883,10 +1883,10 @@ window.scanRootTuning = function(){
     $("rootDiagnosticsResult").innerHTML=h;
   };
   window.applyPerformanceProfile=function(profile){
-    if(!hasBridge||!AndroidBridge.applyPerformanceProfile){toast("Profil CPU memerlukan APK Android dan akses Root.");return;}
+    if(!hasBridge||!AndroidBridge.applyPerformanceProfile){toast("Profil performa CPU/GPU memerlukan APK Android dan akses Root.");return;}
     var labels={eco:"Eco Saver",balanced:"Balanced",scene:"Scene Smart",game:"Game Boost"};
     if(!labels[profile])return;
-    if(!confirm("Terapkan "+labels[profile]+"? Hanya CPU governor dan batas maksimum yang didukung kernel akan diubah."))return;
+    if(!confirm("Terapkan "+labels[profile]+"? CPU dan minimum OPP GPU Qualcomm akan diatur hanya jika node kernel tersedia. Thermal protection tidak disentuh."))return;
     var status=$("modeProfileStatus");if(status)status.textContent="Menerapkan "+labels[profile]+"...";
     AndroidBridge.applyPerformanceProfile(profile);
   };
@@ -1901,11 +1901,11 @@ window.scanRootTuning = function(){
       var head=result.split("\\n")[0],parts=head.split("|"),profile=(parts[0]||"").split(":")[1]||"custom",changed=(parts[1]||"CHANGED:0").split(":")[1]||"0";
       var labels={eco:"Eco Saver",balanced:"Balanced",scene:"Scene Smart",game:"Game Boost"};
       if(status)status.textContent=(labels[profile]||profile)+" · "+changed+" perubahan";
-      var note="Profil CPU diterapkan. GPU dan thermal protection tidak diubah.";
+      var note="Profil diterapkan dengan verifikasi read-back. CPU dan GPU hanya berubah jika node kernel mendukung; thermal protection tetap aktif.";
       if((profile==="scene"||profile==="game")&&$("profile120Opt")&&$("profile120Opt").checked){AndroidBridge.setRefreshRate(120);note+=" Permintaan refresh 120 Hz dikirim.";}
       if((profile==="scene"||profile==="game")&&$("profileTouchOpt")&&$("profileTouchOpt").checked){AndroidBridge.setTouch500Hz(true);state.touchRequested=true;updateTouchBoostLabel();note+=" Permintaan touch boost dikirim; bergantung node driver.";}
       toast(note);var target=$("tuningResult");if(target)target.insertAdjacentHTML("afterbegin","<div class='warn-item ok'>"+esc(note)+"</div>");
-    }else{if(status)status.textContent="Gagal · periksa Root/kernel";toast("Profil gagal diterapkan: "+result);var target2=$("tuningResult");if(target2)target2.insertAdjacentHTML("afterbegin","<div class='warn-item'>"+esc(result)+"</div>");}
+    }else{if(status)status.textContent="Gagal · periksa Root/kernel";toast("Profil tidak berhasil diterapkan: "+result);var target2=$("tuningResult");if(target2)target2.insertAdjacentHTML("afterbegin","<div class='warn-item'>"+esc(result)+"</div>");}
   };
   function updateTouchBoostLabel(){var b=$("touchBoostBtn");if(!b)return;b.textContent="Touch boost "+(state.touchRequested?"REQUESTED":"OFF");b.classList.toggle("active",!!state.touchRequested);}
   window.toggleTouchBoost=function(){
