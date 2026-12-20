@@ -1915,7 +1915,7 @@ window.scanRootTuning = function(){
   };
   window.onTuningScan = function(raw){
     var lines = String(raw || "").split("\n");
-    var policies = [], current = null, devices = [], thermals = [];
+    var policies = [], current = null, devices = [], thermals = [], kgsl = null;
     for(var i=0;i<lines.length;i++){
       var line = lines[i];
       if(line.indexOf("POLICY:")===0){
@@ -1924,6 +1924,9 @@ window.scanRootTuning = function(){
         policies.push(current);
       } else if(line.indexOf("GOVS:")===0 && current){
         current.govs=line.substring(5).trim().split(/\s+/);
+      } else if(line.indexOf("KGSL:")===0) {
+        var k=line.substring(5).split("|");
+        kgsl={path:k[0]||"",min:k[1]||"",max:k[2]||"",opps:k[3]||""};
       } else if(line.indexOf("DEVICE:")===0) devices.push(line.substring(7));
       else if(line.indexOf("THERM:")===0) thermals.push(line.substring(6));
     }
@@ -1939,7 +1942,13 @@ window.scanRootTuning = function(){
       h+="<div style='display:flex;gap:6px;margin-top:6px'><input class='inp' id='"+id+"min' type='number' value='"+esc(x.min)+"' placeholder='Min kHz'><button class='sbtn' onclick=\"applyCpuFrequency('"+esc(x.path)+"','"+id+"min','min')\">Set min</button></div>";
       h+="<div style='display:flex;gap:6px;margin-top:6px'><input class='inp' id='"+id+"max' type='number' value='"+esc(x.max)+"' placeholder='Max kHz'><button class='sbtn' onclick=\"applyCpuFrequency('"+esc(x.path)+"','"+id+"max','max')\">Set max</button></div></div>";
     }
-    h+="<div style='margin-top:8px;color:#94a3b8'>GPU nodes (monitor only): "+devices.length+" · Thermal sensors (read-only): "+thermals.length+"</div>";
+    h+="<div style='margin-top:8px;color:#94a3b8'>GPU devfreq nodes: "+devices.length+" · Thermal sensors (read-only): "+thermals.length+"</div>";
+    if(kgsl){
+      var oppCount=kgsl.opps.trim()?kgsl.opps.trim().split(/\\s+/).length:0;
+      h+="<div style='border:1px solid #334155;border-radius:8px;padding:8px;margin-top:8px'><b>Qualcomm KGSL GPU</b><br>Min: "+esc(kgsl.min)+" Hz · Max: "+esc(kgsl.max)+" Hz<br>Advertised OPP: "+oppCount+(oppCount?" · GPU tuning interface detected":" · no OPP list; GPU tuning unavailable")+"</div>";
+    }else{
+      h+="<div style='margin-top:6px;color:#fbbf24'>Qualcomm KGSL devfreq node tidak ditemukan; GPU boost tidak dapat diterapkan melalui interface ini.</div>";
+    }
     if(raw.indexOf("__ERR__")===0) h="<span style='color:#f87171'>Root scan gagal: "+esc(raw)+"</span>";
     $("tuningResult").innerHTML=h;
   };
@@ -1958,7 +1967,7 @@ window.scanRootTuning = function(){
     else AndroidBridge.setCpuMaxFrequency(policy,value);
   };
   window.restoreRootTuning = function(){
-    if(hasBridge && confirm("Kembalikan semua nilai CPU yang diubah selama sesi aplikasi ini?")) AndroidBridge.restoreTuning();
+    if(hasBridge && confirm("Kembalikan semua nilai CPU/GPU yang diubah selama sesi aplikasi ini?")) AndroidBridge.restoreTuning();
   };
   window.onTuningResult = function(result){
     var r=typeof result==="string"?JSON.parse(result):result;
