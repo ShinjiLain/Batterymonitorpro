@@ -158,6 +158,11 @@
     result.rows.slice(0,20).forEach(function(r){var line=node("div",null,"catalog-row");line.appendChild(node("span",r.name));line.appendChild(node("b",format(r.value,d.unit)));rows.appendChild(line);});
     if(!keepFocus)$("catalogDetailBack").focus();draw(d,data);
   }
+  window.openRootAnalysis=function(id){
+    var d=defs.find(function(x){return x.root&&x.id===id;});
+    if(!d)return;
+    open();changeMode(true);detail(d);
+  };
   function backDetail(){selected=null;$("catalogDetail").hidden=true;$("catalogList").hidden=false;list();$("catalogSearch").focus();}
   function open(){
     if(opened)return;opened=true;focusBefore=document.activeElement;

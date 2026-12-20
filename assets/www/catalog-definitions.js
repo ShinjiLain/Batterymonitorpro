@@ -132,5 +132,11 @@
     ["Laju baca per disk","diskRead","vector","MiB/s"],
     ["Laju tulis per disk","diskWrite","vector","MiB/s"]
   ]);
+  all.forEach(function (d) {
+    if (d.root) {
+      var n=Number(d.id.slice(1));
+      d.screen=(n===1||n===18||n===37)?"home":(n>=27&&n<=36)?"power":"live";
+    }
+  });
   return all;
 });

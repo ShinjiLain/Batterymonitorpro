@@ -52,6 +52,7 @@ jobs:
           node tests/battery-lab.test.js
           node tests/catalog.test.js
           node tests/catalog-ui.test.js
+          node tests/root-studio.test.js
 
       - name: Validate dashboard JavaScript
         run: |

@@ -218,6 +218,7 @@ body{padding-bottom:176px}
 <link rel="stylesheet" href="dashboard-insights.css">
 <link rel="stylesheet" href="battery-lab.css">
 <link rel="stylesheet" href="catalog.css">
+<link rel="stylesheet" href="root-studio.css">
 </head>
 <body>
 
@@ -252,6 +253,7 @@ body{padding-bottom:176px}
 <main class="container">
 
   <section id="tab-home" class="tab-pane active">
+    <section class="root-studio" data-studio-screen="home" aria-label="Pusat Kontrol Root"></section>
     <div id="basicDashboard" class="basic-dashboard">
       <div class="basic-heading"><div><div class="eyebrow">MONITOR PERANGKAT</div><h1>Mode dasar</h1></div><span class="basic-tag">Tanpa root</span></div>
       <p class="basic-intro">Data dari API Android. Aktifkan root jika ingin melihat sensor dan kontrol lanjutan.</p>
@@ -362,6 +364,7 @@ body{padding-bottom:176px}
 
   <!-- TAB 1: LIVE -->
   <section id="tab-live" class="tab-pane">
+    <section class="root-studio" data-studio-screen="live" aria-label="Layar & Tampilan"></section>
     <div class="card c-cyan">
       <div class="hero">
         <div class="gauge-wrap">
@@ -481,6 +484,7 @@ body{padding-bottom:176px}
 
   <!-- TAB 2: POWER & THERMAL -->
   <section id="tab-power" class="tab-pane">
+    <section class="root-studio" data-studio-screen="power" aria-label="Kontrol Daya"></section>
     <div class="page-head"><div class="eyebrow">ENERGY &amp; THERMAL</div><h2>Power Lab</h2><p>Ringkasan input charger, daya baterai, suhu dan status pengisian. Batas charger serta proteksi vendor adalah telemetry read-only.</p></div>
     <div class="power-kpis">
       <div class="power-kpi"><span>Battery SOC</span><b id="powerSoc">--%</b></div><div class="power-kpi"><span>Battery power</span><b id="powerBatteryW">-- W</b></div>
@@ -2401,5 +2405,6 @@ window.scanRootTuning = function(){
 <script src="catalog-engine.js"></script>
 <script src="catalog-definitions.js"></script>
 <script src="catalog-ui.js"></script>
+<script src="root-studio.js"></script>
 </body>
 </html>
