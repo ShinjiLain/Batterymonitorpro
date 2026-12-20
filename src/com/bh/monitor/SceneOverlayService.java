@@ -501,6 +501,10 @@ public class SceneOverlayService extends Service {
     private void setHudLocked(boolean locked) {
         hudLocked = locked;
         if (locked && rowHudResizeHandles != null) rowHudResizeHandles.setVisibility(View.GONE);
+        if (locked && btnResizeRef != null) {
+            btnResizeRef.setText("RESIZE");
+            applyMaterialButton(btnResizeRef);
+        }
         if (btnLockRef != null) {
             btnLockRef.setText(locked ? "LOCKED · POSITION FIXED" : "UNLOCKED · DRAG ENABLED");
             applyMaterialButton(btnLockRef);
