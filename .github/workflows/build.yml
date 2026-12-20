@@ -28,10 +28,10 @@ jobs:
 
       - name: Prepare persistent signing key (optional)
         env:
-          BMP_KEYSTORE_BASE64: \${{ secrets.BMP_KEYSTORE_BASE64 }}
-          BMP_KEYSTORE_PASSWORD: \${{ secrets.BMP_KEYSTORE_PASSWORD }}
-          BMP_KEY_ALIAS: \${{ secrets.BMP_KEY_ALIAS }}
-          BMP_KEY_PASSWORD: \${{ secrets.BMP_KEY_PASSWORD }}
+          BMP_KEYSTORE_BASE64: ${{ secrets.BMP_KEYSTORE_BASE64 }}
+          BMP_KEYSTORE_PASSWORD: ${{ secrets.BMP_KEYSTORE_PASSWORD }}
+          BMP_KEY_ALIAS: ${{ secrets.BMP_KEY_ALIAS }}
+          BMP_KEY_PASSWORD: ${{ secrets.BMP_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [[ -z "$BMP_KEYSTORE_BASE64" && -z "$BMP_KEYSTORE_PASSWORD" && -z "$BMP_KEY_ALIAS" && -z "$BMP_KEY_PASSWORD" ]]; then
