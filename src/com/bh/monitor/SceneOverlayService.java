@@ -195,7 +195,6 @@ public class SceneOverlayService extends Service {
                                         ensureRootButtons();
                                         updateControlsUi();
                                         updateRootButtonLabels();
-                                        updateRecordButtonUi();
                                         if (System.currentTimeMillis() - lastAudioRefreshMs >= 1500L) refreshAudioControls();
                                     }
                                 });
@@ -495,6 +494,7 @@ public class SceneOverlayService extends Service {
         if (rowHudAlphaSettings != null) rowHudAlphaSettings.setVisibility(View.GONE);
         refreshAudioControls();
         syncModeButtonLabel();
+        updateRecordButtonUi();
         updateControlsUi();
     }
 
@@ -915,10 +915,12 @@ public class SceneOverlayService extends Service {
 
     private void updateRootButtonLabels() {
         if (btnLimitRef != null) {
-            btnLimitRef.setText(chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " · HOLD" : "") : "LIMIT OFF");
-            applyMaterialButton(btnLimitRef);
+            String label = chargeLimit > 0 ? "LIMIT " + chargeLimit + (limitHeld ? " · HOLD" : "") : "LIMIT OFF";
+            if (!label.contentEquals(btnLimitRef.getText())) {
+                btnLimitRef.setText(label);
+                applyMaterialButton(btnLimitRef);
+            }
         }
-        if (btnStatsRef != null) applyMaterialButton(btnStatsRef);
     }
 
     private void refreshAudioControls() {
@@ -926,13 +928,22 @@ public class SceneOverlayService extends Service {
         AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
         if(am!=null) {
             silentEnabled=am.getRingerMode()==AudioManager.RINGER_MODE_SILENT;
-            if(btnSilentRef!=null) btnSilentRef.setText(hasNotificationPolicyAccess()?(silentEnabled?"SILENT ON":"SILENT OFF"):"SILENT SETUP");
+            if(btnSilentRef!=null) {
+            btnSilentRef.setText(hasNotificationPolicyAccess()?(silentEnabled?"SILENT ON":"SILENT OFF"):"SILENT SETUP");
+            applyMaterialButton(btnSilentRef);
+        }
         }
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if(nm!=null && Build.VERSION.SDK_INT>=23 && nm.isNotificationPolicyAccessGranted()) {
             dndEnabled=nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL;
-            if(btnDndRef!=null) btnDndRef.setText(dndEnabled?"DND ON":"DND OFF");
-        } else if(btnDndRef!=null) btnDndRef.setText("DND SETUP");
+            if(btnDndRef!=null) {
+                btnDndRef.setText(dndEnabled?"DND ON":"DND OFF");
+                applyMaterialButton(btnDndRef);
+            }
+        } else if(btnDndRef!=null) {
+            btnDndRef.setText("DND SETUP");
+            applyMaterialButton(btnDndRef);
+        }
     }
 
     private void toggleSilentMode() {
@@ -1001,8 +1012,7 @@ public class SceneOverlayService extends Service {
             applyMaterialButton(btnLockRef);
             renderedLockState = hudLocked;
         }
-        if (btnResizeRef != null) applyMaterialButton(btnResizeRef);
-        if (btnAlphaRef != null) applyMaterialButton(btnAlphaRef);
+        // Resize and opacity buttons repaint only from their own click/slider callbacks.
     }
 
     private void styleHz(TextView tv, boolean active) {
