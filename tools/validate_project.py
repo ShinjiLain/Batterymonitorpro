@@ -139,7 +139,7 @@ for required in (
     "Layar berhasil berpindah ke ",
     "settingsVerified",
     "settings put secure user_refresh_rate 1;",
-    "settings put secure miui_refresh_rate " + target,
+    '"settings put secure miui_refresh_rate " + target',
     "private String restoreSecureRefreshSettingCommand",
     "secure_backup",
 ):
