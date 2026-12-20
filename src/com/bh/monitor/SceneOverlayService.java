@@ -1685,6 +1685,12 @@ public class SceneOverlayService extends Service {
         return "settings put system " + key + " " + value + " 2>/dev/null";
     }
 
+    private String restoreSecureRefreshSettingCommand(String key, String value) {
+        if ("null".equalsIgnoreCase(value)) return "settings delete secure " + key + " 2>/dev/null";
+        if (!isSafeRefreshSetting(value)) return "";
+        return "settings put secure " + key + " " + value + " 2>/dev/null";
+    }
+
     private void restorePendingRefreshSettings(RootShell rootShell) {
         if (rootShell == null || refreshSettingsPrefs == null
                 || !refreshSettingsPrefs.getBoolean("pending", false)) return;
@@ -1693,14 +1699,30 @@ public class SceneOverlayService extends Service {
         String peakCommand = restoreRefreshSettingCommand("peak_refresh_rate", oldPeak);
         String minCommand = restoreRefreshSettingCommand("min_refresh_rate", oldMin);
         if (peakCommand.isEmpty() || minCommand.isEmpty()) return;
+        boolean secureBackup = refreshSettingsPrefs.getBoolean("secure_backup", false);
+        String miuiCommand = secureBackup ? restoreSecureRefreshSettingCommand("miui_refresh_rate",
+                refreshSettingsPrefs.getString("miui_refresh_rate", "null")) : "";
+        String userCommand = secureBackup ? restoreSecureRefreshSettingCommand("user_refresh_rate",
+                refreshSettingsPrefs.getString("user_refresh_rate", "null")) : "";
+        String restoreCommands = peakCommand + "; " + minCommand;
+        if (secureBackup) restoreCommands += "; " + miuiCommand + "; " + userCommand;
 
-        String result = rootShell.exec(peakCommand + "; " + minCommand + "; "
+        String result = rootShell.exec(restoreCommands + "; "
                 + "printf 'BH_PEAK=%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\"; "
-                + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"",
+                + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"; "
+                + "printf 'BH_MIUI=%s\\n' \"$(settings get secure miui_refresh_rate 2>/dev/null)\"; "
+                + "printf 'BH_USER=%s\\n' \"$(settings get secure user_refresh_rate 2>/dev/null)\"",
                 3000L);
         String actualPeak = extractAfterPrefix(result, "BH_PEAK=");
         String actualMin = extractAfterPrefix(result, "BH_MIN=");
-        if (oldPeak.equalsIgnoreCase(actualPeak) && oldMin.equalsIgnoreCase(actualMin)) {
+        boolean restored = oldPeak.equalsIgnoreCase(actualPeak) && oldMin.equalsIgnoreCase(actualMin);
+        if (secureBackup) {
+            restored &= refreshSettingsPrefs.getString("miui_refresh_rate", "null")
+                            .equalsIgnoreCase(extractAfterPrefix(result, "BH_MIUI="))
+                    && refreshSettingsPrefs.getString("user_refresh_rate", "null")
+                            .equalsIgnoreCase(extractAfterPrefix(result, "BH_USER="));
+        }
+        if (restored) {
             refreshSettingsPrefs.edit().clear().commit();
         } else {
             android.util.Log.w("SceneOverlayService", "Refresh rate restore did not verify; backup retained for retry.");
