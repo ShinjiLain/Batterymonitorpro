@@ -197,15 +197,14 @@ public class MainActivity extends Activity {
             return;
         }
         SceneOverlayController.startHud(this);
-        sceneHudRunning = true;
-        showToast("Scene HUD aktif");
+        sceneHudRunning = SceneOverlayService.isHudRunning;
+        showToast(sceneHudRunning ? "Scene HUD aktif" : "Scene HUD sedang dimulai...");
         pushStatus();
     }
 
     private void stopSceneHud() {
         SceneOverlayController.stopHud(this);
-        sceneHudRunning = false;
-        showToast("Scene HUD dimatikan");
+        showToast("Permintaan mematikan Scene HUD dikirim");
         pushStatus();
     }
 
