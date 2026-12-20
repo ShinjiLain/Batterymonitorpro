@@ -1450,15 +1450,18 @@ public class SceneOverlayService extends Service {
     /** Resolve the Poco/Goodix node first, then check common vendor input paths. */
     private String discoverTouchNode() {
         if (shell == null) return "";
-        String command = "for n in "
+        String command = "BH_TOUCH_NODE=''; for n in "
                 + "/sys/devices/platform/goodix_ts.0/switch_report_rate "
                 + "/sys/devices/platform/*/switch_report_rate "
                 + "/sys/bus/platform/devices/*/switch_report_rate "
                 + "/sys/class/input/input*/device/switch_report_rate "
                 + "/sys/devices/virtual/input/*/switch_report_rate; do "
-                + "[ -f \"$n\" ] && [ -r \"$n\" ] && { echo \"$n\"; break; }; "
-                + "done";
-        String out = shell.exec(command, 2500L);
+                + "[ -f \"$n\" ] && [ -r \"$n\" ] && { BH_TOUCH_NODE=\"$n\"; break; }; "
+                + "done; if [ -z \"$BH_TOUCH_NODE\" ]; then "
+                + "BH_TOUCH_NODE=$(find /sys/devices/platform /sys/bus/platform/devices /sys/class/input "
+                + "-type f -name switch_report_rate 2>/dev/null | head -n 1); fi; "
+                + "printf '%s\\n' \"$BH_TOUCH_NODE\"";
+        String out = shell.exec(command, 5000L);
         String node = out == null ? "" : out.trim();
         if (node.isEmpty() || node.startsWith("__ERR__") || !node.startsWith("/sys/")) return "";
         return node.replace("'", "");
@@ -2691,17 +2694,6 @@ public class SceneOverlayService extends Service {
             pg.append(c+String.format(Locale.US,"%.1f,%.1f",x,pT+ch-(Math.min(100,r.gpu)/100.0)*ch));
             pw.append(c+String.format(Locale.US,"%.1f,%.1f",x,pT+ch-(Math.min(mxW,r.watt)/mxW)*ch)); }
         return s.append("<path d='"+pc+"' fill='none' stroke='#38bdf8' stroke-width='1.7'/><path d='"+pg+"' fill='none' stroke='#c084fc' stroke-width='1.7'/><path d='"+pw+"' fill='none' stroke='#fb923c' stroke-width='1.9'/></svg>").toString();
-    }
-
-    private static int parseTouchRateHz(String val) {
-        if (val == null || val.isEmpty()) return -1;
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(?i)([0-9]+)\\s*hz").matcher(val);
-        if (m.find()) {
-            try { return Integer.parseInt(m.group(1)); }
-            catch (NumberFormatException ignored) {}
-        }
-        return -1;
     }
 
     private void syncTouchStateAsync() {
