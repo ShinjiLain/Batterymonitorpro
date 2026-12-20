@@ -155,6 +155,8 @@ public class SceneOverlayService extends Service {
     private android.widget.LinearLayout rowHudAlphaSettings, rowHudDisplay, rowHudActions;
     private android.widget.LinearLayout rowHudLock, rowHudQuick, rowHudPower, rowHudRootTools;
     private android.widget.LinearLayout rowHudResizeHandles;
+    // Temporary extra window height required while the resize handles are visible.
+    private int resizePanelExtraHeight = 0;
     private android.widget.TextView labelHudDisplay, labelHudTelemetry, labelHudQuick, labelHudPower;
     private android.widget.TextView txtHudAlphaValue;
     private boolean silentEnabled = false, dndEnabled = false;
@@ -465,7 +467,7 @@ public class SceneOverlayService extends Service {
                 }
                 if (rowHudResizeHandles == null) return;
                 boolean show = rowHudResizeHandles.getVisibility() != View.VISIBLE;
-                rowHudResizeHandles.setVisibility(show ? View.VISIBLE : View.GONE);
+                setResizePanelVisible(show);
                 btnResizeRef.setText(show ? "DONE" : "RESIZE");
                 applyMaterialButton(btnResizeRef);
                 applyHudModeVisibility();
@@ -536,9 +538,78 @@ public class SceneOverlayService extends Service {
         updateControlsUi();
     }
 
+    private int measureResizePanelExtraHeight() {
+        if (rowHudResizeHandles == null || hudView == null) return dpPx(120);
+        int width = hudView.getWidth();
+        if (width <= 0) {
+            width = params != null && params.width > 0
+                    ? params.width
+                    : Math.max(dpPx(210), getResources().getDisplayMetrics().widthPixels - dpPx(16));
+        }
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        rowHudResizeHandles.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(screenHeight, View.MeasureSpec.AT_MOST));
+        int measured = rowHudResizeHandles.getMeasuredHeight();
+        android.view.ViewGroup.LayoutParams rawLp = rowHudResizeHandles.getLayoutParams();
+        if (rawLp instanceof android.view.ViewGroup.MarginLayoutParams) {
+            android.view.ViewGroup.MarginLayoutParams lp =
+                    (android.view.ViewGroup.MarginLayoutParams) rawLp;
+            measured += lp.topMargin + lp.bottomMargin;
+        }
+        return Math.max(dpPx(80), measured);
+    }
+
+    /**
+     * Resize controls are part of the HUD layout. When a fixed-height HUD is used,
+     * reserve their measured height while the panel is open so the handles are not
+     * clipped by the WindowManager window. Persisted HUD height excludes this panel.
+     */
+    private void setResizePanelVisible(boolean visible) {
+        if (rowHudResizeHandles == null) return;
+        boolean currentlyVisible = rowHudResizeHandles.getVisibility() == View.VISIBLE;
+        if (visible == currentlyVisible
+                && (visible ? resizePanelExtraHeight > 0 : resizePanelExtraHeight == 0)) return;
+
+        int oldParamHeight = params != null ? params.height : WindowManager.LayoutParams.WRAP_CONTENT;
+        int oldY = params != null ? params.y : 0;
+        int oldExtra = resizePanelExtraHeight;
+        int currentWindowHeight = params != null && params.height > 0
+                ? params.height
+                : (hudView != null ? hudView.getHeight() : 0);
+
+        if (visible) {
+            rowHudResizeHandles.setVisibility(View.VISIBLE);
+            resizePanelExtraHeight = measureResizePanelExtraHeight();
+            if (params != null && currentWindowHeight > 0) {
+                params.height = currentWindowHeight + resizePanelExtraHeight;
+            }
+        } else {
+            rowHudResizeHandles.setVisibility(View.GONE);
+            if (params != null && currentWindowHeight > 0 && resizePanelExtraHeight > 0) {
+                params.height = Math.max(dpPx(120), currentWindowHeight - resizePanelExtraHeight);
+            }
+            resizePanelExtraHeight = 0;
+        }
+
+        if (params != null && wm != null && hudView != null) {
+            clampHudPosition();
+            try {
+                wm.updateViewLayout(hudView, params);
+            } catch (Exception ex) {
+                rowHudResizeHandles.setVisibility(currentlyVisible ? View.VISIBLE : View.GONE);
+                params.height = oldParamHeight;
+                params.y = oldY;
+                resizePanelExtraHeight = oldExtra;
+                android.util.Log.w("SceneOverlayService", "Resize panel layout update failed", ex);
+                uiToast("Panel RESIZE gagal diperbarui. Coba buka kembali.");
+            }
+        }
+    }
+
     private void setHudLocked(boolean locked) {
         hudLocked = locked;
-        if (locked && rowHudResizeHandles != null) rowHudResizeHandles.setVisibility(View.GONE);
+        if (locked && rowHudResizeHandles != null) setResizePanelVisible(false);
         if (locked && btnResizeRef != null) {
             btnResizeRef.setText("RESIZE");
             applyMaterialButton(btnResizeRef);
@@ -579,7 +650,10 @@ public class SceneOverlayService extends Service {
         setVisible(labelHudPower, full);
         setVisible(rowHudRootTools, full && rowHudRootTools != null && rowHudRootTools.getChildCount() > 0);
         if (rowHudAlphaSettings != null && strip) rowHudAlphaSettings.setVisibility(View.GONE);
-        if (rowHudResizeHandles != null && (strip || hudLocked)) rowHudResizeHandles.setVisibility(View.GONE);
+        if (rowHudResizeHandles != null && (strip || hudLocked)
+                && rowHudResizeHandles.getVisibility() == View.VISIBLE) {
+            setResizePanelVisible(false);
+        }
         if (tvHud != null) {
             tvHud.setSingleLine(strip);
             tvHud.setMaxLines(strip ? 1 : (mini ? 2 : 7));
@@ -648,7 +722,8 @@ public class SceneOverlayService extends Service {
     private void saveHudLayout() {
         if (params == null || hudLayoutPrefs == null) return;
         int width = params.width > 0 ? params.width : 0;
-        int height = hudHeightCustom && params.height > 0 ? params.height : 0;
+        int height = hudHeightCustom && params.height > 0
+                ? Math.max(dpPx(120), params.height - resizePanelExtraHeight) : 0;
         hudLayoutPrefs.edit().putInt("x", params.x).putInt("y", params.y)
                 .putInt("width", width).putInt("height", height)
                 .putBoolean("height_customized", hudHeightCustom)
@@ -668,11 +743,14 @@ public class SceneOverlayService extends Service {
                         int sw = getResources().getDisplayMetrics().widthPixels;
                         int sh = getResources().getDisplayMetrics().heightPixels;
                         int baseW = params.width > 0 ? params.width : hudView.getWidth();
-                        int baseH = params.height > 0 ? params.height : hudView.getHeight();
+                        int minH = dpPx(120);
+                        int currentWindowHeight = params.height > 0 ? params.height : hudView.getHeight();
+                        int baseH = Math.max(minH, currentWindowHeight - resizePanelExtraHeight);
                         int minW = dpPx(210), maxW = Math.max(minW, sw - dpPx(16));
-                        int minH = dpPx(120), maxH = Math.max(minH, (int) (sh * 0.72f));
+                        int maxH = Math.max(minH, (int) (sh * 0.72f) - resizePanelExtraHeight);
                         params.width = Math.max(minW, Math.min(maxW, Math.round(baseW * d.getScaleFactor())));
-                        params.height = Math.max(minH, Math.min(maxH, Math.round(baseH * d.getScaleFactor())));
+                        int nextBodyHeight = Math.max(minH, Math.min(maxH, Math.round(baseH * d.getScaleFactor())));
+                        params.height = nextBodyHeight + resizePanelExtraHeight;
                         hudHeightCustom = true;
                         clampHudPosition();
                         try { wm.updateViewLayout(hudView, params); } catch (Exception ignored) {}
@@ -828,42 +906,53 @@ public class SceneOverlayService extends Service {
         handle.setFocusable(true);
         handle.setOnTouchListener(new View.OnTouchListener() {
             private float downY;
-            private int startHeight, startY, fixedBottom;
+            private int startBodyHeight, startWindowHeight, startY, fixedBottom;
 
             @Override public boolean onTouch(View v, MotionEvent e) {
                 if (hudLocked || params == null || wm == null || hudView == null) return false;
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         downY = e.getRawY();
-                        startHeight = Math.max(dpPx(120),
-                                params.height > 0 ? params.height : hudView.getHeight());
+                        startWindowHeight = params.height > 0 ? params.height : hudView.getHeight();
+                        startBodyHeight = Math.max(dpPx(120), startWindowHeight - resizePanelExtraHeight);
                         startY = params.y;
-                        fixedBottom = startY + startHeight;
+                        fixedBottom = startY + startWindowHeight;
                         v.setPressed(true);
                         return true;
 
-                    case MotionEvent.ACTION_MOVE:
+                    case MotionEvent.ACTION_MOVE: {
                         int dy = Math.round(e.getRawY() - downY);
-                        int minH = dpPx(120);
-                        int screenH = getResources().getDisplayMetrics().heightPixels;
-                        int maxGlobal = Math.max(minH, (int) (screenH * 0.72f));
-                        // Keep the opposite edge anchored while resizing.
-                        int available = fromTop
+                        int minBodyHeight = dpPx(120);
+                        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+                        int maxWindowHeight = Math.max(minBodyHeight + resizePanelExtraHeight,
+                                (int) (screenHeight * 0.72f));
+                        int availableWindowHeight = fromTop
                                 ? fixedBottom - dpPx(8)
-                                : screenH - startY - dpPx(8);
-                        int maxH = Math.max(minH, Math.min(maxGlobal, available));
-                        int targetH = fromTop ? startHeight - dy : startHeight + dy;
-                        int nextH = Math.max(minH, Math.min(maxH, targetH));
+                                : screenHeight - startY - dpPx(8);
+                        int allowedWindowHeight = Math.max(minBodyHeight + resizePanelExtraHeight,
+                                Math.min(maxWindowHeight, availableWindowHeight));
+                        int maxBodyHeight = Math.max(minBodyHeight,
+                                allowedWindowHeight - resizePanelExtraHeight);
+                        int targetBodyHeight = fromTop
+                                ? startBodyHeight - dy
+                                : startBodyHeight + dy;
+                        int nextBodyHeight = Math.max(minBodyHeight,
+                                Math.min(maxBodyHeight, targetBodyHeight));
 
-                        params.height = nextH;
-                        if (fromTop) params.y = Math.max(0, fixedBottom - nextH);
-                        hudHeightCustom = true;
+                        int oldHeight = params.height;
+                        int oldY = params.y;
+                        params.height = nextBodyHeight + resizePanelExtraHeight;
+                        if (fromTop) params.y = Math.max(0, fixedBottom - params.height);
                         try {
                             wm.updateViewLayout(hudView, params);
+                            hudHeightCustom = true;
                         } catch (Exception ex) {
+                            params.height = oldHeight;
+                            params.y = oldY;
                             android.util.Log.w("SceneOverlayService", "Vertical HUD resize failed", ex);
                         }
                         return true;
+                    }
 
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
