@@ -226,7 +226,14 @@ public class SceneOverlayService extends Service {
         hudAlphaStep = Math.max(1, Math.min(10, hudLayoutPrefs.getInt("opacity_step", 9)));
         hudAlpha = hudAlphaStep / 10.0f;
         hudMode = Math.max(MODE_FULL, Math.min(MODE_BUBBLE, hudLayoutPrefs.getInt("hud_mode", MODE_FULL)));
-        hudStyle = Math.max(0, Math.min(5, hudLayoutPrefs.getInt("hud_style", 0)));
+        int storedStyle = hudLayoutPrefs.getInt("hud_style", 0);
+        boolean styleFamilyV2 = hudLayoutPrefs.getBoolean("style_family_v2", false);
+        // v3.4.0 stored BAR/CARD/DOCK as 1/2/3. Move those to 3/4/5
+        // before assigning 1/2 to the restored STRIPBAR/MODERN styles.
+        hudStyle = !styleFamilyV2 && storedStyle >= 1 && storedStyle <= 3
+                ? storedStyle + 2 : Math.max(0, Math.min(5, storedStyle));
+        hudLayoutPrefs.edit().putBoolean("style_family_v2", true)
+                .putInt("hud_style", hudStyle).apply();
         graphVisible = hudLayoutPrefs.getBoolean("graph_visible", true);
         resolveMaterialYouColors();
         createChannel();
