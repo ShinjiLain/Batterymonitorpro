@@ -1,6 +1,18 @@
+## Fitur 3.6.1 — Shizuku Optional / Opt-in
+
+* **Shizuku tidak wajib:** integrasi Shizuku/Sui sekarang OFF secara default pada instalasi baru. Aplikasi tidak meminta izin Shizuku dan tidak melakukan pemeriksaan Binder ketika integrasi dinonaktifkan.
+* **Kontrol manual:** pengguna dapat mengaktifkan atau menonaktifkan integrasi melalui System → Shizuku / Sui Integration. Preferensi disimpan lokal dan status Shizuku hanya diperiksa setelah pengguna mengaktifkannya.
+* **Dua perangkat, satu APK:** perangkat tanpa Shizuku tetap memakai jalur root Magisk/KernelSU seperti sebelumnya. Perangkat yang menjalankan Shizuku/Sui dapat mengaktifkannya dari panel tersebut untuk pemeriksaan status, permintaan izin, dan diagnostik.
+* **Tidak ada root palsu:** UID 2000 tetap ditampilkan sebagai ADB shell, bukan root. Fitur yang membutuhkan hak root tetap membutuhkan Magisk/KernelSU; panel Shizuku saat ini tidak mengklaim sebagai pengganti penuh backend root atau seluruh kontrol sysfs.
+* Menonaktifkan Shizuku tidak menghapus data aplikasi, tidak mengubah konfigurasi root, dan tidak memengaruhi Battery Guard, widget, HUD, atau telemetry melalui jalur root.
+
+## Catatan kompatibilitas Shizuku
+
+Shizuku dapat berjalan dengan hak ADB shell (UID 2000) atau root (UID 0) bergantung pada cara server dijalankan. Hak shell tidak identik dengan root; akses ke file /sys, /proc, layanan sistem, dan kontrol perangkat dapat berbeda antar-ROM/kernel. Karena itu aplikasi tetap mempertahankan RootShell Magisk/KernelSU sebagai jalur kontrol utama. Panel Shizuku opsional digunakan hanya saat diaktifkan pengguna dan untuk status/diagnostik, bukan untuk menjanjikan akses sysfs yang belum divalidasi.
+
 ## Fitur 3.6.0 — Complete Battery Features
 
-* **Shizuku / Sui Access Center:** integrasi API Shizuku 13.1.5, status Binder, permintaan izin, identifikasi UID, dan diagnostik read-only. UID 2000 tetap dikenali sebagai ADB shell, bukan root. Integrasi ini tidak mengklaim mengganti seluruh jalur root Magisk/KernelSU.
+* **Shizuku / Sui Access Center:** integrasi API Shizuku 13.1.5 untuk status Binder, permintaan izin, identifikasi UID, dan diagnostik read-only. Sejak 3.6.1, panel ini bersifat opt-in dan OFF secara default.
 * **Dual-cell voltage calibration:** memindai node tegangan cell yang benar-benar diekspos kernel, menampilkan tegangan mentah/terkoreksi, lalu menyimpan offset tampilan lokal berdasarkan dua referensi multimeter. Jika dua sensor independen tidak tersedia, fitur menyatakan tidak didukung; tidak membuat data cell sintetis dan tidak menulis BMS/fuel gauge.
 * **Background Battery Guard:** alarm SOC rendah, target pengisian, dan suhu baterai berjalan dengan alarm inexact sekitar 15 menit, power-connect/disconnect trigger, dan pemulihan jadwal setelah reboot/update. Memerlukan izin notifikasi. Waktu eksekusi dapat ditunda Doze atau kebijakan OEM; alarm hanya memberi peringatan dan tidak memutus charger.
 * **Deep Sleep / Wakeup Analyzer:** menyimpan baseline dan menghitung delta wakeup source, menampilkan ringkasan partial wakelock dan status Device Idle bila tersedia. Counter wakeup menunjukkan aktivitas suspend blocker, bukan konsumsi mAh atau atribusi energi per aplikasi yang presisi. Analisis perlu root dan sebaiknya dilakukan dalam boot yang sama.
