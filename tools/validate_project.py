@@ -96,11 +96,12 @@ if "Math.abs(x) >= 20000.0" in telemetry_source:
     fail("Magnitude-based sysfs current unit guessing must not return")
 
 tile_source = (ROOT / "src/com/bh/monitor/HudQuickSettingsTile.java").read_text(encoding="utf-8")
+manifest_text = manifest_path.read_text(encoding="utf-8")
 for required in (
     "BIND_QUICK_SETTINGS_TILE",
     "android.service.quicksettings.action.QS_TILE",
 ):
-    if required not in manifest:
+    if required not in manifest_text:
         fail(f"Quick Settings tile manifest declaration is missing: {required}")
 if "SceneOverlayService.ACTION_START" not in tile_source or "SceneOverlayService.ACTION_STOP" not in tile_source:
     fail("Quick Settings tile must provide explicit HUD start/stop actions")
