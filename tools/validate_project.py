@@ -157,9 +157,11 @@ widget_info = ROOT / "res/xml/battery_widget_info.xml"
 widget_layout = ROOT / "res/layout/battery_widget.xml"
 if not widget_info.is_file() or not widget_layout.is_file():
     fail("Battery home-screen widget resources are incomplete")
+if not (ROOT / "assets/licenses/SHIZUKU-API-MIT.txt").is_file():
+    fail("Shizuku API MIT license notice must ship with the application assets")
 
 build_script_for_shizuku = (ROOT / "build_local.sh").read_text(encoding="utf-8")
-for required in ("SHIZUKU_VERSION=\"13.1.5\"", "provider", "aidl", "shared", "annotation-1.3.0.jar"):
+for required in ("SHIZUKU_VERSION=\"13.1.5\"", "provider", "aidl", "shared", "maven.google.com/androidx/annotation/annotation/1.3.0"):
     if required not in build_script_for_shizuku:
         fail(f"Gradle-less Shizuku dependency pipeline is incomplete: {required}")
 
