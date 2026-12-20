@@ -250,15 +250,29 @@ public final class RootTuningController {
     }
 
     public synchronized String restore() {
+        List<String> paths = new ArrayList<String>(originalValues.keySet());
+        java.util.Collections.sort(paths, new java.util.Comparator<String>() {
+            @Override public int compare(String left, String right) {
+                return Integer.compare(restorePriority(left), restorePriority(right));
+            }
+        });
         StringBuilder report = new StringBuilder();
-        for (Map.Entry<String, String> entry : originalValues.entrySet()) {
-            String path = entry.getKey();
-            String value = entry.getValue();
-            String out = shell.exec("printf '%s' '" + value + "' > '" + path + "' 2>/dev/null && cat '" + path + "' 2>/dev/null", 2000L);
-            report.append(path).append('=').append(out == null ? "null" : out.trim()).append('\n');
+        for (String path : paths) {
+            String value = originalValues.get(path);
+            String out = shell.exec("printf '%s' '" + value + "' > '" + path
+                    + "' 2>/dev/null && cat '" + path + "' 2>/dev/null", 2000L);
+            boolean ok = out != null && !out.startsWith("__ERR__") && out.trim().equals(value);
+            report.append(ok ? "RESTORED|" : "RESTORE_FAILED|")
+                    .append(path).append('=').append(out == null ? "null" : out.trim()).append('\\n');
+            if (ok) originalValues.remove(path);
         }
-        originalValues.clear();
         return report.toString();
+    }
+
+    private static int restorePriority(String path) {
+        if (path.endsWith("/scaling_min_freq") || path.endsWith("/min_freq")) return 0;
+        if (path.endsWith("/scaling_max_freq") || path.endsWith("/max_freq")) return 2;
+        return 1;
     }
 
     private boolean isKnownPolicy(String path) {
