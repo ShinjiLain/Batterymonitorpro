@@ -1,4 +1,12 @@
-## Fitur 3.5.0 — Restore Scene HUD Styles & Touch Write
+## Fitur 3.5.1 — HUD Style Navigation & Session Reset
+
+* **HUD awal after restart:** setiap service HUD baru selalu dimulai dari tampilan SCENE klasik; gaya alternatif hanya berlaku untuk sesi yang sedang berjalan.
+* **Five visual styles retained:** SCENE, STRIPBAR, MODERN, BAR, CARD and DOCK remain available; FULL, MINI, STRIP and BUBBLE remain separate view modes.
+* **Dock navigation:** compact Dock expands on tap; tapping its expanded body advances the style. The `‹ HUD` hit area and long-press return to the original HUD.
+* **Stable STYLE control:** the XML toolbar button remains in place and its label is synchronized without rebuilding it on every telemetry poll.
+* **Notification recovery:** the foreground notification retains the `HUD awal` action.
+
+## Fitur 3.5.1 — HUD Style Navigation & Session Reset
 
 * **Scene styles restored:** SCENE (original HUD), STRIPBAR and MODERN are selectable again. Existing BAR, CARD and DOCK styles remain available.
 * **Legacy view modes retained:** FULL, MINI, STRIP and BUBBLE are still separate from visual styles and remain selectable.
