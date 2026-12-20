@@ -44,6 +44,8 @@ application = manifest.find("application")
 if application is None:
     fail("AndroidManifest.xml has no application element")
 for component in application:
+    if component.tag not in {"activity", "service", "receiver", "provider", "instrumentation"}:
+        continue
     class_name = component.get(ANDROID + "name")
     if not class_name:
         continue
