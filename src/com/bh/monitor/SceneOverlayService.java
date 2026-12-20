@@ -1655,7 +1655,8 @@ public class SceneOverlayService extends Service {
 
     private boolean ensureRefreshSettingsBackup() {
         if (refreshSettingsPrefs == null || shell == null) return false;
-        if (refreshSettingsPrefs.getBoolean("pending", false)) return true;
+        boolean pending = refreshSettingsPrefs.getBoolean("pending", false);
+        if (pending && refreshSettingsPrefs.getBoolean("secure_backup", false)) return true;
         String result = shell.exec(
                 "printf 'BH_PEAK=%s\\n' \"$(settings get system peak_refresh_rate 2>/dev/null)\"; "
                         + "printf 'BH_MIN=%s\\n' \"$(settings get system min_refresh_rate 2>/dev/null)\"",
