@@ -385,3 +385,36 @@ for relative in (
 ):
     if not (ROOT / relative).is_file():
         fail(f"Pulse HUD file missing: {relative}")
+
+# Pulse modes and the control inventory must be bundled.
+for relative in (
+    "src/com/bh/monitor/PulseHudOptions.java",
+    "src/com/bh/monitor/ControlStudio.java",
+    "src/com/bh/monitor/KernelControls.java",
+    "src/com/bh/monitor/KernelValuePolicy.java",
+    "tests/KernelValuePolicyTest.java",
+    "assets/www/action-prefs.js",
+    "assets/www/action-studio.js",
+    "assets/www/action-studio.css",
+    "tests/action-prefs.test.js",
+    "docs/control-studio.md",
+):
+    if not (ROOT / relative).is_file():
+        fail(f"Control Studio file missing: {relative}")
+
+# Keep the published Control Studio inventory accurate.
+def count_controls(relative, pattern):
+    source = (ROOT / relative).read_text(encoding="utf-8")
+    return len(re.findall(pattern, source, flags=re.MULTILINE))
+
+root_controls = (
+    count_controls("src/com/bh/monitor/RootControlCenter.java", r'\b(?:hw|choice|range)\("')
+    + count_controls("src/com/bh/monitor/PerformanceControls.java", r'\b(?:vm|disk)\("')
+    + count_controls("src/com/bh/monitor/KernelControls.java", r'\b(?:vm|queue|scheduler)\("')
+)
+basic_controls = (
+    count_controls("src/com/bh/monitor/ControlStudio.java", r'\b(?:system|audio|hud)\("')
+    + count_controls("assets/www/action-prefs.js", r'^    \["')
+)
+if root_controls != 50 or basic_controls != 50:
+    fail(f"Control Studio inventory mismatch: root={root_controls}, non-root={basic_controls}")

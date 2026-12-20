@@ -1,3 +1,7 @@
+## Fitur 3.7.0 — Pulse 10 Mode dan Control Studio
+
+Pulse menyediakan sepuluh tampilan dengan navigasi ketuk atau tekan lama. Control Studio menggabungkan 50 kontrol non-root dan 50 kontrol root dengan katalog 50 analisis untuk masing-masing kelompok. Ketersediaan kontrol mengikuti perangkat. Lihat [panduan Control Studio](docs/control-studio.md).
+
 ## Fitur 3.6.6 — Perbaikan peluncuran Pulse Mini HUD
 
 Tile Pulse membuka peluncur singkat yang menunggu overlay terpasang. Jika izin belum tersedia atau peluncuran gagal, layar menampilkan tindakan untuk melanjutkan. Lihat [panduan Pulse](docs/pulse-mini-hud.md).

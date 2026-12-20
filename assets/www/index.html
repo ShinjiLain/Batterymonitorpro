@@ -219,6 +219,8 @@ body{padding-bottom:176px}
 <link rel="stylesheet" href="battery-lab.css">
 <link rel="stylesheet" href="catalog.css">
 <link rel="stylesheet" href="root-studio.css">
+<link rel="stylesheet" href="action-studio.css">
+<script src="action-prefs.js"></script>
 </head>
 <body>
 
@@ -253,6 +255,7 @@ body{padding-bottom:176px}
 <main class="container">
 
   <section id="tab-home" class="tab-pane active">
+    <section class="action-launch"><div><strong>Control Studio</strong><small>50 kontrol non-root dan 50 kontrol root, sesuai dukungan perangkat.</small></div><button type="button" data-open-actions>Kelola kontrol</button></section>
     <section class="root-studio" data-studio-screen="home" aria-label="Pusat Kontrol Root"></section>
     <div id="basicDashboard" class="basic-dashboard">
       <div class="basic-heading"><div><div class="eyebrow">MONITOR PERANGKAT</div><h1>Mode dasar</h1></div><span class="basic-tag">Tanpa root</span></div>
@@ -657,7 +660,7 @@ body{padding-bottom:176px}
     touchPending: false
   };
   var batteryHistory = [];
-  var historyRangeHours = 24;
+  var historyRangeHours = Number(BmpActionPrefs.get("history_range")) || 24;
   var lastHistoryWrite = 0;
   var chargeSessions = [];
   var chargeLastWrite = 0;
@@ -862,6 +865,7 @@ body{padding-bottom:176px}
   }
 
   window.setSpeed = function(ms){
+    BmpActionPrefs.set("ui_sample", ms);
     state.intervalMs = ms;
     state.paused = false;
     var btns = document.querySelectorAll(".pbtn");
@@ -1402,20 +1406,22 @@ body{padding-bottom:176px}
   }
   window.setHistoryRange=function(hours){
     historyRangeHours=Math.max(1,Number(hours)||24);
+    BmpActionPrefs.set("history_range", historyRangeHours);
     ["hist24","hist7","hist30"].forEach(function(id,idx){var b=$(id);if(b)b.className="sbtn"+([24,168,720][idx]===historyRangeHours?" cyan":"");});
     renderBatteryHistory();
   };
   function renderBatteryHistory(){
     var cv=$("batteryHistoryChart");if(!cv||!paneIsActive(cv))return;
-    var rect=cv.getBoundingClientRect(),w=Math.max(240,rect.width||320),h=176,dpr=window.devicePixelRatio||1;
+    var rect=cv.getBoundingClientRect(),w=Math.max(240,rect.width||320),h=Number(BmpActionPrefs.get("history_height"))||176,dpr=window.devicePixelRatio||1;
+    cv.style.height=h+"px";
     cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
     var ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#070d16";ctx.fillRect(0,0,w,h);
     ctx.strokeStyle="rgba(148,163,184,.16)";ctx.lineWidth=1;
-    for(var gy=1;gy<4;gy++){var yy=gy*h/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();}
+    if(BmpActionPrefs.get("history_grid")==="on") for(var gy=1;gy<4;gy++){var yy=gy*h/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();}
     var cutoff=Date.now()-historyRangeHours*3600000,pts=batteryHistory.filter(function(p){return p.ts>=cutoff;});
     $("historyCount").textContent=batteryHistory.length+" samples";
     if(pts.length<2){ctx.fillStyle="#94a3b8";ctx.font="12px sans-serif";ctx.fillText("Menunggu minimal 2 sampel dalam rentang ini...",12,88);$("batteryHistoryStats").innerHTML="<span>SOH: --</span><span>Suhu: --</span><span>Sampel: "+pts.length+"</span>";return;}
-    function series(key,lo,hi,color){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();for(var i=0;i<pts.length;i++){var x=8+(i/(pts.length-1))*(w-16),v=Math.max(lo,Math.min(hi,Number(pts[i][key])||0)),y=h-12-((v-lo)/(hi-lo))*(h-24);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();}
+    function series(key,lo,hi,color){ctx.strokeStyle=color;ctx.lineWidth=Number(BmpActionPrefs.get("history_line"))||2;ctx.beginPath();for(var i=0;i<pts.length;i++){var x=8+(i/(pts.length-1))*(w-16),v=Math.max(lo,Math.min(hi,Number(pts[i][key])||0)),y=h-12-((v-lo)/(hi-lo))*(h-24);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();}
     series("soh",60,100,"#4ade80");series("temp",20,60,"#fb923c");
     ctx.font="10px sans-serif";ctx.fillStyle="#4ade80";ctx.fillText("SOH %",10,13);ctx.fillStyle="#fb923c";ctx.fillText("TEMP °C",65,13);
     var first=pts[0],last=pts[pts.length-1],minT=100,maxT=-100;pts.forEach(function(p){minT=Math.min(minT,p.temp);maxT=Math.max(maxT,p.temp);});
@@ -2401,6 +2407,29 @@ window.scanRootTuning = function(){
     <p class="catalog-note">Riwayat dikumpulkan saat dashboard terlihat, maksimal 24 jam. Mode root memerlukan izin pengguna. Data sensor yang tidak tersedia ditandai secara eksplisit.</p>
   </div>
 </section>
+<section id="actionStudio" class="action-studio" role="dialog" aria-modal="true" aria-labelledby="actionTitle" hidden>
+  <div class="action-shell">
+    <header class="action-header">
+      <div><small>BATTERY MONITOR PRO</small><h1 id="actionTitle">Control Studio</h1></div>
+      <button id="actionClose" type="button" class="action-button">Tutup</button>
+    </header>
+    <p class="action-intro">Pilih kontrol yang didukung perangkat. Setiap perubahan perangkat dicadangkan dan dibaca ulang.</p>
+    <div class="action-tabs">
+      <button type="button" id="actionNonRoot" class="action-button" aria-pressed="true">Non-root · 50</button>
+      <button type="button" id="actionRoot" class="action-button" aria-pressed="false">Root · 50</button>
+    </div>
+    <div class="action-tools">
+      <input id="actionSearch" type="search" placeholder="Cari kontrol" aria-label="Cari kontrol">
+      <label><input id="actionSupported" type="checkbox"> Hanya tersedia</label>
+      <button type="button" id="actionRefresh" class="action-button">Muat ulang</button>
+      <button type="button" id="actionRestore" class="action-button">Pulihkan semua</button>
+    </div>
+    <button type="button" id="actionCatalog" class="action-button">Buka 50 analisis terkait</button>
+    <p id="actionMessage" role="status" aria-live="polite"></p>
+    <p id="actionCount"></p>
+    <div id="actionList"></div>
+  </div>
+</section>
 <script src="dashboard-metrics.js"></script>
 <script src="dashboard-insights.js"></script>
 <script src="battery-lab-metrics.js"></script>
@@ -2409,5 +2438,6 @@ window.scanRootTuning = function(){
 <script src="catalog-definitions.js"></script>
 <script src="catalog-ui.js"></script>
 <script src="root-studio.js"></script>
+<script src="action-studio.js"></script>
 </body>
 </html>

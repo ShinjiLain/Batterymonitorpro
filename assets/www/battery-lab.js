@@ -16,6 +16,24 @@
     if (config.temp >= 30 && config.temp <= 60) options.temp = Number(config.temp);
   } catch (ignored) {}
 
+  function syncActionOptions() {
+    options.target = Number(BmpActionPrefs.get("lab_target"));
+    options.floor = Number(BmpActionPrefs.get("lab_floor"));
+    options.temp = Number(BmpActionPrefs.get("lab_temp"));
+    hours = Number(BmpActionPrefs.get("lab_range"));
+    id("labRange").value = String(hours);
+    id("labMetric").value = BmpActionPrefs.get("lab_metric");
+    try { localStorage.setItem(settingsKey, JSON.stringify(options)); } catch (ignored) {}
+    if (opened) {
+      id("labTarget").value = options.target; id("labFloor").value = options.floor;
+      id("labTemp").value = options.temp; render();
+    }
+  }
+  syncActionOptions();
+  document.addEventListener("bmp-action-change", function (event) {
+    if (event.detail.id.indexOf("lab_") === 0) syncActionOptions();
+  });
+
   function save() {
     try {
       localStorage.setItem(key, JSON.stringify(points));
@@ -175,12 +193,13 @@
         var n = Number(this.value);
         options[setting[1]] = isFinite(n) ? Math.max(setting[2], Math.min(setting[3], n)) : options[setting[1]];
         this.value = options[setting[1]];
+        BmpActionPrefs.set("lab_" + setting[1], this.value);
         try { localStorage.setItem(settingsKey, JSON.stringify(options)); } catch (ignored) {}
         render();
       });
     });
-  id("labRange").addEventListener("change", function () { hours = Number(this.value) || 24; render(); });
-  id("labMetric").addEventListener("change", render);
+  id("labRange").addEventListener("change", function () { hours = Number(this.value) || 24; BmpActionPrefs.set("lab_range", hours); render(); });
+  id("labMetric").addEventListener("change", function () { BmpActionPrefs.set("lab_metric", this.value); render(); });
   window.addEventListener("resize", function () { if (opened) render(); });
   id("labClear").addEventListener("click", function () {
     if (!confirm("Hapus riwayat Battery Lab lokal?")) return;

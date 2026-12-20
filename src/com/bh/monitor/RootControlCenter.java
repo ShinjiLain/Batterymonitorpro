@@ -15,6 +15,7 @@ public final class RootControlCenter {
     private static final String GPU="/sys/class/kgsl/kgsl-3d0/devfreq/";
     private final RootShell shell;
     private final PerformanceControls performance;
+    private final KernelControls kernel;
     private final SharedPreferences prefs;
 
     private static final class Spec {
@@ -57,7 +58,7 @@ public final class RootControlCenter {
         Node(Spec s,String i) {spec=s;id=i;}
     }
     public RootControlCenter(Context c,RootShell root) {
-        shell=root; performance=new PerformanceControls(c,root); prefs=c.getApplicationContext().getSharedPreferences("root_control_center_backup_v1",Context.MODE_PRIVATE);
+        shell=root; performance=new PerformanceControls(c,root); kernel=new KernelControls(c,root); prefs=c.getApplicationContext().getSharedPreferences("root_control_center_backup_v1",Context.MODE_PRIVATE);
     }
     private boolean connected() { return shell!=null && shell.connect() && "0".equals(shell.getUid()); }
     private static Spec spec(String id) {
@@ -206,7 +207,9 @@ public final class RootControlCenter {
             }
             JSONArray extra=performance.items();
             for (int i=0;i<extra.length();i++) list.put(extra.optJSONObject(i));
-            out.put("items",list);out.put("backupCount",backup.length()+performance.backupCount());
+            JSONArray kernelItems=kernel.items();
+            for (int i=0;i<kernelItems.length();i++) list.put(kernelItems.optJSONObject(i));
+            out.put("items",list);out.put("backupCount",backup.length()+performance.backupCount()+kernel.backupCount());
         } catch (JSONException ignored) {}
         return out;
     }
@@ -246,6 +249,7 @@ public final class RootControlCenter {
     public synchronized JSONObject apply(String id,String value) {
         if (!connected()) return result(false,"Izin root belum tersedia.");
         if (id!=null && id.startsWith("perf_")) return performance.apply(id,value);
+        if (id!=null && id.startsWith("kernel_")) return kernel.apply(id,value);
         Node n=scanNodes().get(id);
         if (!accepts(n,value) || !ordered(n,value)) return result(false,"Nilai tidak didukung perangkat.");
         if (equal(n.current,value)) return result(true,"Nilai sudah sesuai.");
@@ -275,6 +279,7 @@ public final class RootControlCenter {
     public synchronized JSONObject restore(String id) {
         if (!connected()) return result(false,"Izin root belum tersedia.");
         if (id!=null && id.startsWith("perf_")) return performance.restore(id);
+        if (id!=null && id.startsWith("kernel_")) return kernel.restore(id);
         JSONObject b=backups();Map<String,Node> nodes=scanNodes();
         ArrayList<String> keys=new ArrayList<String>();
         java.util.Iterator<String> it=b.keys();
@@ -293,7 +298,9 @@ public final class RootControlCenter {
             (remaining>0?" (tidak didukung atau berubah di luar panel).":".");
         if (id==null || id.isEmpty()) {
             JSONObject extra=performance.restore("");
-            return result(remaining==0 && extra.optBoolean("ok"),message+" "+extra.optString("message"));
+            JSONObject kernelResult=kernel.restore("");
+            return result(remaining==0 && extra.optBoolean("ok") && kernelResult.optBoolean("ok"),
+                    message+" "+extra.optString("message")+" "+kernelResult.optString("message"));
         }
         return result(remaining==0,message);
     }

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const E = require("../assets/www/catalog-engine.js");
 const defs = require("../assets/www/catalog-definitions.js");
+const BmpActionPrefs = require("../assets/www/action-prefs.js");
 const html = fs.readFileSync("assets/www/index.html","utf8");
 const ids = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g), m=>m[1]));
 class Element {
@@ -40,7 +41,7 @@ let forwarded=0, rootRequests=0, visible=[], copied="";
 const bridge={setCatalogVisible(v){visible.push(v);},requestRoot(){rootRequests++;},copyText(s){copied=s;}};
 const window={MonitorCatalog:E,MonitorCatalogDefinitions:defs,AndroidBridge:bridge,
   onTelemetry(){forwarded++;},handleBack(){return false;},devicePixelRatio:1,addEventListener(){}};
-const context={window,document,localStorage,AndroidBridge:bridge,Date,Math,Number,String,Array,Object,
+const context={window,document,localStorage,BmpActionPrefs,AndroidBridge:bridge,Date,Math,Number,String,Array,Object,
   setTimeout(fn){fn();return 1;},clearTimeout(){}};
 vm.runInNewContext(fs.readFileSync("assets/www/catalog-ui.js","utf8"),context);
 const el=id=>document.getElementById(id);

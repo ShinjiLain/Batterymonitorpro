@@ -2,11 +2,16 @@ package com.bh.monitor;
 
 /** Pulse layouts ordered from compact to detailed. */
 enum PulseHudMode {
-    NANO("Nano", "FPS saja", 174),
+    NANO("Nano", "FPS saja", 206),
     STRIP("Strip", "Ringkas horizontal", 246),
     CARD("Card", "CPU dan baterai", 218),
     GRAPH("Graph", "Grafik tren", 254),
-    STUDIO("Studio", "Detail lengkap", 280);
+    STUDIO("Studio", "Detail lengkap", 280),
+    FOCUS("Focus", "FPS besar", 202),
+    DIAL("Dial", "Dial FPS layar", 224),
+    TIMELINE("Timeline", "Grafik lebar", 300),
+    POWER("Power", "Daya dan suhu", 236),
+    GRID("Grid", "Metrik dua kolom", 260);
 
     final String label;
     final String description;

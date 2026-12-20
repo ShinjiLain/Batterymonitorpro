@@ -41,6 +41,7 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
     private PulseHudView view;
     private PulseHudMode mode = PulseHudMode.GRAPH;
     private SharedPreferences prefs;
+    private SharedPreferences optionPrefs;
     private ScheduledExecutorService worker;
     private PulseTelemetry telemetry;
     private volatile boolean ended;
@@ -109,10 +110,14 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
             }
             wm = (WindowManager) getSystemService(WINDOW_SERVICE);
             prefs = getSharedPreferences("pulse_hud_layout", MODE_PRIVATE);
+            optionPrefs = getSharedPreferences(PulseHudOptions.PREFS, MODE_PRIVATE);
             mode = PulseHudMode.restore(prefs.contains("mode"),
                     prefs.getInt("mode", PulseHudMode.GRAPH.ordinal()),
                     prefs.contains("expanded"), prefs.getBoolean("expanded", true));
+            PulseHudOptions options = new PulseHudOptions(this);
+            mode = PulseHudMode.fromIndex(options.number("mode", mode.ordinal()));
             view = new PulseHudView(this, this, mode);
+            optionPrefs.registerOnSharedPreferenceChangeListener(optionListener);
             layout = new WindowManager.LayoutParams(windowWidth(), -2,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -224,9 +229,29 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
         stopSelf();
     }
 
+    private final SharedPreferences.OnSharedPreferenceChangeListener optionListener =
+            new SharedPreferences.OnSharedPreferenceChangeListener() {
+        @Override public void onSharedPreferenceChanged(SharedPreferences shared, String key) {
+            if (view == null || ended) return;
+            if ("mode".equals(key)) {
+                PulseHudMode next = PulseHudMode.fromIndex(new PulseHudOptions(PulseHudService.this)
+                        .number("mode", PulseHudMode.GRAPH.ordinal()));
+                if (next != mode) {
+                    mode = next;
+                    if (prefs != null) prefs.edit().putInt("mode", mode.ordinal()).apply();
+                    view.setExternalMode(mode);
+                    resizeForMode();
+                }
+            } else {
+                view.updateOptions();
+            }
+        }
+    };
+
     @Override public void modeChanged(PulseHudMode next) {
         mode = next;
         if (prefs != null) prefs.edit().putInt("mode", mode.ordinal()).remove("expanded").apply();
+        new PulseHudOptions(this).set("mode", Integer.toString(mode.ordinal()));
         resizeForMode();
     }
 
@@ -241,6 +266,7 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
 
     @Override public void onDestroy() {
         ended = true;
+        if (optionPrefs != null) optionPrefs.unregisterOnSharedPreferenceChangeListener(optionListener);
         running = false;
         reportStartResult(RESULT_FAILED);
         main.removeCallbacksAndMessages(null);

@@ -1,0 +1,25 @@
+.action-launch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:14px;border:1px solid #36546b;border-radius:14px;background:linear-gradient(135deg,#172b3b,#101c2a)}
+.action-launch strong,.action-launch small{display:block}.action-launch small{color:#a1b5c8;margin-top:4px}
+.action-launch button,.action-button{border:1px solid #36546b;border-radius:9px;background:#172b3b;color:#eaf4ff;padding:9px 12px;font:inherit;cursor:pointer}
+.action-studio[hidden]{display:none!important}
+.action-studio{position:fixed;inset:0;z-index:1000;overflow:auto;background:#0b1520;color:#eff7ff;padding:18px}
+body.actions-open{overflow:hidden}
+.action-shell{max-width:860px;margin:auto;padding-bottom:32px}
+.action-header,.action-tabs,.action-tools,.action-row-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.action-header,.action-row-heading{justify-content:space-between}
+.action-header small{color:#69cfff;letter-spacing:.12em;font-size:10px}
+.action-header h1{margin:3px 0;font-size:26px}
+.action-intro,.action-badge,#actionCount{color:#a1b5c8;font-size:13px}
+.action-tabs,.action-tools{margin:12px 0}
+.action-button[aria-pressed=true]{border-color:#52dfd0;color:#52dfd0}
+.action-button:disabled{opacity:.5;cursor:default}
+.action-tools input[type=search],.action-row input,.action-row select{min-width:0;max-width:100%;padding:9px;border:1px solid #36546b;border-radius:8px;background:#101c2a;color:#eff7ff;font:inherit}
+.action-tools input[type=search]{flex:1 1 180px}
+.action-group{border:1px solid #36546b;border-radius:12px;margin:10px 0;background:#101c2a}
+.action-group summary{cursor:pointer;padding:12px;font-weight:600;color:#69cfff}
+.action-row{padding:12px;border-top:1px solid #263c50;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.action-row-heading{width:100%}.action-row input,.action-row select{flex:1 1 110px}
+#actionMessage{color:#a9d7e8;min-height:1.4em}
+.bmp-compact .card{margin-top:5px;margin-bottom:5px}.bmp-compact .card-b{padding:8px}
+.bmp-reduced *,.bmp-reduced *::before,.bmp-reduced *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+@media(max-width:420px){.action-studio{padding:12px}.action-launch{align-items:flex-start;flex-direction:column}}
