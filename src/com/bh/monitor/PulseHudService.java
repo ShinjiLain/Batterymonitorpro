@@ -47,6 +47,36 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
     private volatile boolean ended;
     private float x, y;
 
+    private final android.content.BroadcastReceiver refreshReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            if (intent == null || !RefreshRateTiles.ACTION_TILE_APPLIED.equals(intent.getAction())) return;
+            String status = intent.getStringExtra(DisplayRefreshController.EXTRA_STATUS);
+            int target = intent.getIntExtra(DisplayRefreshController.EXTRA_TARGET, 0);
+            int rate = DisplayRefreshController.CHECKING.equals(status) && target != 0
+                    ? target : DisplayRefreshController.selectedHz(PulseHudService.this);
+            requestWindowRate(rate);
+        }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        android.content.IntentFilter filter = new android.content.IntentFilter(RefreshRateTiles.ACTION_TILE_APPLIED);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(refreshReceiver, filter,
+                android.content.Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(refreshReceiver, filter);
+    }
+
+    private void requestWindowRate(int rate) {
+        if (layout == null || wm == null || view == null || !view.isAttachedToWindow()) return;
+        layout.preferredDisplayModeId = 0;
+        layout.preferredRefreshRate = rate;
+        try { wm.updateViewLayout(view, layout); } catch (RuntimeException ignored) {}
+    }
+
+    @Override public void refreshRate(int hz) {
+        SceneOverlayController.setRefreshRate(this, hz);
+    }
+
     @Override public IBinder onBind(Intent intent) {
         return null;
     }
@@ -123,6 +153,7 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                     PixelFormat.TRANSLUCENT);
+            layout.preferredRefreshRate = DisplayRefreshController.selectedHz(this);
             layout.gravity = Gravity.TOP | Gravity.LEFT;
             x = prefs.getFloat("x", dp(12));
             y = prefs.getFloat("y", dp(80));
@@ -266,6 +297,7 @@ public final class PulseHudService extends Service implements PulseHudView.Host 
 
     @Override public void onDestroy() {
         ended = true;
+        try { unregisterReceiver(refreshReceiver); } catch (RuntimeException ignored) {}
         if (optionPrefs != null) optionPrefs.unregisterOnSharedPreferenceChangeListener(optionListener);
         running = false;
         reportStartResult(RESULT_FAILED);

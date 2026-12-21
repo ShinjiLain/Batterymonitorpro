@@ -1,3 +1,11 @@
+## Fitur 3.7.5 — Perbaikan pemilih refresh rate
+
+* Dashboard, Control Studio, tile Xiaomi dan Scene HUD memakai jalur permintaan yang sama. Pulse HUD kini memiliki pilihan Hz dan Auto.
+* Pada Xiaomi, pengaturan vendor yang tersedia ikut diselaraskan dengan batas Android. Format nilai pengguna mengikuti nilai yang ditemukan pada perangkat.
+* Status menampilkan mode yang dilaporkan Android setelah permintaan. Pilihan tersimpan dan mode aktif ditampilkan terpisah.
+* Auto memulihkan nilai awal yang masih dimiliki aplikasi. Perubahan dari luar aplikasi dipertahankan.
+* Perubahan global memerlukan root. Kebijakan Android dan HyperOS dapat membatasi mode yang tersedia. Lihat [panduan refresh rate](docs/display-refresh.md).
+
 ## Fitur 3.7.4 — Activity refresh vote dan status yang tepat
 
 * **Dashboard vote:** jendela Activity sekarang juga mengirim `preferredRefreshRate` ke WindowManager. Sebelumnya permintaan ini hanya dikirim ketika Mini HUD terpasang.
