@@ -1864,7 +1864,6 @@ public class SceneOverlayService extends Service {
                                     } else {
                                         actualHz = currentRefreshHz;
                                     }
-                                    updateControlsUi();
                                     final String status;
                                     if (xiaomiPolicy && settingsVerified) {
                                         currentRefreshHz = target;
@@ -1883,6 +1882,7 @@ public class SceneOverlayService extends Service {
                                         status = "Gagal menerapkan " + target + " Hz. Mode panel aktual "
                                                 + actualHz + " Hz; periksa izin root dan kebijakan ROM.";
                                     }
+                                    updateControlsUi();
                                     android.widget.Toast.makeText(SceneOverlayService.this, status,
                                             android.widget.Toast.LENGTH_LONG).show();
                                 }
