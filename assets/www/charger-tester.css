@@ -1,0 +1,43 @@
+.charger-tester[hidden]{display:none!important}
+.charger-tester{position:fixed;inset:0;z-index:1010;background:#070b12;color:var(--txt,#eef5ff);overflow:auto;overscroll-behavior:contain}
+body.charger-tester-open{overflow:hidden}
+.chg-inner{max-width:780px;margin:auto;padding:16px 14px 36px}
+.chg-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.chg-header h1{margin:3px 0;font-size:23px;letter-spacing:-.5px}
+.chg-kicker{color:#4ade80;font-weight:800;font-size:10px;letter-spacing:1.1px}
+.chg-intro,.chg-note{color:var(--mut,#9aacc0);font-size:12px;line-height:1.5;margin:8px 0 12px}
+.chg-card{border:1px solid #2b3e53;background:linear-gradient(145deg,#142334,#0d1621);border-radius:15px;padding:13px;margin:11px 0}
+.chg-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.chg-field{display:block;font-size:11px;color:#9aacc0}
+.chg-field input,.chg-field select{display:block;width:100%;margin-top:4px;min-height:42px;background:#0b1420;border:1px solid #34495e;border-radius:10px;color:#eef5ff;padding:8px 10px;font-family:inherit;font-size:12px}
+.chg-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:11px}
+.chg-button,.chg-launch{min-height:44px;border:1px solid #356078;border-radius:11px;padding:9px 14px;background:#123448;color:#a8efff;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.chg-button.primary{background:#0f2e1f;border-color:#22c55e;color:#4ade80}
+.chg-button.danger{background:#2a1114;border-color:#b91c1c;color:#fca5a5}
+.chg-button:focus-visible,.chg-launch:focus-visible,.charger-tester input:focus-visible,.charger-tester select:focus-visible{outline:2px solid #55d7f2;outline-offset:2px}
+.chg-launch{width:100%;margin:8px 0 12px;text-align:left;background:linear-gradient(135deg,#0f2a1f,#102334);border-color:#2a6e4c;color:#86efac}
+.chg-live-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.chg-kpi{background:#0c141f;border:1px solid #26384c;border-radius:11px;padding:9px 10px;min-width:0}
+.chg-kpi span{display:block;font-size:10px;color:#9aacc0}
+.chg-kpi b{display:block;margin-top:3px;font:800 15px var(--mono,monospace);color:#eef5ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chg-prog{margin-top:11px}
+.chg-prog[hidden]{display:none}
+.chg-prog-lbl{display:flex;justify-content:space-between;font:600 11px var(--mono,monospace);color:#9aacc0;margin-bottom:4px}
+.chg-prog-bg{height:8px;border-radius:999px;background:#0a121c;border:1px solid #26384c;overflow:hidden}
+.chg-prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#22c55e,#55d7f2);transition:width .2s linear}
+#chgTestChart{display:block;width:100%;height:146px;margin-top:11px;background:#070d16;border:1px solid #26384c;border-radius:11px}
+.chg-res-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.chg-badge{font:800 11px var(--mono,monospace);padding:4px 9px;border-radius:999px;border:1px solid #356078;color:#a8efff;background:#0d202e;white-space:nowrap}
+.chg-badge.ok{color:#4ade80;border-color:#22c55e;background:#0d2618}
+.chg-badge.warn{color:#facc15;border-color:#a16207;background:#241906}
+.chg-badge.err{color:#f87171;border-color:#b91c1c;background:#260c0c}
+.chg-kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.07);font-size:12px}
+.chg-kv:last-child{border-bottom:0}
+.chg-kv span{color:#9aacc0}
+.chg-kv b{font-family:var(--mono,monospace);color:#eef5ff;text-align:right}
+.chg-hist-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed rgba(255,255,255,.07);font-size:11.5px}
+.chg-hist-item:last-child{border-bottom:0}
+.chg-hist-meta{color:#8fa3b8;font-size:10px;margin-top:2px}
+.chg-hist-val{font-family:var(--mono,monospace);text-align:right;white-space:nowrap}
+.chg-feedback{min-height:16px;color:#55d7f2;font-size:11px;margin-top:8px}
+@media(max-width:480px){.chg-grid{grid-template-columns:1fr}.chg-live-row{grid-template-columns:1fr 1fr}}
