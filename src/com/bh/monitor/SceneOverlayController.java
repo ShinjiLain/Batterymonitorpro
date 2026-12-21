@@ -1,6 +1,7 @@
 package com.bh.monitor;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -47,13 +48,16 @@ public final class SceneOverlayController {
     }
 
     public static void setRefreshRate(Activity activity, int hz) {
-        if (activity == null) {
-            return;
-        }
-        Intent intent = new Intent(activity, SceneOverlayService.class);
+        setRefreshRate((Context) activity, hz);
+    }
+
+    /** One refresh-rate command path shared by Dashboard, HUD, Control Studio and QS tiles. */
+    public static void setRefreshRate(Context context, int hz) {
+        if (context == null || (hz != 0 && hz != 60 && hz != 90 && hz != 120)) return;
+        Intent intent = new Intent(context, SceneOverlayService.class);
         intent.setAction(SceneOverlayService.ACTION_SET_FPS);
         intent.putExtra(SceneOverlayService.EXTRA_FPS, hz);
-        startServiceCompat(activity, intent);
+        startServiceCompat(context, intent);
     }
 
     public static void setTouch500Hz(Activity activity, boolean enable) {
@@ -74,11 +78,11 @@ public final class SceneOverlayController {
         startServiceCompat(activity, intent);
     }
 
-    private static void startServiceCompat(Activity activity, Intent intent) {
+    private static void startServiceCompat(Context context, Intent intent) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            activity.startForegroundService(intent);
+            context.startForegroundService(intent);
         } else {
-            activity.startService(intent);
+            context.startService(intent);
         }
     }
 }
