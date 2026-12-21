@@ -1719,15 +1719,6 @@ public class SceneOverlayService extends Service {
         }
     }
 
-    private boolean isBatterySaverEnabled() {
-        try {
-            return Settings.Global.getInt(getContentResolver(),
-                    "low_power", 0) != 0;
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
     private void applyRefreshRate(final int hz) {
         if (hz == 0) {
             applyRefreshRateAuto();
@@ -1767,19 +1758,16 @@ public class SceneOverlayService extends Service {
                             if (!destroyed) updateControlsUi();
                             if (applied) notifyRefreshRateTiles();
 
-                            final String status;
-                            if (!applied) {
-                                status = "Gagal menerapkan " + target
-                                        + " Hz. Periksa akses root dan pembacaan peak/min.";
-                            } else if (physicalHz == target) {
-                                status = "Layar aktif pada " + physicalHz + " Hz.";
-                            } else if (isBatterySaverEnabled()) {
-                                status = "Target " + target + " Hz tersimpan, tetapi Battery Saver membatasi layar ke "
-                                        + physicalHz + " Hz.";
-                            } else {
-                                status = "Target " + target + " Hz tersimpan, tetapi mode fisik Android masih "
-                                        + physicalHz + " Hz. ROM/display policy belum menerima perpindahan.";
-                            }
+                            // Keep the toast scoped to the verified settings policy.
+                            // Display.Mode is diagnostic telemetry, not a settings-write result.
+                            android.util.Log.i("SceneOverlayService",
+                                    "Refresh request target=" + target
+                                            + "Hz applied=" + applied
+                                            + " displayModeHz=" + physicalHz);
+                            final String status = applied
+                                    ? "Pengaturan refresh rate " + target + " Hz berhasil diperbarui."
+                                    : "Gagal memperbarui pengaturan refresh rate " + target
+                                            + " Hz. Periksa akses root dan nilai peak/min.";
                             android.widget.Toast.makeText(getApplicationContext(), status,
                                     android.widget.Toast.LENGTH_LONG).show();
                         }
@@ -1806,8 +1794,10 @@ public class SceneOverlayService extends Service {
                             if (actual == 60 || actual == 90 || actual == 120) currentRefreshHz = actual;
                             if (!destroyed) updateControlsUi();
                             if (restored) notifyRefreshRateTiles();
+                            android.util.Log.i("SceneOverlayService",
+                                    "Refresh Auto restore=" + restored + " displayModeHz=" + actual);
                             String status = restored
-                                    ? "Kebijakan refresh bawaan dipulihkan. Mode fisik Android " + actual + " Hz."
+                                    ? "Kebijakan refresh otomatis berhasil dipulihkan."
                                     : "Gagal memulihkan setelan refresh rate bawaan. Backup tetap dipertahankan.";
                             android.widget.Toast.makeText(getApplicationContext(), status,
                                     android.widget.Toast.LENGTH_LONG).show();
