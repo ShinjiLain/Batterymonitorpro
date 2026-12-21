@@ -1,3 +1,11 @@
+## Fitur 3.7.4 — Activity refresh vote dan status yang tepat
+
+* **Dashboard vote:** jendela Activity sekarang juga mengirim `preferredRefreshRate` ke WindowManager. Sebelumnya permintaan ini hanya dikirim ketika Mini HUD terpasang.
+* **Control Studio:** perubahan refresh rate mengirim vote melalui jendela Activity dan service yang sama.
+* **Re-sync saat kembali:** setelah kembali dari Quick Settings, Activity menyelaraskan ulang preferensi jendela berdasarkan pilihan tersimpan.
+* **Status toast:** mengonfirmasi pembaruan pengaturan yang sudah diverifikasi, tanpa membandingkannya dengan timing fisik `Display.Mode` atau menampilkan peringatan “target tersimpan, tetapi mode fisik masih 60 Hz”.
+* **Auto:** melepaskan preferensi jendela dengan nilai 0.
+
 ## Fitur 3.7.3 — Restore refresh-rate path from 3.6.4
 
 * **Kembali ke jalur yang terbukti di 3.6.4:** pilihan 60/90/120 menulis `peak_refresh_rate` dan `min_refresh_rate`, dengan permintaan `WindowManager.LayoutParams.preferredRefreshRate` saat HUD aktif.
