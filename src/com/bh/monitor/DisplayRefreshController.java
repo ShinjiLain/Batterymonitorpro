@@ -1,52 +1,69 @@
 package com.bh.monitor;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.provider.Settings;
 import android.view.Display;
+import android.view.Window;
+import android.view.WindowManager;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
-/** Coordinates display settings changed by the HUD and Quick Settings tiles. */
+/** Shared display policy for the dashboard, both HUDs and Quick Settings. */
 public final class DisplayRefreshController {
     private static final String PREFS = "scene_refresh_restore_v1";
     private static final String[] KEYS = {"peak_refresh_rate", "min_refresh_rate",
             "miui_refresh_rate", "user_refresh_rate"};
     private static final String[] NAMES = {"peak", "min", "miui_refresh_rate", "user_refresh_rate"};
+    public static final String EXTRA_TARGET = "refresh_target";
+    public static final String EXTRA_STATUS = "refresh_status";
+    public static final String CHECKING = "checking";
+    public static final String ACTIVE = "active";
+    public static final String DIFFERENT = "different";
+    public static final String FAILED = "failed";
+    public static final String AUTO = "auto";
+
     private DisplayRefreshController() {}
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    public static int activeHz(Context c) {
-        DisplayManager dm = (DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
-        Display d = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
-        return d == null || d.getMode() == null ? -1 : Math.round(d.getMode().getRefreshRate());
+    private static Display display(Context c) {
+        DisplayManager manager = (DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
+        return manager == null ? null : manager.getDisplay(Display.DEFAULT_DISPLAY);
     }
 
-    /**
-     * Submit the selected refresh preference from the visible Activity window.
-     * Settings writes alone do not provide an app-window refresh vote on ROMs
-     * whose display policy prioritizes WindowManager window preferences.
-     *
-     * Call on the UI thread. hz=0 releases the app's explicit preference.
-     */
-    public static boolean requestWindowRefreshRate(android.app.Activity activity, int hz) {
-        if (activity == null || Build.VERSION.SDK_INT < 23
-                || (hz != 0 && hz != 60 && hz != 90 && hz != 120)) return false;
+    /** The framework's active display mode, which may differ from an app's render rate. */
+    public static int activeHz(Context c) {
+        Display d = display(c);
+        Display.Mode mode = d == null ? null : d.getMode();
+        return mode == null ? -1 : Math.round(mode.getRefreshRate());
+    }
+
+    /** The refresh rate reported to this app by Display. */
+    public static int reportedHz(Context c) {
+        Display d = display(c);
+        return d == null ? -1 : Math.round(d.getRefreshRate());
+    }
+
+    public static boolean requestWindowRefreshRate(Activity activity, int hz) {
+        if (activity == null || (hz != 0 && !RefreshRatePolicy.isTarget(hz))) return false;
+        Window window = activity.getWindow();
+        if (window == null) return false;
         try {
-            android.view.Window window = activity.getWindow();
-            if (window == null) return false;
-            android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+            WindowManager.LayoutParams attributes = window.getAttributes();
             attributes.preferredDisplayModeId = 0;
             attributes.preferredRefreshRate = hz == 0 ? 0f : (float) hz;
             window.setAttributes(attributes);
             return true;
         } catch (RuntimeException error) {
-            android.util.Log.w("DisplayRefreshController",
-                    "Activity refresh preference request failed", error);
+            android.util.Log.w("DisplayRefreshController", "Window refresh request failed", error);
             return false;
         }
     }
@@ -59,54 +76,44 @@ public final class DisplayRefreshController {
     }
 
     public static boolean supported(Context c, int hz) {
-        if (hz != 60 && hz != 90 && hz != 120) return false;
-        DisplayManager dm = (DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
-        Display d = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+        if (!RefreshRatePolicy.isTarget(hz)) return false;
+        Display d = display(c);
         if (d == null) return false;
+        Display.Mode current = d.getMode();
         Display.Mode[] modes = d.getSupportedModes();
         if (modes != null) {
             for (Display.Mode mode : modes) {
-                if (Math.round(mode.getRefreshRate()) == hz) return true;
+                if (current != null && (mode.getPhysicalWidth() != current.getPhysicalWidth()
+                        || mode.getPhysicalHeight() != current.getPhysicalHeight())) continue;
+                if (RefreshRatePolicy.matches(mode.getRefreshRate(), hz)) return true;
             }
         }
-        // HyperOS can expose vendor VRR choices without a separate Display.Mode.
+        // Some HyperOS builds expose selectable VRR rates only through vendor policy.
+        // A request on those devices still requires verification of the active mode.
         return usesVendorPolicy(c);
     }
 
     public static int selectedHz(Context c) {
-        return prefs(c).getInt("qs_target", 0);
+        int hz = prefs(c).getInt("qs_target", 0);
+        return RefreshRatePolicy.isTarget(hz) ? hz : 0;
     }
 
-    /** Selected policy first; physical display timing is only a fallback. */
-    public static int selectionHz(Context c) {
-        int selected = selectedHz(c);
-        if (selected == 60 || selected == 90 || selected == 120) return selected;
-        String raw = usesVendorPolicy(c)
-                ? Settings.Secure.getString(c.getContentResolver(), "miui_refresh_rate")
-                : Settings.System.getString(c.getContentResolver(), "peak_refresh_rate");
-        try {
-            int configured = Math.round(Float.parseFloat(raw));
-            if (configured == 60 || configured == 90 || configured == 120) return configured;
-        } catch (Exception ignored) {}
-        return activeHz(c);
-    }
-
-    private static boolean valid(String v) {
-        return v != null && ("null".equals(v) || v.matches("[0-9]+(?:\\.[0-9]+)?"));
+    private static boolean valid(String value) {
+        return value != null && ("null".equals(value) || value.matches("[0-9]+(?:\\.[0-9]+)?"));
     }
 
     private static String space(int i) { return i < 2 ? "system" : "secure"; }
 
     private static String[] read(RootShell shell) {
-        StringBuilder cmd = new StringBuilder();
+        StringBuilder command = new StringBuilder();
         for (int i = 0; i < KEYS.length; i++) {
-            cmd.append("printf 'BMP_R").append(i).append("=%s\\n' \"$(settings get ")
+            command.append("printf 'BMP_R").append(i).append("=%s\\n' \"$(settings get ")
                     .append(space(i)).append(' ').append(KEYS[i]).append(" 2>/dev/null)\"; ");
         }
-        String out = shell.exec(cmd.toString(), 3000L);
-        if (out == null || out.startsWith("__ERR__")) return null;
+        String output = shell.exec(command.toString(), 3500L);
+        if (output == null || output.startsWith("__ERR__")) return null;
         String[] values = new String[KEYS.length];
-        for (String line : out.split("\\r?\\n")) {
+        for (String line : output.split("\\r?\\n")) {
             for (int i = 0; i < KEYS.length; i++) {
                 String prefix = "BMP_R" + i + "=";
                 if (line.startsWith(prefix)) values[i] = line.substring(prefix.length()).trim();
@@ -117,139 +124,181 @@ public final class DisplayRefreshController {
     }
 
     private static String command(int i, String value) {
-        if (!valid(value)) return "";
+        if (!valid(value)) throw new IllegalArgumentException("Invalid display setting");
         return "settings " + ("null".equals(value) ? "delete " : "put ")
                 + space(i) + " " + KEYS[i] + ("null".equals(value) ? "" : " " + value)
                 + " 2>/dev/null";
     }
 
-    private static boolean same(String[] a, String[] b) {
-        if (a == null || b == null) return false;
-        for (int i = 0; i < a.length; i++) if (!a[i].equals(b[i])) return false;
-        return true;
+    private static boolean rootReady(RootShell shell) {
+        return shell != null && shell.connect() && "0".equals(shell.getUid());
     }
 
-    private static boolean writeSnapshot(RootShell shell, String[] values) {
-        if (values == null) return false;
-        String[] current = read(shell);
-        if (current == null) return false;
-        StringBuilder cmd = new StringBuilder();
-        for (int i = 0; i < values.length; i++) {
-            if (values[i].equals(current[i])) continue;
-            String part = command(i, values[i]);
-            if (part.isEmpty()) return false;
-            cmd.append(part).append("; ");
-        }
-        if (cmd.length() > 0) shell.exec(cmd.toString(), 3000L);
-        return same(values, read(shell));
+    private static boolean rateValue(String value) {
+        if (value == null) return false;
+        try {
+            double rate = Double.parseDouble(value);
+            return rate >= 30 && rate <= 1000;
+        } catch (NumberFormatException ignored) { return false; }
     }
 
-    private static boolean saveBackup(SharedPreferences p, String[] current) {
-        if (p.getBoolean("pending", false)) {
-            if (p.getBoolean("secure_backup", false)) return true;
-            // Upgrade a pre-3.6.5 backup without replacing the saved AOSP values.
-            return p.edit().putString(NAMES[2], current[2]).putString(NAMES[3], current[3])
-                    .putBoolean("secure_backup", true).commit();
-        }
-        SharedPreferences.Editor e = p.edit().putBoolean("pending", true).putBoolean("secure_backup", true);
-        for (int i = 0; i < current.length; i++) e.putString(NAMES[i], current[i]);
-        return e.commit();
-    }
-
-    /**
-     * Undo the vendor-only writes introduced by 3.6.5/3.7.x when a valid
-     * pre-change snapshot exists. The 3.6.4 path only changed AOSP peak/min.
-     */
-    private static boolean restoreVendorSnapshot(SharedPreferences p, RootShell shell) {
-        if (p == null || shell == null || !p.getBoolean("pending", false)
-                || !p.getBoolean("secure_backup", false)) return false;
-        String miui = p.getString(NAMES[2], "null");
-        String user = p.getString(NAMES[3], "null");
-        if (!valid(miui) || !valid(user)) return false;
-        String[] current = read(shell);
-        if (current == null) return false;
-        StringBuilder cmd = new StringBuilder();
-        if (!current[2].equals(miui)) cmd.append(command(2, miui)).append("; ");
-        if (!current[3].equals(user)) cmd.append(command(3, user)).append("; ");
-        if (cmd.length() > 0) shell.exec(cmd.toString(), 3000L);
-        String[] after = read(shell);
-        return after != null && miui.equals(after[2]) && user.equals(after[3]);
-    }
-
-    /**
-     * Run on a worker thread. One selected policy is shared by the dashboard,
-     * Scene/Mini HUD and Quick Settings tiles until the user chooses Auto.
-     */
-    public static synchronized boolean apply(Context c, RootShell shell, int hz) {
-        if (!supported(c, hz) || shell == null || !shell.connect() || !"0".equals(shell.getUid())) return false;
-        SharedPreferences p = prefs(c);
-
-        // Clean up a leftover temporary override from older builds before
-        // taking the new baseline. Never overwrite an existing manual baseline.
-        if (p.getBoolean("pending", false) && selectedHz(c) == 0) {
-            if (!restore(c, shell)) return false;
-        }
-
-        boolean hadBackup = p.getBoolean("pending", false);
-        // 3.7.2 changed Xiaomi Secure keys as well as the AOSP range.
-        // Restore those Secure entries from the saved pre-override snapshot once.
-        if (usesVendorPolicy(c) && hadBackup
-                && p.getBoolean("secure_backup", false)
-                && !p.getBoolean("vendor_votes_migrated", false)) {
-            if (!restoreVendorSnapshot(p, shell)) return false;
-            if (!p.edit().putBoolean("vendor_votes_migrated", true).commit()) return false;
-        }
-
-        String[] before = read(shell);
-        hadBackup = p.getBoolean("pending", false);
-        if (before == null || !saveBackup(p, before)) return false;
-        if (usesVendorPolicy(c) && !p.getBoolean("vendor_votes_migrated", false)) {
-            if (!p.edit().putBoolean("vendor_votes_migrated", true).commit()) return false;
-        }
-
-        // Match the known 3.6.4 behavior: change only the Android peak/min
-        // refresh range. Do not inject MIUI Secure flags into normal switching.
+    private static String[] desired(String[] before, int hz, boolean vendor) {
         String[] wanted = before.clone();
         wanted[0] = hz + ".0";
         wanted[1] = hz + ".0";
-        String cmd = command(0, wanted[0]) + "; " + command(1, wanted[1])
-                + "; sleep 0.15";
-        shell.exec(cmd, 3000L);
+        if (vendor) {
+            if (RefreshRatePolicy.vendorRateValue(before[2])) wanted[2] = Integer.toString(hz);
+            if (RefreshRatePolicy.vendorRateValue(before[2]) || rateValue(before[3])) {
+                wanted[3] = RefreshRatePolicy.vendorUserValue(before[3], hz);
+            }
+        }
+        return wanted;
+    }
 
-        if (!same(wanted, read(shell))) {
-            if (writeSnapshot(shell, before) && !hadBackup) p.edit().clear().commit();
+    private static int legacyMask(SharedPreferences p, String[] current) {
+        if (!p.getBoolean("pending", false)) return 0;
+        int selected = p.getInt("qs_target", 0);
+        int mask = 0;
+        for (int i = 0; i < KEYS.length; i++) {
+            String original = p.getString(NAMES[i], current[i]);
+            if (RefreshRatePolicy.sameValue(original, current[i])) continue;
+            boolean expected = selected != 0 && (i < 2
+                    ? RefreshRatePolicy.sameValue(current[i], Integer.toString(selected))
+                    : !p.getBoolean("vendor_votes_migrated", false)
+                    && p.getBoolean("secure_backup", false)
+                    && (i == 2 ? RefreshRatePolicy.sameValue(current[i], Integer.toString(selected))
+                    : RefreshRatePolicy.sameValue(current[i], "1")));
+            if (expected) mask |= 1 << i;
+        }
+        return mask;
+    }
+
+    private static int ownedMask(SharedPreferences p, String[] current) {
+        return p.contains("owned_mask") ? p.getInt("owned_mask", 0) : legacyMask(p, current);
+    }
+
+    private static String lastValue(SharedPreferences p, int i, String[] current) {
+        return p.getString("last_" + i, current[i]);
+    }
+
+    /** Only write values that still equal the expected value. Vendor flags go first. */
+    private static boolean replace(RootShell shell, String[] expected, String[] wanted, int mask) {
+        String[] current = read(shell);
+        if (current == null) return false;
+        StringBuilder cmd = new StringBuilder();
+        int[] order = {3, 2, 0, 1};
+        for (int i : order) {
+            if ((mask & (1 << i)) == 0 || RefreshRatePolicy.sameValue(current[i], wanted[i])) continue;
+            if (!RefreshRatePolicy.sameValue(current[i], expected[i])) return false;
+            cmd.append(command(i, wanted[i])).append("; ");
+        }
+        if (cmd.length() > 0) shell.exec(cmd.append("sleep 0.15").toString(), 3500L);
+        String[] after = read(shell);
+        if (after == null) return false;
+        for (int i = 0; i < KEYS.length; i++) {
+            if ((mask & (1 << i)) != 0 && !RefreshRatePolicy.sameValue(after[i], wanted[i])) return false;
+        }
+        return true;
+    }
+
+    private static boolean restorePreferences(SharedPreferences p, Map<String, ?> values) {
+        SharedPreferences.Editor editor = p.edit().clear();
+        for (Map.Entry<String, ?> entry : values.entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            if (value instanceof String) editor.putString(key, (String) value);
+            else if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+            else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+            else if (value instanceof Long) editor.putLong(key, (Long) value);
+            else if (value instanceof Float) editor.putFloat(key, (Float) value);
+        }
+        return editor.commit();
+    }
+
+    /** Run on a worker. A true result confirms settings readback only. */
+    public static synchronized boolean apply(Context c, RootShell shell, int hz) {
+        if (!supported(c, hz) || !rootReady(shell)) return false;
+        SharedPreferences p = prefs(c);
+        if (p.getBoolean("pending", false) && selectedHz(c) == 0 && !restore(c, shell)) return false;
+        String[] before = read(shell);
+        if (before == null) return false;
+        Map<String, ?> previous = new HashMap<>(p.getAll());
+        boolean pending = p.getBoolean("pending", false);
+        int oldMask = ownedMask(p, before);
+        int newMask = 0;
+        int changed = 0;
+        String[] wanted = desired(before, hz, usesVendorPolicy(c));
+        SharedPreferences.Editor editor = p.edit().putBoolean("pending", true)
+                .putBoolean("secure_backup", true);
+        for (int i = 0; i < KEYS.length; i++) {
+            int bit = 1 << i;
+            String last = lastValue(p, i, before);
+            boolean owned = (oldMask & bit) != 0 && RefreshRatePolicy.mayRestore(before[i], last);
+            String original = pending ? p.getString(NAMES[i], before[i]) : before[i];
+            // Preserve an external change as the new baseline if this request changes it.
+            if (!owned) original = before[i];
+            editor.putString(NAMES[i], original);
+            if (!RefreshRatePolicy.sameValue(before[i], wanted[i])) {
+                changed |= bit;
+                owned = true;
+            }
+            if (owned) {
+                newMask |= bit;
+                editor.putString("last_" + i, wanted[i]);
+            } else {
+                editor.remove("last_" + i);
+            }
+        }
+        if (!editor.putInt("owned_mask", newMask).commit()) return false;
+        if (!replace(shell, before, wanted, changed)) {
+            // Roll back only values that still match what this request wrote.
+            String[] now = read(shell);
+            int rollback = 0;
+            if (now != null) for (int i = 0; i < KEYS.length; i++) {
+                if ((changed & (1 << i)) != 0 && RefreshRatePolicy.sameValue(now[i], wanted[i])) {
+                    rollback |= 1 << i;
+                }
+            }
+            if (now != null && replace(shell, now, before, rollback)) restorePreferences(p, previous);
             return false;
         }
-
         return p.edit().putInt("qs_target", hz).commit();
     }
 
-    /** Restore the original values after the HUD ends, unless a tile owns them. */
     public static synchronized boolean restoreTemporary(Context c, RootShell shell) {
-        if (selectedHz(c) != 0) return true;
-        return restore(c, shell);
+        return selectedHz(c) != 0 || restore(c, shell);
     }
 
     public static synchronized boolean restoreAuto(Context c, RootShell shell) {
-        // Auto must also clean up abandoned pre-upgrade snapshots when no
-        // current selection marker exists.
         return restore(c, shell);
     }
 
     private static boolean restore(Context c, RootShell shell) {
         SharedPreferences p = prefs(c);
-        if (!p.getBoolean("pending", false)) {
-            return p.edit().remove("qs_target").commit();
-        }
-        if (shell == null || !shell.connect() || !"0".equals(shell.getUid())) return false;
+        if (!p.getBoolean("pending", false)) return p.edit().remove("qs_target").commit();
+        if (!rootReady(shell)) return false;
         String[] current = read(shell);
         if (current == null) return false;
-        String[] original = new String[KEYS.length];
-        for (int i = 0; i < original.length; i++) {
-            original[i] = p.getString(NAMES[i], i >= 2 && !p.getBoolean("secure_backup", false) ? current[i] : "null");
-            if (!valid(original[i])) return false;
+        int owned = ownedMask(p, current);
+        int restoreMask = 0;
+        String[] original = current.clone();
+        for (int i = 0; i < KEYS.length; i++) {
+            if ((owned & (1 << i)) == 0 || !RefreshRatePolicy.mayRestore(current[i], lastValue(p, i, current))) continue;
+            String value = p.getString(NAMES[i], current[i]);
+            if (!valid(value)) return false;
+            original[i] = value;
+            restoreMask |= 1 << i;
         }
-        if (!same(original, current) && !writeSnapshot(shell, original)) return false;
+        if (!replace(shell, current, original, restoreMask)) return false;
         return p.edit().clear().commit();
+    }
+
+    public static void publish(Context c, int target, String status) {
+        Intent event = new Intent(RefreshRateTiles.ACTION_TILE_APPLIED);
+        event.setPackage(c.getPackageName());
+        event.putExtra(EXTRA_TARGET, target);
+        event.putExtra(EXTRA_STATUS, status);
+        c.sendBroadcast(event);
+        RefreshRateTiles.requestSync(c);
     }
 }

@@ -209,6 +209,9 @@ body{padding-bottom:176px}
 .log-item{border:1px solid rgba(129,157,190,.2);background:linear-gradient(135deg,#111c29,#0b121b);border-radius:14px;padding:12px;margin-top:9px}.log-name{font-size:12px;line-height:1.45;overflow-wrap:anywhere}.log-meta{font-size:10px;color:#91a6bd}.log-acts{gap:7px;margin-top:10px}.log-acts .sbtn{flex:1}.log-topline{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.log-empty{padding:16px 12px;text-align:center;color:var(--mut);font-size:11px;line-height:1.55;border:1px dashed rgba(129,157,190,.25);border-radius:13px}
 #hzBar{position:fixed;bottom:116px;left:10px;right:10px;z-index:34;border:1px solid rgba(129,157,190,.22)!important;border-radius:14px;background:rgba(12,19,29,.95)!important;backdrop-filter:blur(14px);padding:7px!important;gap:6px!important}
 #hzBar span{font-size:10px!important}#hzBar .sbtn{flex:1;min-width:0;padding:7px 5px;min-height:34px;font-size:10px}#hzBar .sbtn.active{background:#0c3040;border-color:var(--cyan);color:var(--cyan)}
+#hzBar{display:flex;flex-wrap:wrap;align-items:center}
+#hzBar .sbtn.requested{border-color:#c6933d;color:#ffd58a}
+#hzStatus{flex-basis:100%;font-size:10px!important;color:#a8b8ca;line-height:1.3}
 .actionbar{bottom:58px;padding:8px 11px;background:rgba(7,11,18,.95);gap:7px}.abtn{min-height:39px;border-radius:12px}
 .bottomnav{height:58px;background:rgba(7,11,18,.98);backdrop-filter:blur(16px)}.ntab{font-size:10px;gap:4px}.nico{font-size:18px}
 .modal-box{border-radius:20px 20px 14px 14px;max-height:88vh;background:#101a27;border-color:#34475e}.modal-h{padding:14px 15px}.modal-b{padding:15px;font-size:11px;line-height:1.6}
@@ -614,7 +617,7 @@ body{padding-bottom:176px}
 
 </main>
 
-<div id="hzBar"><span>Display</span><button class="sbtn" data-hz="60" onclick="setHz(60)">60 Hz</button><button class="sbtn" data-hz="90" onclick="setHz(90)">90 Hz</button><button class="sbtn" data-hz="120" onclick="setHz(120)">120 Hz</button><button id="touchBoostBtn" class="sbtn" onclick="toggleTouchBoost()">Touch boost OFF</button></div>
+<div id="hzBar"><span>Display</span><button class="sbtn" data-hz="60" onclick="setHz(60)">60 Hz</button><button class="sbtn" data-hz="90" onclick="setHz(90)">90 Hz</button><button class="sbtn" data-hz="120" onclick="setHz(120)">120 Hz</button><button class="sbtn" data-hz="0" onclick="setHz(0)">Auto</button><button id="touchBoostBtn" class="sbtn" onclick="toggleTouchBoost()">Touch boost OFF</button><span id="hzStatus" role="status" aria-live="polite">Mode layar belum terbaca</span></div>
 <div class="actionbar">
   <button class="abtn snap" onclick="doSnapshot()">Snapshot</button>
   <button id="recBtn" class="abtn rec" onclick="doRec()">Rec CSV</button>
@@ -1091,20 +1094,37 @@ body{padding-bottom:176px}
     $("hudBtn").className = "abtn hud" + (st.hud ? " on" : "");
   };
 
-    window.onRefreshRateState = function(hz){
-    hz=Number(hz);
-    if(hz!==60&&hz!==90&&hz!==120)return;
+  window.onRefreshRateState = function(state){
+    if(!state || typeof state !== "object")return;
+    var mode=Number(state.mode), selected=Number(state.selected), target=Number(state.target);
     var buttons=document.querySelectorAll("#hzBar [data-hz]");
     for(var i=0;i<buttons.length;i++){
-      buttons[i].classList.toggle("active",Number(buttons[i].getAttribute("data-hz"))===hz);
+      var rate=Number(buttons[i].getAttribute("data-hz"));
+      buttons[i].classList.toggle("active",rate!==0 && rate===mode);
+      buttons[i].classList.toggle("requested",rate===selected && (rate===0 || rate!==mode));
     }
+    var label=$("hzStatus");
+    if(!label)return;
+    var actual=mode>0 ? mode+" Hz" : "belum terbaca";
+    var reported=Number(state.reported);
+    var message="Mode Android "+actual;
+    if(reported>0 && reported!==mode)message+=" · Laporan aplikasi "+reported+" Hz";
+    if(state.status==="checking")message="Memeriksa permintaan"+(target?" "+target+" Hz":"")+" · "+message;
+    else if(state.status==="failed")message=state.windowOnly
+      ? "Global gagal · jendela meminta "+state.windowOnly+" Hz · "+message
+      : "Perubahan gagal. Periksa root dan setelan layar · "+message;
+    else if(selected && selected!==mode)message="Diminta "+selected+" Hz · "+message;
+    else if(!selected)message="Otomatis · "+message;
+    label.textContent=message;
   };
   window.setHz = function(hz){
     hz=Number(hz);
-    if(hz!==60&&hz!==90&&hz!==120)return;
-    if(hasBridge && window.AndroidBridge.setRefreshRate) window.AndroidBridge.setRefreshRate(hz);
-    else toast("Demo mode: target " + hz + "Hz");
-    window.onRefreshRateState(hz);
+    if(hz!==0&&hz!==60&&hz!==90&&hz!==120)return;
+    if(hasBridge && window.AndroidBridge.setRefreshRate){
+      var label=$("hzStatus");
+      if(label)label.textContent="Mengirim permintaan"+(hz?" "+hz+" Hz":" otomatis")+"…";
+      window.AndroidBridge.setRefreshRate(hz);
+    } else toast("Demo mode: "+(hz?hz+" Hz":"Auto"));
   };
   window.onHudState = function(running){
     var b = $("hudBtn"); if(b) b.className = "abtn hud" + (running ? " on" : "");

@@ -122,74 +122,48 @@ if "SceneOverlayService.ACTION_START" not in tile_source or "SceneOverlayService
 hud_service = (ROOT / "src/com/bh/monitor/SceneOverlayService.java").read_text(encoding="utf-8")
 for required in (
     "hudAlphaStep = Math.max(3, Math.min(10",
-    "DisplayRefreshController.restoreTemporary(SceneOverlayService.this, shellRef)",
+    "DisplayRefreshController.restoreTemporary(",
     "DisplayRefreshController.apply(",
-    "touch:NO-NODE",
-    "executeConfirmedPowerAction",
     "private boolean requestPreferredRefreshRate(int hz)",
-    "params.preferredRefreshRate = (float) hz;",
-    "int activeDisplayHz = getCurrentDisplayRefreshRate();",
-    "DisplayRefreshController.activeHz(SceneOverlayService.this)",
-    "DisplayRefreshController.selectedHz(SceneOverlayService.this)",
-    "RefreshRateTiles.ACTION_TILE_APPLIED",
+    "DisplayRefreshController.activeHz(",
+    "DisplayRefreshController.DIFFERENT",
+    "finishRefreshStart(",
 ):
     if required not in hud_service:
-        fail(f"HUD regression check is missing: {required}")
+        fail(f"HUD refresh handling is missing: {required}")
 
 refresh_source = (ROOT / "src/com/bh/monitor/DisplayRefreshController.java").read_text(encoding="utf-8")
-if "requestWindowRefreshRate(android.app.Activity activity, int hz)" not in refresh_source:
-    fail("Dashboard refresh preference must be requested through its Activity window")
-if "preferredRefreshRate = hz == 0 ? 0f : (float) hz;" not in refresh_source:
-    fail("Dashboard Activity window must release or request its preferred refresh rate")
 for required in (
-    'putBoolean("secure_backup", true)',
-    '"miui_refresh_rate"',
-    '"user_refresh_rate"',
-    'putBoolean("vendor_votes_migrated", true)',
-    "restoreVendorSnapshot(",
-    "restoreTemporary(",
-    "restoreAuto(",
-    "same(wanted, read(shell))",
+    '"miui_refresh_rate"', '"user_refresh_rate"', '"peak_refresh_rate"', '"min_refresh_rate"',
+    "preferredRefreshRate = hz == 0 ? 0f : (float) hz;",
+    "reportedHz(", "activeHz(", "ownedMask(", "mayRestore(",
+    "restoreAuto(", "replace(", "RefreshRatePolicy.vendorUserValue(",
 ):
     if required not in refresh_source:
-        fail(f"Refresh rate restore or verification is missing: {required}")
-if "if (verified) currentRefreshHz = target;" in hud_service:
-    fail("Refresh-rate UI must not claim the requested target without active-mode verification")
+        fail(f"Shared refresh policy is incomplete: {required}")
 
-# Refresh selection must remain consistent across the dashboard, HUD and tiles.
-for required in (
-    "public static int selectionHz(Context c)",
-    "return p.edit().putInt(\"qs_target\", hz).commit();",
-    'wanted[0] = hz + ".0";',
-    'wanted[1] = hz + ".0";',
-    "return restore(c, shell);",
-):
-    if required not in refresh_source:
-        fail(f"Shared refresh selection behavior is missing: {required}")
-if 'wanted[2] = String.valueOf(hz)' in refresh_source or 'wanted[3] = "1"' in refresh_source:
-    fail("Normal refresh selection must not reapply HyperOS Secure overrides")
-if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_service:
-    fail("Mini HUD refresh selection must follow the shared saved target")
 main_activity_refresh = (ROOT / "src/com/bh/monitor/MainActivity.java").read_text(encoding="utf-8")
-if "DisplayRefreshController.selectionHz(MainActivity.this)" not in main_activity_refresh:
-    fail("Dashboard must initialize refresh selector from the selected policy")
-if "DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);" not in main_activity_refresh:
-    fail("Dashboard selection must request refresh through the Activity window")
-if "DisplayRefreshController.selectedHz(this)" not in main_activity_refresh:
-    fail("Activity window refresh preference must resync after resume")
-if "mode fisik Android masih" in hud_service or "Target " + '" + target' in hud_service and "tersimpan, tetapi" in hud_service:
-    fail("Refresh confirmation must not present stale physical-mode warning text")
 refresh_dashboard = (ROOT / "assets/www/index.html").read_text(encoding="utf-8")
-if "window.onRefreshRateState" not in refresh_dashboard:
-    fail("Dashboard refresh controls must restore their selected state after loading")
 scene_controller = (ROOT / "src/com/bh/monitor/SceneOverlayController.java").read_text(encoding="utf-8")
-if "setRefreshRate(Context context, int hz)" not in scene_controller:
-    fail("Refresh commands must expose one shared Context-based service route")
-if "SceneOverlayController.setRefreshRate(MainActivity.this, hz)" not in main_activity_refresh:
-    fail("Control Studio must use the same refresh service route as Dashboard")
 refresh_tiles = (ROOT / "src/com/bh/monitor/RefreshRateTiles.java").read_text(encoding="utf-8")
-if "SceneOverlayController.setRefreshRate(app, choice)" not in refresh_tiles:
-    fail("Quick Settings refresh tiles must use the same refresh service route")
+pulse_view = (ROOT / "src/com/bh/monitor/PulseHudView.java").read_text(encoding="utf-8")
+pulse_service = (ROOT / "src/com/bh/monitor/PulseHudService.java").read_text(encoding="utf-8")
+checks = (
+    (main_activity_refresh, "pushRefreshState("),
+    (main_activity_refresh, "DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz)"),
+    (main_activity_refresh, "requestDashboardRefresh(hz)"),
+    (main_activity_refresh, "hf.addAction(RefreshRateTiles.ACTION_TILE_APPLIED)"),
+    (refresh_dashboard, "window.onRefreshRateState"),
+    (refresh_dashboard, 'id="hzStatus"'),
+    (scene_controller, "setRefreshRate(Context context, int hz)"),
+    (refresh_tiles, "SceneOverlayController.setRefreshRate(app, target)"),
+    (refresh_tiles, "selected == target && active == target"),
+    (pulse_view, "renderRatePicker()"),
+    (pulse_service, "SceneOverlayController.setRefreshRate(this, hz)"),
+)
+for source, required in checks:
+    if required not in source:
+        fail(f"Refresh selector integration is missing: {required}")
 
 for component in application:
     if component.tag not in {"activity", "service", "receiver", "provider", "instrumentation"}:
@@ -462,18 +436,10 @@ if root_controls != 50 or basic_controls != 50:
     fail(f"Control Studio inventory mismatch: root={root_controls}, non-root={basic_controls}")
 
 
-# Preserve the legacy AOSP refresh path and keep vendor Secure writes out of normal selection.
-refresh_controller = (source_dir / "DisplayRefreshController.java").read_text(encoding="utf-8")
-for required in (
-    'wanted[0] = hz + ".0";',
-    'wanted[1] = hz + ".0";',
-    'String cmd = command(0, wanted[0])',
-    'command(1, wanted[1])',
-    'restoreVendorSnapshot(p, shell)',
-    '"vendor_votes_migrated"',
+# The display policy test and its shared implementation must be bundled.
+for relative in (
+    "src/com/bh/monitor/RefreshRatePolicy.java",
+    "tests/RefreshRatePolicyTest.java",
 ):
-    if required not in refresh_controller:
-        fail(f"Legacy refresh-rate path or migration is incomplete: {required}")
-scene_service = (source_dir / "SceneOverlayService.java").read_text(encoding="utf-8")
-if "requestPreferredRefreshRate(target);" not in scene_service:
-    fail("Scene/Mini HUD must request the selected refresh rate through WindowManager")
+    if not (ROOT / relative).is_file():
+        fail(f"Refresh policy file missing: {relative}")

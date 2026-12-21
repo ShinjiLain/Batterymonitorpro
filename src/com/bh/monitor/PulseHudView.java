@@ -23,6 +23,7 @@ final class PulseHudView extends LinearLayout {
         void close();
         void modeChanged(PulseHudMode mode);
         void layoutChanged();
+        void refreshRate(int hz);
     }
 
     private static final int TEXT = 0xffeff7ff;
@@ -34,6 +35,7 @@ final class PulseHudView extends LinearLayout {
     private PulseTelemetry.Sample latest;
     private int accent;
     private boolean choosingMode;
+    private boolean choosingRate;
     private TextView fps, hz, cpu, gpu, watts, temp, soc, trendLabel;
     private Trend trend;
     private Dial dial;
@@ -114,6 +116,7 @@ final class PulseHudView extends LinearLayout {
     }
 
     private void openPicker() {
+        choosingRate = false;
         choosingMode = true;
         render();
         host.layoutChanged();
@@ -148,9 +151,58 @@ final class PulseHudView extends LinearLayout {
         return button;
     }
 
+    private TextView rateButton() {
+        TextView button = button("Hz", "Pilih refresh rate layar");
+        button.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View view) {
+                choosingMode = false;
+                choosingRate = true;
+                render();
+                host.layoutChanged();
+            }
+        });
+        return button;
+    }
+
+    private void renderRatePicker() {
+        LinearLayout heading = row();
+        heading.addView(handle("●  REFRESH RATE"), new LayoutParams(0, dp(34), 1));
+        TextView back = button("Kembali", "Kembali ke HUD");
+        back.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View view) {
+                choosingRate = false;
+                render();
+                host.layoutChanged();
+            }
+        });
+        heading.addView(back, new LayoutParams(dp(64), dp(32)));
+        addView(heading, new LayoutParams(-1, -2));
+        int active = DisplayRefreshController.activeHz(getContext());
+        addView(text(active > 0 ? "Mode Android " + active + " Hz" : "Mode belum terbaca",
+                11, MUTED, false));
+        LinearLayout choices = row();
+        for (final int target : new int[]{60, 90, 120, 0}) {
+            TextView choice = button(target == 0 ? "Auto" : target + " Hz",
+                    target == 0 ? "Refresh rate otomatis" : "Minta " + target + " Hz");
+            choice.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View view) {
+                    choosingRate = false;
+                    render();
+                    host.layoutChanged();
+                    host.refreshRate(target);
+                }
+            });
+            LayoutParams cell = new LayoutParams(0, dp(34), 1);
+            cell.rightMargin = dp(3);
+            choices.addView(choice, cell);
+        }
+        addView(choices, new LayoutParams(-1, -2));
+    }
+
     private void header() {
         LinearLayout header = row();
         header.addView(handle("●  PULSE · " + mode.label), new LayoutParams(0, dp(34), 1));
+        header.addView(rateButton(), new LayoutParams(dp(32), dp(32)));
         header.addView(modeButton(), new LayoutParams(dp(58), dp(32)));
         LayoutParams closeParams = new LayoutParams(dp(28), dp(32));
         closeParams.leftMargin = dp(4);
@@ -227,6 +279,7 @@ final class PulseHudView extends LinearLayout {
         TextView unit = text("FPS", 9, accent, true);
         unit.setPadding(dp(3), 0, dp(5), 0);
         row.addView(unit);
+        row.addView(rateButton(), new LayoutParams(dp(28), dp(30)));
         row.addView(modeButton(), new LayoutParams(dp(56), dp(30)));
         LayoutParams closeParams = new LayoutParams(dp(25), dp(30));
         closeParams.leftMargin = dp(3);
@@ -287,7 +340,7 @@ final class PulseHudView extends LinearLayout {
     }
 
     int preferredWidthDp() {
-        return choosingMode ? Math.max(248, mode.widthDp) : mode.widthDp;
+        return choosingMode || choosingRate ? Math.max(248, mode.widthDp) : mode.widthDp;
     }
 
     private void render() {
@@ -316,11 +369,13 @@ final class PulseHudView extends LinearLayout {
         int border = options.is("border", "strong") ? 2 : options.is("border", "none") ? 0 : 1;
         if (border > 0) background.setStroke(dp(border), 0xff36546b);
         setBackground(background);
-        boolean compact = mode == PulseHudMode.NANO && !choosingMode;
+        boolean compact = mode == PulseHudMode.NANO && !choosingMode && !choosingRate;
         setPadding(dp(compact ? 8 : 12), dp(compact ? 4 : 8),
                 dp(compact ? 8 : 12), dp(compact ? 4 : 10));
 
-        if (choosingMode) {
+        if (choosingRate) {
+            renderRatePicker();
+        } else if (choosingMode) {
             renderPicker();
         } else if (compact) {
             renderNano();
@@ -394,6 +449,7 @@ final class PulseHudView extends LinearLayout {
     void setExternalMode(PulseHudMode next) {
         mode = next;
         choosingMode = false;
+        choosingRate = false;
         render();
     }
 

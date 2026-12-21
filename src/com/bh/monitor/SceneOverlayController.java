@@ -57,7 +57,14 @@ public final class SceneOverlayController {
         Intent intent = new Intent(context, SceneOverlayService.class);
         intent.setAction(SceneOverlayService.ACTION_SET_FPS);
         intent.putExtra(SceneOverlayService.EXTRA_FPS, hz);
-        startServiceCompat(context, intent);
+        try {
+            startServiceCompat(context, intent);
+        } catch (RuntimeException error) {
+            android.util.Log.w("SceneOverlayController", "Refresh service could not start", error);
+            DisplayRefreshController.publish(context, hz, DisplayRefreshController.FAILED);
+            android.widget.Toast.makeText(context, "Layanan perubahan refresh tidak dapat dimulai.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     public static void setTouch500Hz(Activity activity, boolean enable) {

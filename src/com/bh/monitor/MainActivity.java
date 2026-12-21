@@ -73,10 +73,43 @@ public class MainActivity extends Activity {
     private volatile boolean pageLoaded = false;
     private volatile boolean activityVisible = false;
     private int rendererRecoveryAttempts = 0;
+    private boolean refreshChecking;
+    private int refreshPendingTarget;
+    private int localRefreshTarget = -1;
+    private int windowOnlyTarget;
+    private final android.hardware.display.DisplayManager.DisplayListener refreshDisplayListener =
+            new android.hardware.display.DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int id) {}
+                @Override public void onDisplayRemoved(int id) {}
+                @Override public void onDisplayChanged(int id) {
+                    if (id == android.view.Display.DEFAULT_DISPLAY) {
+                        pushRefreshState(refreshChecking ? DisplayRefreshController.CHECKING : null,
+                                refreshPendingTarget);
+                    }
+                }
+            };
 
     private final BroadcastReceiver hudStateReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (intent == null || intent.getAction() == null) return;
+            if (RefreshRateTiles.ACTION_TILE_APPLIED.equals(intent.getAction())) {
+                String status = intent.getStringExtra(DisplayRefreshController.EXTRA_STATUS);
+                int target = intent.getIntExtra(DisplayRefreshController.EXTRA_TARGET, 0);
+                refreshChecking = DisplayRefreshController.CHECKING.equals(status) && target != 0;
+                refreshPendingTarget = refreshChecking ? target : 0;
+                if (!DisplayRefreshController.CHECKING.equals(status)) {
+                    windowOnlyTarget = DisplayRefreshController.FAILED.equals(status)
+                            && localRefreshTarget == target && target != 0 ? target : 0;
+                    localRefreshTarget = -1;
+                }
+                if (refreshChecking || !DisplayRefreshController.CHECKING.equals(status)) {
+                    DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, refreshChecking ? target
+                            : windowOnlyTarget != 0 ? windowOnlyTarget
+                            : DisplayRefreshController.selectedHz(MainActivity.this));
+                }
+                pushRefreshState(status, target);
+                return;
+            }
             if (SceneOverlayService.ACTION_TOUCH_STATE.equals(intent.getAction())) {
                 final boolean enabled = intent.getBooleanExtra(SceneOverlayService.EXTRA_TOUCH_ENABLED, false);
                 final String status = intent.getStringExtra(SceneOverlayService.EXTRA_TOUCH_STATUS);
@@ -209,11 +242,8 @@ public class MainActivity extends Activity {
                     pendingTelemetry.set(null);
                     telemetryInFlight.set(false);
                     pushStatus();
-                    int refreshHz = DisplayRefreshController.selectionHz(MainActivity.this);
-                    if (refreshHz == 60 || refreshHz == 90 || refreshHz == 120) {
-                        webView.evaluateJavascript("if(window.onRefreshRateState) window.onRefreshRateState("
-                                + refreshHz + ");", null);
-                    }
+                    pushRefreshState(refreshChecking ? DisplayRefreshController.CHECKING : null,
+                            refreshPendingTarget);
                 }
             }
 
@@ -389,6 +419,30 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    private void requestDashboardRefresh(int hz) {
+        localRefreshTarget = hz;
+        windowOnlyTarget = 0;
+        DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);
+        SceneOverlayController.setRefreshRate(MainActivity.this, hz);
+    }
+
+    private void pushRefreshState(String status, int target) {
+        try {
+            int selected = DisplayRefreshController.selectedHz(this);
+            int mode = DisplayRefreshController.activeHz(this);
+            JSONObject state = new JSONObject();
+            state.put("selected", selected);
+            state.put("windowOnly", windowOnlyTarget);
+            state.put("mode", mode);
+            state.put("reported", DisplayRefreshController.reportedHz(this));
+            state.put("target", status == null && windowOnlyTarget != 0 ? windowOnlyTarget : target);
+            state.put("status", status != null ? status : windowOnlyTarget != 0 ? DisplayRefreshController.FAILED
+                    : selected == 0 ? DisplayRefreshController.AUTO
+                    : mode == selected ? DisplayRefreshController.ACTIVE : DisplayRefreshController.DIFFERENT);
+            sendToJs("onRefreshRateState", state.toString());
+        } catch (JSONException ignored) {}
     }
 
     private synchronized int activeDisplayHz() {
@@ -643,8 +697,7 @@ public class MainActivity extends Activity {
                         if (supported) {
                             runOnUiThread(new Runnable() {
                                 @Override public void run() {
-                                    DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);
-                                    SceneOverlayController.setRefreshRate(MainActivity.this, hz);
+                                    requestDashboardRefresh(hz);
                                 }
                             });
                         }
@@ -1087,9 +1140,7 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    // Vote from the Dashboard's own window as well as the service.
-                    DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);
-                    SceneOverlayController.setRefreshRate(MainActivity.this, hz);
+                    requestDashboardRefresh(hz);
                 }
             });
         }
@@ -1174,8 +1225,13 @@ public class MainActivity extends Activity {
         activityVisible = true;
         android.content.IntentFilter hf = new android.content.IntentFilter(SceneOverlayService.ACTION_HUD_STATE);
         hf.addAction(SceneOverlayService.ACTION_TOUCH_STATE);
+        hf.addAction(RefreshRateTiles.ACTION_TILE_APPLIED);
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(hudStateReceiver, hf, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(hudStateReceiver, hf);
+        android.hardware.display.DisplayManager displays = (android.hardware.display.DisplayManager)
+                getSystemService(Context.DISPLAY_SERVICE);
+        if (displays != null) displays.registerDisplayListener(refreshDisplayListener,
+                new android.os.Handler(android.os.Looper.getMainLooper()));
         sceneHudRunning = SceneOverlayService.isHudRunning;
         if (webView != null) webView.post(new Runnable() {
             @Override public void run() {
@@ -1188,6 +1244,9 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         activityVisible = false;
         try { unregisterReceiver(hudStateReceiver); } catch (Exception ignored) {}
+        android.hardware.display.DisplayManager displays = (android.hardware.display.DisplayManager)
+                getSystemService(Context.DISPLAY_SERVICE);
+        if (displays != null) displays.unregisterDisplayListener(refreshDisplayListener);
         super.onStop();
     }
 
@@ -1196,13 +1255,18 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) webView.onResume();
         // Re-sync the Activity window vote after returning from Quick Settings.
-        DisplayRefreshController.requestWindowRefreshRate(
-                this, DisplayRefreshController.selectedHz(this));
+        DisplayRefreshController.requestWindowRefreshRate(this, refreshChecking ? refreshPendingTarget
+                : windowOnlyTarget != 0 ? windowOnlyTarget : DisplayRefreshController.selectedHz(this));
+        pushRefreshState(refreshChecking ? DisplayRefreshController.CHECKING : null, refreshPendingTarget);
         if (pageLoaded) sendToJs("onControlStudioResume", "{}");
     }
 
     @Override
     protected void onPause() {
+        if (windowOnlyTarget != 0) {
+            windowOnlyTarget = 0;
+            DisplayRefreshController.requestWindowRefreshRate(this, DisplayRefreshController.selectedHz(this));
+        }
         if (webView != null) webView.onPause();
         super.onPause();
     }
