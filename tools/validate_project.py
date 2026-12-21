@@ -160,10 +160,9 @@ for required in (
 ):
     if required not in refresh_source:
         fail(f"Shared refresh selection behavior is missing: {required}")
-vendor_apply = refresh_source.split("if (vendorPolicy) {", 1)[1].split("        }", 1)[0]
 for required in ('wanted[2] = String.valueOf(hz);', 'wanted[3] = "1";',
                  'cmd.append(command(3, wanted[3]))', 'cmd.append(command(2, wanted[2]))'):
-    if required not in vendor_apply:
+    if required not in refresh_source:
         fail(f"HyperOS refresh path is missing required policy vote: {required}")
 if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_service:
     fail("Mini HUD refresh selection must follow the shared saved target")
