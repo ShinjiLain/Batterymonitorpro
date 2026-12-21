@@ -181,6 +181,7 @@ public class SceneOverlayService extends Service {
                         @Override public void run() {
                             try {
                                 final HudSample sample = collectHudSample();
+                                final int configuredHz = readConfiguredRefreshRate();
                                 handler.post(new Runnable() {
                                     @Override public void run() {
                                         if (destroyed) return;
@@ -188,7 +189,6 @@ public class SceneOverlayService extends Service {
                                         // Highlight the selected refresh policy, not
                                         // Display.Mode (which can stay at 120Hz when a
                                         // vendor VRR range is capped at 60/90Hz).
-                                        int configuredHz = readConfiguredRefreshRate();
                                         if (configuredHz == 60 || configuredHz == 90 || configuredHz == 120) {
                                             currentRefreshHz = configuredHz;
                                         }
@@ -1643,7 +1643,7 @@ public class SceneOverlayService extends Service {
         if (shell == null) return -1;
         String setting = isXiaomiRefreshPolicy()
                 ? "secure miui_refresh_rate" : "system peak_refresh_rate";
-        String out = shell.exec("printf 'BH_CONFIG=%s\\\\n' \\"$(settings get "
+        String out = shell.exec("printf 'BH_CONFIG=%s\\n' \\"$(settings get "
                 + setting + " 2>/dev/null)\\"", 1200L);
         String value = extractAfterPrefix(out, "BH_CONFIG=");
         int rate = (int) Math.round(parseDouble(value));
@@ -1838,15 +1838,15 @@ public class SceneOverlayService extends Service {
                     // writes and do not force user_refresh_rate to the magic value 1.
                     String command = xiaomiPolicy
                             ? "settings put secure miui_refresh_rate " + target + "; "
-                                + "sleep 0.20; printf 'BH_RR=%s\\\\n' \\"$(settings get secure miui_refresh_rate 2>/dev/null)\\""
+                                + "sleep 0.20; printf 'BH_RR=%s\\n' \\"$(settings get secure miui_refresh_rate 2>/dev/null)\\""
                             : "settings put system peak_refresh_rate " + target + ".0; "
                                 + "settings put system min_refresh_rate " + target + ".0; "
-                                + "sleep 0.20; printf 'BH_RR=%s|%s\\\\n' "
+                                + "sleep 0.20; printf 'BH_RR=%s|%s\\n' "
                                 + "\\"$(settings get system peak_refresh_rate 2>/dev/null)\\" "
                                 + "\\"$(settings get system min_refresh_rate 2>/dev/null)\\"";
                     String out = shell.exec(command, 2500L);
                     String values = extractAfterPrefix(out, "BH_RR=");
-                    String[] pair = values.split("\\\\|", -1);
+                    String[] pair = values.split("\\|", -1);
                     final boolean settingsVerified = xiaomiPolicy
                             ? Math.abs(parseDouble(values) - target) < 0.5d
                             : pair.length == 2
