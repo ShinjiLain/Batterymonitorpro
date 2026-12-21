@@ -26,6 +26,31 @@ public final class DisplayRefreshController {
         return d == null || d.getMode() == null ? -1 : Math.round(d.getMode().getRefreshRate());
     }
 
+    /**
+     * Submit the selected refresh preference from the visible Activity window.
+     * Settings writes alone do not provide an app-window refresh vote on ROMs
+     * whose display policy prioritizes WindowManager window preferences.
+     *
+     * Call on the UI thread. hz=0 releases the app's explicit preference.
+     */
+    public static boolean requestWindowRefreshRate(android.app.Activity activity, int hz) {
+        if (activity == null || Build.VERSION.SDK_INT < 23
+                || (hz != 0 && hz != 60 && hz != 90 && hz != 120)) return false;
+        try {
+            android.view.Window window = activity.getWindow();
+            if (window == null) return false;
+            android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.preferredDisplayModeId = 0;
+            attributes.preferredRefreshRate = hz == 0 ? 0f : (float) hz;
+            window.setAttributes(attributes);
+            return true;
+        } catch (RuntimeException error) {
+            android.util.Log.w("DisplayRefreshController",
+                    "Activity refresh preference request failed", error);
+            return false;
+        }
+    }
+
     public static boolean usesVendorPolicy(Context c) {
         String maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
         String brand = Build.BRAND == null ? "" : Build.BRAND;
