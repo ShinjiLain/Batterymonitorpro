@@ -151,18 +151,21 @@ public final class DisplayRefreshController {
 
         boolean vendorPolicy = usesVendorPolicy(c);
         String[] wanted = before.clone();
+        // HyperOS uses a combined vendor + Android display vote. Updating only
+        // miui_refresh_rate leaves the previous user_refresh_rate/AOSP ceiling
+        // in place on several MIUI/HyperOS builds, so the panel can stay at 60.
+        // Restore all four values from the original snapshot when Auto is chosen.
+        wanted[0] = hz + ".0";
+        wanted[1] = hz + ".0";
         StringBuilder cmd = new StringBuilder();
         if (vendorPolicy) {
-            // HyperOS uses this key as the VRR/render-rate ceiling. Do not also
-            // set AOSP min/peak bounds or force user_refresh_rate=1: both can
-            // fight the native policy and leave the visible selector at 120.
             wanted[2] = String.valueOf(hz);
-            cmd.append(command(2, wanted[2]));
-        } else {
-            wanted[0] = hz + ".0";
-            wanted[1] = hz + ".0";
-            cmd.append(command(0, wanted[0])).append("; ").append(command(1, wanted[1]));
+            wanted[3] = "1";
+            cmd.append(command(3, wanted[3])).append("; ")
+                    .append(command(2, wanted[2])).append("; ");
         }
+        cmd.append(command(0, wanted[0])).append("; ")
+                .append(command(1, wanted[1]));
         shell.exec(cmd.toString(), 3000L);
 
         if (!same(wanted, read(shell))) {

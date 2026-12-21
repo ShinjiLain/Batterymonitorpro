@@ -1737,7 +1737,7 @@ public class SceneOverlayService extends Service {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
                     if (destroyed || shell == null) return;
-                    if (overlayAttached && !vendorPolicy) {
+                    if (overlayAttached) {
                         handler.post(new Runnable() {
                             @Override public void run() {
                                 if (!destroyed) requestPreferredRefreshRate(target);

@@ -160,9 +160,10 @@ for required in (
 ):
     if required not in refresh_source:
         fail(f"Shared refresh selection behavior is missing: {required}")
-vendor_apply = refresh_source.split("if (vendorPolicy) {", 1)[1].split("} else {", 1)[0]
-if "wanted[0]" in vendor_apply or "wanted[1]" in vendor_apply or "wanted[3]" in vendor_apply:
-    fail("HyperOS refresh path must not write conflicting AOSP bounds or user_refresh_rate")
+for required in ('wanted[2] = String.valueOf(hz);', 'wanted[3] = "1";',
+                 'cmd.append(command(3, wanted[3]))', 'append(command(2, wanted[2]))'):
+    if required not in refresh_source:
+        fail(f"HyperOS refresh path is missing required policy vote: {required}")
 if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_service:
     fail("Mini HUD refresh selection must follow the shared saved target")
 main_activity_refresh = (ROOT / "src/com/bh/monitor/MainActivity.java").read_text(encoding="utf-8")
@@ -443,3 +444,20 @@ basic_controls = (
 )
 if root_controls != 50 or basic_controls != 50:
     fail(f"Control Studio inventory mismatch: root={root_controls}, non-root={basic_controls}")
+
+
+# HyperOS refresh switching must update every policy vote that can retain an old cap.
+refresh_controller = (source_dir / "DisplayRefreshController.java").read_text(encoding="utf-8")
+for required in (
+    'wanted[0] = hz + ".0";',
+    'wanted[1] = hz + ".0";',
+    'wanted[2] = String.valueOf(hz);',
+    'wanted[3] = "1";',
+    'cmd.append(command(3, wanted[3]))',
+    'append(command(2, wanted[2]))',
+):
+    if required not in refresh_controller:
+        fail(f"HyperOS refresh-rate policy vote is missing: {required}")
+scene_service = (source_dir / "SceneOverlayService.java").read_text(encoding="utf-8")
+if "if (overlayAttached) {" not in scene_service or "requestPreferredRefreshRate(target);" not in scene_service:
+    fail("Scene/Mini HUD must request the selected refresh rate through WindowManager")
