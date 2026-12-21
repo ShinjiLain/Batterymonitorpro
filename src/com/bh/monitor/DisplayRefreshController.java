@@ -132,6 +132,26 @@ public final class DisplayRefreshController {
     }
 
     /**
+     * Undo the vendor-only writes introduced by 3.6.5/3.7.x when a valid
+     * pre-change snapshot exists. The 3.6.4 path only changed AOSP peak/min.
+     */
+    private static boolean restoreVendorSnapshot(SharedPreferences p, RootShell shell) {
+        if (p == null || shell == null || !p.getBoolean("pending", false)
+                || !p.getBoolean("secure_backup", false)) return false;
+        String miui = p.getString(NAMES[2], "null");
+        String user = p.getString(NAMES[3], "null");
+        if (!valid(miui) || !valid(user)) return false;
+        String[] current = read(shell);
+        if (current == null) return false;
+        StringBuilder cmd = new StringBuilder();
+        if (!current[2].equals(miui)) cmd.append(command(2, miui)).append("; ");
+        if (!current[3].equals(user)) cmd.append(command(3, user)).append("; ");
+        if (cmd.length() > 0) shell.exec(cmd.toString(), 3000L);
+        String[] after = read(shell);
+        return after != null && miui.equals(after[2]) && user.equals(after[3]);
+    }
+
+    /**
      * Run on a worker thread. One selected policy is shared by the dashboard,
      * Scene/Mini HUD and Quick Settings tiles until the user chooses Auto.
      */
