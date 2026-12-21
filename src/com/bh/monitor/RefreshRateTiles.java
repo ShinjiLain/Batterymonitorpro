@@ -61,8 +61,13 @@ public final class RefreshRateTiles {
             tile.setState(!supported ? Tile.STATE_UNAVAILABLE
                     : selected == target ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
             if (Build.VERSION.SDK_INT >= 29) {
-                int actual = DisplayRefreshController.activeHz(this);
-                tile.setSubtitle(!supported ? "Tidak didukung" : actual > 0 ? "Aktif " + actual + " Hz" : "Mode layar");
+                int physical = DisplayRefreshController.activeHz(this);
+                String subtitle;
+                if (!supported) subtitle = "Tidak didukung";
+                else if (target == 0 && selected == 0) subtitle = "Auto · fisik " + physical + " Hz";
+                else if (selected == target) subtitle = "Pilihan tersimpan · fisik " + physical + " Hz";
+                else subtitle = physical > 0 ? "Fisik " + physical + " Hz" : "Mode layar";
+                tile.setSubtitle(subtitle);
             }
             tile.updateTile();
         }
