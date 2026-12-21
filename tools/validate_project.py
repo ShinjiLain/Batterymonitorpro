@@ -131,7 +131,6 @@ for required in (
     "int activeDisplayHz = getCurrentDisplayRefreshRate();",
     "DisplayRefreshController.activeHz(SceneOverlayService.this)",
     "DisplayRefreshController.selectedHz(SceneOverlayService.this)",
-    "DisplayRefreshController.usesVendorPolicy(this)",
     "RefreshRateTiles.ACTION_TILE_APPLIED",
 ):
     if required not in hud_service:
@@ -142,6 +141,8 @@ for required in (
     'putBoolean("secure_backup", true)',
     '"miui_refresh_rate"',
     '"user_refresh_rate"',
+    'putBoolean("vendor_votes_migrated", true)',
+    "restoreVendorSnapshot(",
     "restoreTemporary(",
     "restoreAuto(",
     "same(wanted, read(shell))",
@@ -155,15 +156,14 @@ if "if (verified) currentRefreshHz = target;" in hud_service:
 for required in (
     "public static int selectionHz(Context c)",
     "return p.edit().putInt(\"qs_target\", hz).commit();",
-    "wanted[2] = String.valueOf(hz);",
+    'wanted[0] = hz + ".0";',
+    'wanted[1] = hz + ".0";',
     "return restore(c, shell);",
 ):
     if required not in refresh_source:
         fail(f"Shared refresh selection behavior is missing: {required}")
-for required in ('wanted[2] = String.valueOf(hz);', 'wanted[3] = "1";',
-                 'cmd.append(command(3, wanted[3]))', 'append(command(2, wanted[2]))'):
-    if required not in refresh_source:
-        fail(f"HyperOS refresh path is missing required policy vote: {required}")
+if 'wanted[2] = String.valueOf(hz)' in refresh_source or 'wanted[3] = "1"' in refresh_source:
+    fail("Normal refresh selection must not reapply HyperOS Secure overrides")
 if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_service:
     fail("Mini HUD refresh selection must follow the shared saved target")
 main_activity_refresh = (ROOT / "src/com/bh/monitor/MainActivity.java").read_text(encoding="utf-8")
@@ -172,8 +172,14 @@ if "DisplayRefreshController.selectionHz(MainActivity.this)" not in main_activit
 refresh_dashboard = (ROOT / "assets/www/index.html").read_text(encoding="utf-8")
 if "window.onRefreshRateState" not in refresh_dashboard:
     fail("Dashboard refresh controls must restore their selected state after loading")
-if "DisplayRefreshController.apply(app, shell, choice)" not in (ROOT / "src/com/bh/monitor/RefreshRateTiles.java").read_text(encoding="utf-8"):
-    fail("Quick Settings refresh tiles must use the shared refresh controller")
+scene_controller = (ROOT / "src/com/bh/monitor/SceneOverlayController.java").read_text(encoding="utf-8")
+if "setRefreshRate(Context context, int hz)" not in scene_controller:
+    fail("Refresh commands must expose one shared Context-based service route")
+if "SceneOverlayController.setRefreshRate(MainActivity.this, hz)" not in main_activity_refresh:
+    fail("Control Studio must use the same refresh service route as Dashboard")
+refresh_tiles = (ROOT / "src/com/bh/monitor/RefreshRateTiles.java").read_text(encoding="utf-8")
+if "SceneOverlayController.setRefreshRate(app, choice)" not in refresh_tiles:
+    fail("Quick Settings refresh tiles must use the same refresh service route")
 
 for component in application:
     if component.tag not in {"activity", "service", "receiver", "provider", "instrumentation"}:
@@ -446,18 +452,18 @@ if root_controls != 50 or basic_controls != 50:
     fail(f"Control Studio inventory mismatch: root={root_controls}, non-root={basic_controls}")
 
 
-# HyperOS refresh switching must update every policy vote that can retain an old cap.
+# Preserve the legacy AOSP refresh path and keep vendor Secure writes out of normal selection.
 refresh_controller = (source_dir / "DisplayRefreshController.java").read_text(encoding="utf-8")
 for required in (
     'wanted[0] = hz + ".0";',
     'wanted[1] = hz + ".0";',
-    'wanted[2] = String.valueOf(hz);',
-    'wanted[3] = "1";',
-    'cmd.append(command(3, wanted[3]))',
-    'append(command(2, wanted[2]))',
+    'String cmd = command(0, wanted[0])',
+    'command(1, wanted[1])',
+    'restoreVendorSnapshot(p, shell)',
+    '"vendor_votes_migrated"',
 ):
     if required not in refresh_controller:
-        fail(f"HyperOS refresh-rate policy vote is missing: {required}")
+        fail(f"Legacy refresh-rate path or migration is incomplete: {required}")
 scene_service = (source_dir / "SceneOverlayService.java").read_text(encoding="utf-8")
-if "if (overlayAttached) {" not in scene_service or "requestPreferredRefreshRate(target);" not in scene_service:
+if "requestPreferredRefreshRate(target);" not in scene_service:
     fail("Scene/Mini HUD must request the selected refresh rate through WindowManager")

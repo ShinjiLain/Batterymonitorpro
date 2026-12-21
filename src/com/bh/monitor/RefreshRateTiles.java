@@ -8,17 +8,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
-import android.widget.Toast;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /** Separate Quick Settings buttons for direct display selection. */
 public final class RefreshRateTiles {
     public static final String ACTION_TILE_APPLIED = "com.bh.monitor.DISPLAY_TILE_APPLIED";
-    private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final AtomicInteger SEQUENCE = new AtomicInteger();
     private static final Class<?>[] TILES = {Hz60.class, Hz90.class, Hz120.class, DefaultHz.class};
 
     private RefreshRateTiles() {}
@@ -30,6 +24,7 @@ public final class RefreshRateTiles {
 
     public abstract static class Base extends TileService implements DisplayManager.DisplayListener {
         private final int target;
+        private int requestSequence;
         private DisplayManager displays;
         public Base(int target) { this.target = target; }
 
@@ -76,53 +71,26 @@ public final class RefreshRateTiles {
             super.onClick();
             final Context app = getApplicationContext();
             final int choice = target;
-            final int sequence = SEQUENCE.incrementAndGet();
             if (choice != 0 && !DisplayRefreshController.supported(app, choice)) {
-                Toast.makeText(app, "Mode " + choice + " Hz tidak didukung.", Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(app, "Mode " + choice + " Hz tidak didukung.",
+                        android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
-            WORK.execute(new Runnable() {
+
+            // Do not write settings from a second, tile-specific code path.
+            // The foreground service applies the same policy and active-mode
+            // verification used by Dashboard, Control Studio and Mini HUD.
+            SceneOverlayController.setRefreshRate(app, choice);
+            final int sequence = ++requestSequence;
+            MAIN.postDelayed(new Runnable() {
                 @Override public void run() {
-                    if (sequence != SEQUENCE.get()) return;
-                    RootShell shell = new RootShell();
-                    boolean ok;
-                    try {
-                        ok = choice == 0 ? DisplayRefreshController.restoreAuto(app, shell)
-                                : DisplayRefreshController.apply(app, shell, choice);
-                    } catch (RuntimeException failure) {
-                        ok = false;
-                    } finally {
-                        shell.disconnect();
+                    if (sequence != requestSequence) return;
+                    for (Class<?> cls : TILES) {
+                        TileService.requestListeningState(app, new ComponentName(app, cls));
                     }
-                    if (ok) {
-                        app.sendBroadcast(new android.content.Intent(ACTION_TILE_APPLIED).setPackage(app.getPackageName()));
-                    }
-                    MAIN.post(new Runnable() {
-                        @Override public void run() {
-                            for (Class<?> cls : TILES) {
-                                TileService.requestListeningState(app, new ComponentName(app, cls));
-                            }
-                        }
-                    });
-                    final boolean applied = ok;
-                    MAIN.postDelayed(new Runnable() {
-                        @Override public void run() {
-                            if (sequence != SEQUENCE.get()) return;
-                            int actual = DisplayRefreshController.activeHz(app);
-                            String msg = !applied ? "Gagal mengubah Hz. Periksa akses root dan dukungan ROM."
-                                    : choice == 0 ? "Setelan refresh bawaan dipulihkan. Mode fisik Android " + actual + " Hz."
-                                    : DisplayRefreshController.usesVendorPolicy(app)
-                                        ? "Pilihan HyperOS disetel ke " + choice + " Hz. Mode fisik Android "
-                                            + actual + " Hz; angka fisik bukan batas render VRR."
-                                        : actual == choice ? "Layar aktif " + actual + " Hz."
-                                        : "Target " + choice + " Hz tersimpan. Mode fisik Android " + actual
-                                            + " Hz; kebijakan sistem dapat membatasi.";
-                            Toast.makeText(app, msg, Toast.LENGTH_LONG).show();
-                        }
-                    }, 1500L);
+                    sync();
                 }
-            });
-            sync();
+            }, 1800L);
         }
     }
 }

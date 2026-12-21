@@ -50,8 +50,10 @@ public class SceneOverlayService extends Service {
         @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
             if (intent == null || !RefreshRateTiles.ACTION_TILE_APPLIED.equals(intent.getAction())) return;
             if (params != null && wm != null && hudView != null && overlayAttached) {
+                int selected = DisplayRefreshController.selectedHz(SceneOverlayService.this);
                 params.preferredDisplayModeId = 0;
-                params.preferredRefreshRate = 0f;
+                params.preferredRefreshRate = (selected == 60 || selected == 90 || selected == 120)
+                        ? (float) selected : 0f;
                 try { wm.updateViewLayout(hudView, params); } catch (RuntimeException ignored) {}
             }
         }
@@ -1727,12 +1729,15 @@ public class SceneOverlayService extends Service {
     }
 
     private void applyRefreshRate(final int hz) {
-        final int target = (hz == 60 || hz == 90 || hz == 120) ? hz : 120;
+        if (hz == 0) {
+            applyRefreshRateAuto();
+            return;
+        }
+        final int target = hz;
         if (!DisplayRefreshController.supported(this, target)) {
             uiToast("Refresh rate " + target + " Hz tidak didukung layar.");
             return;
         }
-        final boolean vendorPolicy = DisplayRefreshController.usesVendorPolicy(this);
         try {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
@@ -1744,6 +1749,10 @@ public class SceneOverlayService extends Service {
                             }
                         });
                     }
+
+                    // One implementation for Dashboard, Mini HUD, Control Studio
+                    // and Quick Settings. DisplayRefreshController applies the
+                    // proven 3.6.4 peak/min policy and verifies the settings read-back.
                     final boolean applied = DisplayRefreshController.apply(
                             SceneOverlayService.this, shell, target);
                     handler.postDelayed(new Runnable() {
@@ -1756,19 +1765,20 @@ public class SceneOverlayService extends Service {
                                 currentRefreshHz = physicalHz;
                             }
                             if (!destroyed) updateControlsUi();
+                            if (applied) notifyRefreshRateTiles();
 
                             final String status;
                             if (!applied) {
-                                status = "Gagal mengubah refresh rate. Periksa akses root dan kebijakan ROM.";
-                            } else if (vendorPolicy) {
-                                status = "Pilihan refresh HyperOS disetel ke " + target
-                                        + " Hz. Mode fisik Android " + physicalHz
-                                        + " Hz; angka fisik tidak menunjukkan batas render VRR.";
+                                status = "Gagal menerapkan " + target
+                                        + " Hz. Periksa akses root dan pembacaan peak/min.";
                             } else if (physicalHz == target) {
                                 status = "Layar aktif pada " + physicalHz + " Hz.";
+                            } else if (isBatterySaverEnabled()) {
+                                status = "Target " + target + " Hz tersimpan, tetapi Battery Saver membatasi layar ke "
+                                        + physicalHz + " Hz.";
                             } else {
-                                status = "Target " + target + " Hz tersimpan. Mode fisik Android "
-                                        + physicalHz + " Hz; kebijakan sistem dapat membatasi perpindahan.";
+                                status = "Target " + target + " Hz tersimpan, tetapi mode fisik Android masih "
+                                        + physicalHz + " Hz. ROM/display policy belum menerima perpindahan.";
                             }
                             android.widget.Toast.makeText(getApplicationContext(), status,
                                     android.widget.Toast.LENGTH_LONG).show();
@@ -1777,6 +1787,43 @@ public class SceneOverlayService extends Service {
                 }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+    }
+
+    private void applyRefreshRateAuto() {
+        try {
+            hudExecutor.execute(new Runnable() {
+                @Override public void run() {
+                    final boolean restored = !destroyed && shell != null
+                            && DisplayRefreshController.restoreAuto(SceneOverlayService.this, shell);
+                    handler.post(new Runnable() {
+                        @Override public void run() {
+                            if (params != null && wm != null && hudView != null && overlayAttached) {
+                                params.preferredDisplayModeId = 0;
+                                params.preferredRefreshRate = 0f;
+                                try { wm.updateViewLayout(hudView, params); } catch (RuntimeException ignored) {}
+                            }
+                            int actual = DisplayRefreshController.activeHz(SceneOverlayService.this);
+                            if (actual == 60 || actual == 90 || actual == 120) currentRefreshHz = actual;
+                            if (!destroyed) updateControlsUi();
+                            if (restored) notifyRefreshRateTiles();
+                            String status = restored
+                                    ? "Kebijakan refresh bawaan dipulihkan. Mode fisik Android " + actual + " Hz."
+                                    : "Gagal memulihkan setelan refresh rate bawaan. Backup tetap dipertahankan.";
+                            android.widget.Toast.makeText(getApplicationContext(), status,
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+    }
+
+    private void notifyRefreshRateTiles() {
+        try {
+            Intent update = new Intent(RefreshRateTiles.ACTION_TILE_APPLIED);
+            update.setPackage(getPackageName());
+            sendBroadcast(update);
+        } catch (RuntimeException ignored) {}
     }
 
     private void applyTouchSampling500(final boolean enable) {

@@ -132,6 +132,26 @@ public final class DisplayRefreshController {
     }
 
     /**
+     * Undo the vendor-only writes introduced by 3.6.5/3.7.x when a valid
+     * pre-change snapshot exists. The 3.6.4 path only changed AOSP peak/min.
+     */
+    private static boolean restoreVendorSnapshot(SharedPreferences p, RootShell shell) {
+        if (p == null || shell == null || !p.getBoolean("pending", false)
+                || !p.getBoolean("secure_backup", false)) return false;
+        String miui = p.getString(NAMES[2], "null");
+        String user = p.getString(NAMES[3], "null");
+        if (!valid(miui) || !valid(user)) return false;
+        String[] current = read(shell);
+        if (current == null) return false;
+        StringBuilder cmd = new StringBuilder();
+        if (!current[2].equals(miui)) cmd.append(command(2, miui)).append("; ");
+        if (!current[3].equals(user)) cmd.append(command(3, user)).append("; ");
+        if (cmd.length() > 0) shell.exec(cmd.toString(), 3000L);
+        String[] after = read(shell);
+        return after != null && miui.equals(after[2]) && user.equals(after[3]);
+    }
+
+    /**
      * Run on a worker thread. One selected policy is shared by the dashboard,
      * Scene/Mini HUD and Quick Settings tiles until the user chooses Auto.
      */
@@ -145,36 +165,37 @@ public final class DisplayRefreshController {
             if (!restore(c, shell)) return false;
         }
 
-        String[] before = read(shell);
         boolean hadBackup = p.getBoolean("pending", false);
-        if (before == null || !saveBackup(p, before)) return false;
+        // 3.7.2 changed Xiaomi Secure keys as well as the AOSP range.
+        // Restore those Secure entries from the saved pre-override snapshot once.
+        if (usesVendorPolicy(c) && hadBackup
+                && p.getBoolean("secure_backup", false)
+                && !p.getBoolean("vendor_votes_migrated", false)) {
+            if (!restoreVendorSnapshot(p, shell)) return false;
+            if (!p.edit().putBoolean("vendor_votes_migrated", true).commit()) return false;
+        }
 
-        boolean vendorPolicy = usesVendorPolicy(c);
+        String[] before = read(shell);
+        hadBackup = p.getBoolean("pending", false);
+        if (before == null || !saveBackup(p, before)) return false;
+        if (usesVendorPolicy(c) && !p.getBoolean("vendor_votes_migrated", false)) {
+            if (!p.edit().putBoolean("vendor_votes_migrated", true).commit()) return false;
+        }
+
+        // Match the known 3.6.4 behavior: change only the Android peak/min
+        // refresh range. Do not inject MIUI Secure flags into normal switching.
         String[] wanted = before.clone();
-        // HyperOS uses a combined vendor + Android display vote. Updating only
-        // miui_refresh_rate leaves the previous user_refresh_rate/AOSP ceiling
-        // in place on several MIUI/HyperOS builds, so the panel can stay at 60.
-        // Restore all four values from the original snapshot when Auto is chosen.
         wanted[0] = hz + ".0";
         wanted[1] = hz + ".0";
-        StringBuilder cmd = new StringBuilder();
-        if (vendorPolicy) {
-            wanted[2] = String.valueOf(hz);
-            wanted[3] = "1";
-            cmd.append(command(3, wanted[3])).append("; ")
-                    .append(command(2, wanted[2])).append("; ");
-        }
-        cmd.append(command(0, wanted[0])).append("; ")
-                .append(command(1, wanted[1]));
-        shell.exec(cmd.toString(), 3000L);
+        String cmd = command(0, wanted[0]) + "; " + command(1, wanted[1])
+                + "; sleep 0.15";
+        shell.exec(cmd, 3000L);
 
         if (!same(wanted, read(shell))) {
             if (writeSnapshot(shell, before) && !hadBackup) p.edit().clear().commit();
             return false;
         }
 
-        // Manual choice is common state for all three UI entry points, even
-        // when it originated from the temporary Mini HUD service instance.
         return p.edit().putInt("qs_target", hz).commit();
     }
 
