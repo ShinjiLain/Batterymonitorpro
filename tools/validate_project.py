@@ -452,18 +452,18 @@ if root_controls != 50 or basic_controls != 50:
     fail(f"Control Studio inventory mismatch: root={root_controls}, non-root={basic_controls}")
 
 
-# HyperOS refresh switching must update every policy vote that can retain an old cap.
+# Preserve the legacy AOSP refresh path and keep vendor Secure writes out of normal selection.
 refresh_controller = (source_dir / "DisplayRefreshController.java").read_text(encoding="utf-8")
 for required in (
     'wanted[0] = hz + ".0";',
     'wanted[1] = hz + ".0";',
-    'wanted[2] = String.valueOf(hz);',
-    'wanted[3] = "1";',
-    'cmd.append(command(3, wanted[3]))',
-    'append(command(2, wanted[2]))',
+    'String cmd = command(0, wanted[0])',
+    'command(1, wanted[1])',
+    'restoreVendorSnapshot(p, shell)',
+    '"vendor_votes_migrated"',
 ):
     if required not in refresh_controller:
-        fail(f"HyperOS refresh-rate policy vote is missing: {required}")
+        fail(f"Legacy refresh-rate path or migration is incomplete: {required}")
 scene_service = (source_dir / "SceneOverlayService.java").read_text(encoding="utf-8")
-if "if (overlayAttached) {" not in scene_service or "requestPreferredRefreshRate(target);" not in scene_service:
+if "requestPreferredRefreshRate(target);" not in scene_service:
     fail("Scene/Mini HUD must request the selected refresh rate through WindowManager")
