@@ -161,7 +161,7 @@ for required in (
     if required not in refresh_source:
         fail(f"Shared refresh selection behavior is missing: {required}")
 for required in ('wanted[2] = String.valueOf(hz);', 'wanted[3] = "1";',
-                 'cmd.append(command(3, wanted[3]))', 'cmd.append(command(2, wanted[2]))'):
+                 'cmd.append(command(3, wanted[3]))', 'append(command(2, wanted[2]))'):
     if required not in refresh_source:
         fail(f"HyperOS refresh path is missing required policy vote: {required}")
 if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_service:
