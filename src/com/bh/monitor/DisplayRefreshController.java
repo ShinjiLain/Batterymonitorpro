@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
+import android.provider.Settings;
 import android.view.Display;
 import java.util.Locale;
 
@@ -25,21 +26,44 @@ public final class DisplayRefreshController {
         return d == null || d.getMode() == null ? -1 : Math.round(d.getMode().getRefreshRate());
     }
 
+    public static boolean usesVendorPolicy(Context c) {
+        String maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
+        String brand = Build.BRAND == null ? "" : Build.BRAND;
+        String identity = (maker + " " + brand).toLowerCase(Locale.US);
+        return identity.contains("xiaomi") || identity.contains("redmi") || identity.contains("poco");
+    }
+
     public static boolean supported(Context c, int hz) {
         if (hz != 60 && hz != 90 && hz != 120) return false;
         DisplayManager dm = (DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
         Display d = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
         if (d == null) return false;
-        for (Display.Mode mode : d.getSupportedModes()) {
-            if (Math.round(mode.getRefreshRate()) == hz) return true;
+        Display.Mode[] modes = d.getSupportedModes();
+        if (modes != null) {
+            for (Display.Mode mode : modes) {
+                if (Math.round(mode.getRefreshRate()) == hz) return true;
+            }
         }
-        // Some Xiaomi ROMs expose selectable rates through their display policy.
-        String maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(Locale.US);
-        return maker.contains("xiaomi");
+        // HyperOS can expose vendor VRR choices without a separate Display.Mode.
+        return usesVendorPolicy(c);
     }
 
     public static int selectedHz(Context c) {
         return prefs(c).getInt("qs_target", 0);
+    }
+
+    /** Selected policy first; physical display timing is only a fallback. */
+    public static int selectionHz(Context c) {
+        int selected = selectedHz(c);
+        if (selected == 60 || selected == 90 || selected == 120) return selected;
+        String raw = usesVendorPolicy(c)
+                ? Settings.Secure.getString(c.getContentResolver(), "miui_refresh_rate")
+                : Settings.System.getString(c.getContentResolver(), "peak_refresh_rate");
+        try {
+            int configured = Math.round(Float.parseFloat(raw));
+            if (configured == 60 || configured == 90 || configured == 120) return configured;
+        } catch (Exception ignored) {}
+        return activeHz(c);
     }
 
     private static boolean valid(String v) {
@@ -107,37 +131,48 @@ public final class DisplayRefreshController {
         return e.commit();
     }
 
-    /** Run on a worker thread. A persistent selection remains until Auto is selected. */
-    public static synchronized boolean apply(Context c, RootShell shell, int hz, boolean persistent) {
+    /**
+     * Run on a worker thread. One selected policy is shared by the dashboard,
+     * Scene/Mini HUD and Quick Settings tiles until the user chooses Auto.
+     */
+    public static synchronized boolean apply(Context c, RootShell shell, int hz) {
         if (!supported(c, hz) || shell == null || !shell.connect() || !"0".equals(shell.getUid())) return false;
         SharedPreferences p = prefs(c);
+
+        // Clean up a leftover temporary override from older builds before
+        // taking the new baseline. Never overwrite an existing manual baseline.
+        if (p.getBoolean("pending", false) && selectedHz(c) == 0) {
+            if (!restore(c, shell)) return false;
+        }
+
         String[] before = read(shell);
         boolean hadBackup = p.getBoolean("pending", false);
         if (before == null || !saveBackup(p, before)) return false;
-        boolean xiaomi = Build.MANUFACTURER != null
-                && Build.MANUFACTURER.toLowerCase(Locale.US).contains("xiaomi");
+
+        boolean vendorPolicy = usesVendorPolicy(c);
         String[] wanted = before.clone();
-        wanted[0] = hz + ".0";
-        wanted[1] = hz + ".0";
-        if (xiaomi) {
-            wanted[2] = String.valueOf(hz);
-            wanted[3] = "1";
-        }
-        // Leave unrelated vendor settings untouched on other manufacturers.
         StringBuilder cmd = new StringBuilder();
-        if (xiaomi) cmd.append(command(3, wanted[3])).append("; ").append(command(2, wanted[2])).append("; ");
-        cmd.append(command(0, wanted[0])).append("; ").append(command(1, wanted[1]));
+        if (vendorPolicy) {
+            // HyperOS uses this key as the VRR/render-rate ceiling. Do not also
+            // set AOSP min/peak bounds or force user_refresh_rate=1: both can
+            // fight the native policy and leave the visible selector at 120.
+            wanted[2] = String.valueOf(hz);
+            cmd.append(command(2, wanted[2]));
+        } else {
+            wanted[0] = hz + ".0";
+            wanted[1] = hz + ".0";
+            cmd.append(command(0, wanted[0])).append("; ").append(command(1, wanted[1]));
+        }
         shell.exec(cmd.toString(), 3000L);
+
         if (!same(wanted, read(shell))) {
-            if (writeSnapshot(shell, before) && !hadBackup) {
-                p.edit().clear().commit();
-            }
+            if (writeSnapshot(shell, before) && !hadBackup) p.edit().clear().commit();
             return false;
         }
-        if (persistent || p.getInt("qs_target", 0) != 0) {
-            return p.edit().putInt("qs_target", hz).commit();
-        }
-        return true;
+
+        // Manual choice is common state for all three UI entry points, even
+        // when it originated from the temporary Mini HUD service instance.
+        return p.edit().putInt("qs_target", hz).commit();
     }
 
     /** Restore the original values after the HUD ends, unless a tile owns them. */
@@ -147,13 +182,16 @@ public final class DisplayRefreshController {
     }
 
     public static synchronized boolean restoreAuto(Context c, RootShell shell) {
-        if (selectedHz(c) == 0) return true;
+        // Auto must also clean up abandoned pre-upgrade snapshots when no
+        // current selection marker exists.
         return restore(c, shell);
     }
 
     private static boolean restore(Context c, RootShell shell) {
         SharedPreferences p = prefs(c);
-        if (!p.getBoolean("pending", false)) return true;
+        if (!p.getBoolean("pending", false)) {
+            return p.edit().remove("qs_target").commit();
+        }
         if (shell == null || !shell.connect() || !"0".equals(shell.getUid())) return false;
         String[] current = read(shell);
         if (current == null) return false;
