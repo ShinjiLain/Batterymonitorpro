@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private RootControlCenter rootCenter;
     private ControlStudio controlStudio;
     private AppPowerController appPowerController;
+    private SpeedTestEngine speedTestEngine;
     private ExecutorService studioWorker;
     private ZramController zramController;
     private TelemetryCollector collector;
@@ -354,6 +355,11 @@ public class MainActivity extends Activity {
         rootCenter = new RootControlCenter(this, shell);
         controlStudio = new ControlStudio(this);
         appPowerController = new AppPowerController(shell);
+        speedTestEngine = new SpeedTestEngine(this, new SpeedTestEngine.Listener() {
+            @Override public void onUpdate(String jsonPayload) {
+                if (alive && pageLoaded) sendToJs("onSpeedTestUpdate", jsonPayload);
+            }
+        });
         studioWorker = Executors.newSingleThreadExecutor();
         zramController = new ZramController(shell);
         collector = new TelemetryCollector(shell);
@@ -676,6 +682,7 @@ public class MainActivity extends Activity {
         }
         if (benchmarkWorker != null) benchmarkWorker.shutdownNow();
         if (studioWorker != null) studioWorker.shutdownNow();
+        if (speedTestEngine != null) speedTestEngine.cancel();
         if (shell != null) {
             shell.disconnect();
         }
@@ -762,6 +769,14 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface public void startSpeedTest(final String profile, final String customBaseUrl) {
+            if (speedTestEngine != null) speedTestEngine.start(profile, customBaseUrl);
+        }
+
+        @JavascriptInterface public void cancelSpeedTest() {
+            if (speedTestEngine != null) speedTestEngine.cancel();
+        }
+
         @JavascriptInterface public void scanAppPower(final String filter) {
             runAppPowerTask("onAppPowerScan", new Runnable() {
                 @Override public void run() {

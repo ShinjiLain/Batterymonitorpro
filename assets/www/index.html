@@ -225,6 +225,7 @@ body{padding-bottom:176px}
 <link rel="stylesheet" href="action-studio.css">
 <link rel="stylesheet" href="charger-tester.css">
 <link rel="stylesheet" href="app-power.css">
+<link rel="stylesheet" href="speed-test.css">
 <script src="action-prefs.js"></script>
 </head>
 <body>
@@ -303,6 +304,7 @@ body{padding-bottom:176px}
       <button type="button" class="lab-launch" onclick="if(window.AndroidBridge)AndroidBridge.openPulseHud()">Pulse Mini HUD</button>
       <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis</button>
       <button type="button" class="chg-launch" data-open-charger-tester>Charger &amp; Cable Quality Tester · Non-root &amp; Root</button>
+      <button type="button" class="st-launch" data-open-speed-test>Speed Test · Download, Upload, Ping &amp; Bufferbloat</button>
       <button type="button" class="basic-root-button" onclick="onRootClick()">Aktifkan akses root</button>
     </div>
     <div id="homeHero" class="hm-hero">
@@ -318,6 +320,7 @@ body{padding-bottom:176px}
     <button type="button" class="catalog-launch" data-open-catalog>Katalog Monitor · 100 analisis</button>
     <button type="button" class="lab-launch" onclick="if(window.AndroidBridge)AndroidBridge.openPulseHud()">Pulse Mini HUD</button>
       <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis baru</button>
+      <button type="button" class="st-launch" data-open-speed-test>Speed Test · Download, Upload, Ping &amp; Bufferbloat</button>
     <div class="hm-nav">
       <button onclick="switchTab('live')"><b>Live</b><span>Grafik V, mA, W, °C</span></button>
       <button onclick="switchTab('power')"><b>Power lab</b><span>Charging, ETA, konsumsi</span></button>
@@ -2529,6 +2532,66 @@ window.scanRootTuning = function(){
     </div>
   </div>
 </section>
+<section id="speedTestPanel" class="speed-test" role="dialog" aria-modal="true" aria-labelledby="stTitle" hidden>
+  <div class="st-inner">
+    <header class="st-header">
+      <div><div class="st-kicker">NETWORK DIAGNOSTICS</div><h1 id="stTitle">Speed Test</h1></div>
+      <button type="button" class="st-btn" id="stClose">Tutup</button>
+    </header>
+    <div class="st-card st-stage">
+      <div class="st-gauge-wrap">
+        <svg class="st-gauge-svg" viewBox="0 0 200 112" aria-hidden="true">
+          <path class="st-gauge-track" d="M 20 100 A 80 80 0 0 1 180 100" />
+          <path id="stGaugeArc" class="st-gauge-arc" d="M 20 100 A 80 80 0 0 1 180 100" stroke-dasharray="251.33" stroke-dashoffset="251.33" />
+        </svg>
+        <div class="st-gauge-center">
+          <div id="stBigNum" class="st-big-num">0</div>
+          <div id="stBigUnit" class="st-big-unit">Mbps</div>
+        </div>
+      </div>
+      <div class="st-scale" aria-hidden="true"><span>0</span><span>10</span><span>50</span><span>250</span><span>1G</span></div>
+      <div class="st-prog-bg"><div id="stProgBar" class="st-prog-fill"></div></div>
+      <div id="stPhase" class="st-phase">Siap menguji kecepatan internet.</div>
+      <div class="st-meta-bar">
+        <span id="stNetPill" class="st-pill">Jaringan: —</span>
+        <span id="stServerPill" class="st-pill">speed.cloudflare.com</span>
+        <span id="stDataUsed" class="st-pill">Data: 0.0 MB</span>
+      </div>
+      <div class="st-profiles" role="group" aria-label="Profil uji kecepatan">
+        <button type="button" class="st-chip" data-st-profile="light" aria-pressed="false">Ringan (~15 MB)</button>
+        <button type="button" class="st-chip" data-st-profile="standard" aria-pressed="true">Standar (~45 MB)</button>
+        <button type="button" class="st-chip" data-st-profile="thorough" aria-pressed="false">Akurat (~120 MB)</button>
+      </div>
+      <div class="st-actions">
+        <button type="button" id="stStartBtn" class="st-btn primary">Mulai Speed Test</button>
+        <button type="button" id="stCopyCsv" class="st-btn">Salin CSV</button>
+        <button type="button" id="stClearHist" class="st-btn">Hapus</button>
+      </div>
+      <div id="stFeedback" class="st-feedback" role="status" aria-live="polite"></div>
+    </div>
+    <div class="st-metrics">
+      <div class="st-kpi dl"><span>Download</span><b id="stDlVal">—</b><small id="stDlLoaded">Beban ↓ —</small></div>
+      <div class="st-kpi ul"><span>Upload</span><b id="stUlVal">—</b><small id="stUlLoaded">Beban ↑ —</small></div>
+      <div class="st-kpi"><span>Latency</span><b id="stPingVal">—</b><small id="stJitterVal">Jitter —</small></div>
+      <div class="st-kpi"><span>Info</span><b id="stScaleNote" style="font-size:14px">SI Mbps</b><small>Median RTT</small></div>
+    </div>
+    <div class="st-card">
+      <div class="st-kicker">GRAFIK THROUGHPUT</div>
+      <canvas id="stChart" role="img" aria-label="Grafik kecepatan download dan upload"></canvas>
+      <div id="stCapBox"><p class="st-note">Terinspirasi dari pengalaman Fast.com (latensi beban / bufferbloat) dan Google Speed Test (kapabilitas streaming, panggilan video, &amp; gaming). Dijalankan secara native di luar WebView agar keamanan aplikasi tetap utuh.</p></div>
+    </div>
+    <div class="st-card">
+      <details class="st-details">
+        <summary>Endpoint server kustom (opsional)</summary>
+        <p class="st-note">Kosongkan untuk memakai Cloudflare Edge (<code>speed.cloudflare.com</code>). Server kustom wajib HTTPS publik dan menyediakan rute <code>/__down?bytes=...</code> serta <code>/__up</code>.</p>
+        <input id="stCustomUrl" class="st-custom-inp" type="url" maxlength="200" placeholder="https://speed.example.com">
+      </details>
+    </div>
+    <div class="st-card">
+      <div id="stHistory"></div>
+    </div>
+  </div>
+</section>
 <script src="dashboard-metrics.js"></script>
 <script src="dashboard-insights.js"></script>
 <script src="battery-lab-metrics.js"></script>
@@ -2541,5 +2604,7 @@ window.scanRootTuning = function(){
 <script src="charger-tester-metrics.js"></script>
 <script src="charger-tester.js"></script>
 <script src="app-power.js"></script>
+<script src="speed-test-metrics.js"></script>
+<script src="speed-test.js"></script>
 </body>
 </html>

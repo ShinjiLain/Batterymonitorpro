@@ -1,3 +1,10 @@
+## Fitur 3.7.7 — Speed Test (Referensi Fast & Google)
+
+* **Speed Test native HTTPS (`SpeedTestEngine` + `SpeedTestPolicy`):** berjalan langsung di luar WebView sehingga isolasi dan keamanan WebView tetap utuh. Membutuhkan izin `INTERNET` dan `ACCESS_NETWORK_STATE` (dengan deteksi Wi-Fi/Seluler serta penanda kuota/metered).
+* **Metodologi Fast.com & Google Speed Test:** mengukur median **Ping (unloaded)** & **Jitter**, **Download** & **Upload** multi-stream paralel (dengan warm-up exclusion), **Loaded Latency / Bufferbloat (Grade A+–F)**, kode POP server (`cf-ray`), serta estimasi kesiapan 4K HDR, video call HD, gaming, dan dampak daya/suhu baterai selama pengujian.
+* **UI & kontrol data:** gauge semi-lingkaran non-linear (0–1 Gbps), grafik throughput real-time, 3 profil (`Ringan ~15 MB`, `Standar ~45 MB`, `Akurat ~120 MB`), opsi endpoint HTTPS kustom tervalidasi, riwayat 10 pengujian lokal, salin CSV, dan tombol peluncur di Mode Dasar maupun Home Root.
+* **Pengujian unit baru:** `tests/SpeedTestPolicyTest.java` dan `tests/speed-test.test.js` dijalankan di CI.
+
 ## Fitur 3.7.6 — Charger & Cable Quality Tester dan App Power Optimizer
 
 * **Charger & Cable Quality Tester (Non-Root & Root):** modal diagnostik di mode dasar maupun Power Lab untuk uji stabilitas pengisian 15/30/60 detik (W, V, mA), grafik real-time, rata-rata/puncak/min daya, stabilitas & σ, voltage sag (ΔV), ripple arus, grade S–D, riwayat perbandingan 10 uji lokal, dan salin CSV. Otomatis memakai node USB input saat root aktif dan API Android saat non-root.
