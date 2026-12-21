@@ -1643,8 +1643,8 @@ public class SceneOverlayService extends Service {
         if (shell == null) return -1;
         String setting = isXiaomiRefreshPolicy()
                 ? "secure miui_refresh_rate" : "system peak_refresh_rate";
-        String out = shell.exec("printf 'BH_CONFIG=%s\\n' \\"$(settings get "
-                + setting + " 2>/dev/null)\\"", 1200L);
+        String out = shell.exec("printf 'BH_CONFIG=%s\\n' \"$(settings get "
+                + setting + " 2>/dev/null)\"", 1200L);
         String value = extractAfterPrefix(out, "BH_CONFIG=");
         int rate = (int) Math.round(parseDouble(value));
         return (rate == 60 || rate == 90 || rate == 120) ? rate : -1;
@@ -1838,12 +1838,12 @@ public class SceneOverlayService extends Service {
                     // writes and do not force user_refresh_rate to the magic value 1.
                     String command = xiaomiPolicy
                             ? "settings put secure miui_refresh_rate " + target + "; "
-                                + "sleep 0.20; printf 'BH_RR=%s\\n' \\"$(settings get secure miui_refresh_rate 2>/dev/null)\\""
+                                + "sleep 0.20; printf 'BH_RR=%s\\n' \"$(settings get secure miui_refresh_rate 2>/dev/null)\""
                             : "settings put system peak_refresh_rate " + target + ".0; "
                                 + "settings put system min_refresh_rate " + target + ".0; "
                                 + "sleep 0.20; printf 'BH_RR=%s|%s\\n' "
-                                + "\\"$(settings get system peak_refresh_rate 2>/dev/null)\\" "
-                                + "\\"$(settings get system min_refresh_rate 2>/dev/null)\\"";
+                                + "\"$(settings get system peak_refresh_rate 2>/dev/null)\" "
+                                + "\"$(settings get system min_refresh_rate 2>/dev/null)\"";
                     String out = shell.exec(command, 2500L);
                     String values = extractAfterPrefix(out, "BH_RR=");
                     String[] pair = values.split("\\|", -1);
