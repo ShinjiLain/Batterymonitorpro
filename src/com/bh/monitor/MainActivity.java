@@ -1090,8 +1090,6 @@ public class MainActivity extends Activity {
                     // Vote from the Dashboard's own window as well as the service.
                     DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);
                     SceneOverlayController.setRefreshRate(MainActivity.this, hz);
-                    showToast(hz == 0 ? "Pilihan refresh otomatis dipulihkan."
-                            : "Pilihan refresh rate " + hz + " Hz diterapkan.");
                 }
             });
         }
