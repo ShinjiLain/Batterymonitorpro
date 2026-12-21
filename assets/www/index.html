@@ -223,6 +223,8 @@ body{padding-bottom:176px}
 <link rel="stylesheet" href="catalog.css">
 <link rel="stylesheet" href="root-studio.css">
 <link rel="stylesheet" href="action-studio.css">
+<link rel="stylesheet" href="charger-tester.css">
+<link rel="stylesheet" href="app-power.css">
 <script src="action-prefs.js"></script>
 </head>
 <body>
@@ -300,6 +302,7 @@ body{padding-bottom:176px}
       <button type="button" class="catalog-launch" data-open-catalog>Katalog Monitor · 100 analisis</button>
       <button type="button" class="lab-launch" onclick="if(window.AndroidBridge)AndroidBridge.openPulseHud()">Pulse Mini HUD</button>
       <button type="button" class="lab-launch" data-open-battery-lab>Battery Lab · 15 analisis</button>
+      <button type="button" class="chg-launch" data-open-charger-tester>Charger &amp; Cable Quality Tester · Non-root &amp; Root</button>
       <button type="button" class="basic-root-button" onclick="onRootClick()">Aktifkan akses root</button>
     </div>
     <div id="homeHero" class="hm-hero">
@@ -500,6 +503,7 @@ body{padding-bottom:176px}
       <div class="power-kpi"><span>USB input</span><b id="powerUsbW">-- W</b></div><div class="power-kpi"><span>Battery temperature</span><b id="powerTemp">-- °C</b></div>
     </div>
     <div class="power-actions"><button class="sbtn cyan" onclick="doRefreshSlow()">Refresh sensor detail</button><button class="sbtn" onclick="switchTab('system')">Open performance tools</button></div>
+    <button type="button" class="chg-launch" data-open-charger-tester>Charger &amp; Cable Quality Tester · Uji stabilitas W / V / mA</button>
     <div class="card c-cyan">
       <div class="card-h"><span>Dual-Cell Voltage Calibration</span><span id="dualCellBadge" class="pill">SCAN</span></div>
       <div class="card-b">
@@ -560,6 +564,21 @@ body{padding-bottom:176px}
           <button class="sbtn" onclick="analyzeDeepSleep()">Analisis delta</button>
         </div>
         <div id="deepSleepResult" style="font-size:11px;margin-top:8px;color:var(--mut)">Belum ada analisis.</div>
+      </div>
+    </div>
+    <div class="card c-green" id="appPowerCard">
+      <div class="card-h"><span>App Standby &amp; Background Optimizer</span><span id="appPowerBadge" class="pill">ROOT</span></div>
+      <div class="card-b">
+        <div class="ap-status">Kelola standby bucket, izin <code>RUN_IN_BACKGROUND</code>, dan force-stop aplikasi pihak ketiga. Perubahan divalidasi, dibaca ulang, dan disimpan cadangannya selama sesi ini.</div>
+        <div class="ap-tools">
+          <input id="appPowerFilter" class="inp" type="search" placeholder="Filter package (mis: social, game, video)...">
+          <button id="appPowerScanBtn" type="button" class="sbtn cyan">Scan</button>
+        </div>
+        <div class="ap-meta-row">
+          <button id="appPowerRestoreBtn" type="button" class="sbtn sel">Restore Sesi</button>
+          <span id="appPowerBackupInfo" class="pill">0 backup</span>
+        </div>
+        <div id="appPowerList" class="ap-status">Ketuk Scan untuk memeriksa aplikasi pihak ketiga &amp; status standby bucket.</div>
       </div>
     </div>
   </section>
@@ -2461,6 +2480,55 @@ window.scanRootTuning = function(){
     <div id="actionList"></div>
   </div>
 </section>
+<section id="chargerTestPanel" class="charger-tester" role="dialog" aria-modal="true" aria-labelledby="chgTitle" hidden>
+  <div class="chg-inner">
+    <header class="chg-header">
+      <div><div class="chg-kicker">POWER DIAGNOSTICS</div><h1 id="chgTitle">Charger &amp; Cable Quality Tester</h1></div>
+      <button type="button" class="chg-button" id="chgClose">Tutup</button>
+    </header>
+    <p class="chg-intro">Uji stabilitas daya (W), tegangan (V), dan arus (mA) charger atau kabel secara lokal. Bekerja tanpa root melalui API Android; memakai node USB input saat root aktif dan tersedia.</p>
+    <div class="chg-card">
+      <div class="chg-res-head">
+        <strong>Parameter Pengujian</strong>
+        <span id="chgSourceBadge" class="chg-badge">SIAP</span>
+      </div>
+      <div class="chg-grid">
+        <label class="chg-field">Label Kabel / Adapter
+          <input id="chgTestLabel" type="text" maxlength="48" placeholder="mis: Anker 65W + C-C">
+        </label>
+        <label class="chg-field">Durasi Pengujian
+          <select id="chgTestDur">
+            <option value="15">15 detik (Cepat)</option>
+            <option value="30" selected>30 detik (Standar)</option>
+            <option value="60">60 detik (Stabil)</option>
+          </select>
+        </label>
+      </div>
+      <div class="chg-live-row">
+        <div class="chg-kpi"><span>Daya saat ini</span><b id="chgLiveW">—</b></div>
+        <div class="chg-kpi"><span>Tegangan</span><b id="chgLiveV">—</b></div>
+        <div class="chg-kpi"><span>Arus</span><b id="chgLiveMa">—</b></div>
+      </div>
+      <div class="chg-actions">
+        <button id="chgTestBtn" type="button" class="chg-button primary">Mulai Uji Charger</button>
+        <button id="chgCopyCsv" type="button" class="chg-button">Salin CSV</button>
+        <button id="chgClearHist" type="button" class="chg-button danger">Hapus Riwayat</button>
+      </div>
+      <div id="chgTestProgWrap" class="chg-prog" hidden>
+        <div class="chg-prog-lbl"><span id="chgTestProgLbl">Mengukur sampel...</span><span id="chgTestProgPct">0%</span></div>
+        <div class="chg-prog-bg"><div id="chgTestProgBar" class="chg-prog-fill"></div></div>
+      </div>
+      <canvas id="chgTestChart" role="img" aria-label="Grafik daya dan tegangan pengujian charger"></canvas>
+      <div id="chgTestFeedback" class="chg-feedback" role="status" aria-live="polite"></div>
+    </div>
+    <div class="chg-card">
+      <div id="chgTestResult" class="chg-note" style="margin:0">Colokkan charger lalu ketuk Mulai Uji Charger untuk menilai stabilitas daya, sag tegangan (ΔV), ripple arus, dan grade kabel (S–D).</div>
+    </div>
+    <div class="chg-card">
+      <div id="chgTestHistory"></div>
+    </div>
+  </div>
+</section>
 <script src="dashboard-metrics.js"></script>
 <script src="dashboard-insights.js"></script>
 <script src="battery-lab-metrics.js"></script>
@@ -2470,5 +2538,8 @@ window.scanRootTuning = function(){
 <script src="catalog-ui.js"></script>
 <script src="root-studio.js"></script>
 <script src="action-studio.js"></script>
+<script src="charger-tester-metrics.js"></script>
+<script src="charger-tester.js"></script>
+<script src="app-power.js"></script>
 </body>
 </html>

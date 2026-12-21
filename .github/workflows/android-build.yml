@@ -55,6 +55,9 @@ jobs:
           node tests/root-studio.test.js
           node tests/refresh-selector.test.js
           node tests/action-prefs.test.js
+          node tests/charger-tester.test.js
+          javac -d /tmp/bmp-policy-tests src/com/bh/monitor/AppPowerPolicy.java tests/AppPowerPolicyTest.java
+          java -cp /tmp/bmp-policy-tests com.bh.monitor.AppPowerPolicyTest
           javac -d /tmp/bmp-policy-tests src/com/bh/monitor/CpuTickDelta.java src/com/bh/monitor/PulseMetrics.java tests/PulseMetricsTest.java
           java -cp /tmp/bmp-policy-tests com.bh.monitor.PulseMetricsTest
           javac -d /tmp/bmp-policy-tests src/com/bh/monitor/PulseHudMode.java tests/PulseHudModeTest.java

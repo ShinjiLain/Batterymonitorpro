@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private RootTuningController tuning;
     private RootControlCenter rootCenter;
     private ControlStudio controlStudio;
+    private AppPowerController appPowerController;
     private ExecutorService studioWorker;
     private ZramController zramController;
     private TelemetryCollector collector;
@@ -352,6 +353,7 @@ public class MainActivity extends Activity {
         tuning = new RootTuningController(shell);
         rootCenter = new RootControlCenter(this, shell);
         controlStudio = new ControlStudio(this);
+        appPowerController = new AppPowerController(shell);
         studioWorker = Executors.newSingleThreadExecutor();
         zramController = new ZramController(shell);
         collector = new TelemetryCollector(shell);
@@ -743,7 +745,63 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void runAppPowerTask(final String eventName, final Runnable task) {
+        if (studioWorker == null || studioWorker.isShutdown()) return;
+        studioWorker.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    task.run();
+                } catch (RuntimeException error) {
+                    JSONObject fail = new JSONObject();
+                    try { fail.put("ok", false); fail.put("error", "Operasi App Power gagal."); }
+                    catch (JSONException ignored) {}
+                    sendToJs(eventName, fail.toString());
+                }
+            }
+        });
+    }
+
     public class Bridge {
+        @JavascriptInterface public void scanAppPower(final String filter) {
+            runAppPowerTask("onAppPowerScan", new Runnable() {
+                @Override public void run() {
+                    sendToJs("onAppPowerScan", appPowerController.scan(filter));
+                }
+            });
+        }
+
+        @JavascriptInterface public void setAppStandbyBucket(final String pkg, final String bucket) {
+            runAppPowerTask("onAppPowerAction", new Runnable() {
+                @Override public void run() {
+                    sendToJs("onAppPowerAction", appPowerController.setStandbyBucket(pkg, bucket));
+                }
+            });
+        }
+
+        @JavascriptInterface public void setAppRunInBackground(final String pkg, final boolean allow) {
+            runAppPowerTask("onAppPowerAction", new Runnable() {
+                @Override public void run() {
+                    sendToJs("onAppPowerAction", appPowerController.setRunInBackground(pkg, allow));
+                }
+            });
+        }
+
+        @JavascriptInterface public void forceStopApp(final String pkg) {
+            runAppPowerTask("onAppPowerAction", new Runnable() {
+                @Override public void run() {
+                    sendToJs("onAppPowerAction", appPowerController.forceStop(pkg));
+                }
+            });
+        }
+
+        @JavascriptInterface public void restoreAppPower() {
+            runAppPowerTask("onAppPowerAction", new Runnable() {
+                @Override public void run() {
+                    sendToJs("onAppPowerAction", appPowerController.restoreAll());
+                }
+            });
+        }
+
         @JavascriptInterface public void controlStudio(boolean root, String action, String id, String value) {
             if ("scan".equals(action) || "apply".equals(action) || "restore".equals(action)) {
                 runControlStudio(root, action, id, value);

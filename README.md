@@ -1,3 +1,9 @@
+## Fitur 3.7.6 — Charger & Cable Quality Tester dan App Power Optimizer
+
+* **Charger & Cable Quality Tester (Non-Root & Root):** modal diagnostik di mode dasar maupun Power Lab untuk uji stabilitas pengisian 15/30/60 detik (W, V, mA), grafik real-time, rata-rata/puncak/min daya, stabilitas & σ, voltage sag (ΔV), ripple arus, grade S–D, riwayat perbandingan 10 uji lokal, dan salin CSV. Otomatis memakai node USB input saat root aktif dan API Android saat non-root.
+* **App Standby & Background Optimizer (Root):** kartu baru di tab System untuk memindai aplikasi pihak ketiga (dengan filter dan batas 40 hasil per scan), mengubah standby bucket (`active` hingga `restricted`), mengatur `RUN_IN_BACKGROUND`, force-stop, serta memulihkan perubahan sesi dengan validasi `AppPowerPolicy` dan verifikasi read-back.
+* **Pengujian & modularisasi:** logika murni dipisah ke `charger-tester-metrics.js` dan `AppPowerPolicy.java` dengan pengujian unit baru (`tests/charger-tester.test.js` dan `tests/AppPowerPolicyTest.java`) di CI.
+
 ## Fitur 3.7.5 — Perbaikan pemilih refresh rate
 
 * Dashboard, Control Studio, tile Xiaomi dan Scene HUD memakai jalur permintaan yang sama. Pulse HUD kini memiliki pilihan Hz dan Auto.

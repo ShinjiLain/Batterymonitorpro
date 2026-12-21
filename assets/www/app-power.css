@@ -1,0 +1,15 @@
+.ap-tools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.ap-tools .inp{flex:1;min-width:160px}
+.ap-meta-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.ap-status{font-size:11px;color:var(--mut,#9aacc0);margin-bottom:8px;line-height:1.45}
+.ap-status.warn{color:#facc15}
+.ap-item{border:1px solid var(--line,#263447);border-radius:12px;padding:10px;margin-bottom:8px;background:#0a111a}
+.ap-item-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ap-pkg{font:700 11px var(--mono,monospace);color:var(--txt,#eef5ff);overflow-wrap:anywhere}
+.ap-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ap-chip{min-height:30px;padding:4px 8px;border-radius:8px;border:1px solid #2b3e53;background:#0e1722;color:#9aacc0;font-family:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.ap-chip.active{border-color:#22c55e;background:#0f2a1d;color:#4ade80}
+.ap-chip:focus-visible{outline:2px solid #55d7f2;outline-offset:2px}
+.ap-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ap-acts .sbtn{min-height:34px;padding:5px 10px;font-size:10.5px}
+.ap-bg-note{font-size:10px;color:#8fa3b8;margin-top:5px}
