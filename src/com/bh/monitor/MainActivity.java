@@ -195,6 +195,21 @@ public class MainActivity extends Activity {
                 if (isTrustedDashboardUrl(Uri.parse(url))) {
                     pageLoaded = true;
                     pushStatus();
+                    String identity = ((Build.MANUFACTURER == null ? "" : Build.MANUFACTURER)
+                            + " " + (Build.BRAND == null ? "" : Build.BRAND))
+                            .toLowerCase(java.util.Locale.US);
+                    boolean xiaomi = identity.contains("xiaomi") || identity.contains("redmi")
+                            || identity.contains("poco");
+                    String configured = xiaomi
+                            ? Settings.Secure.getString(getContentResolver(), "miui_refresh_rate")
+                            : Settings.System.getString(getContentResolver(), "peak_refresh_rate");
+                    int refreshHz = 120;
+                    try {
+                        int parsed = Math.round(Float.parseFloat(configured));
+                        if (parsed == 60 || parsed == 90 || parsed == 120) refreshHz = parsed;
+                    } catch (Exception ignored) {}
+                    webView.evaluateJavascript("if(window.onRefreshRateState) window.onRefreshRateState("
+                            + refreshHz + ");", null);
                 }
             }
 
