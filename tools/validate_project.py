@@ -130,18 +130,21 @@ for required in (
     if required not in hud_service:
         fail(f"HUD safety regression check is missing: {required}")
 
+main_refresh_ui = (ROOT / "src/com/bh/monitor/MainActivity.java").read_text(encoding="utf-8")
+if "window.onRefreshRateState" not in main_refresh_ui:
+    fail("Dashboard must initialize its refresh-rate selector from the saved system policy")
+
 for required in (
     "private boolean requestPreferredRefreshRate(int hz)",
     "params.preferredRefreshRate = (float) hz;",
     "\"low_power\"",
-    "int activeDisplayHz = getCurrentDisplayRefreshRate();",
     "int actualHz = getCurrentDisplayRefreshRate();",
     "Layar berhasil berpindah ke ",
     "settingsVerified",
     '"settings put secure miui_refresh_rate " + target',
     "private int readConfiguredRefreshRate()",
     "int configuredHz = readConfiguredRefreshRate();",
-    "not Display.Mode",
+    "Display.Mode (which can stay at 120Hz",
 
     "private String restoreSecureRefreshSettingCommand",
     "secure_backup",
