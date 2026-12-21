@@ -130,6 +130,8 @@ for required in (
     "params.preferredRefreshRate = (float) hz;",
     "int activeDisplayHz = getCurrentDisplayRefreshRate();",
     "DisplayRefreshController.activeHz(SceneOverlayService.this)",
+    "DisplayRefreshController.selectedHz(SceneOverlayService.this)",
+    "DisplayRefreshController.usesVendorPolicy(this)",
     "RefreshRateTiles.ACTION_TILE_APPLIED",
 ):
     if required not in hud_service:
@@ -148,6 +150,25 @@ for required in (
         fail(f"Refresh rate restore or verification is missing: {required}")
 if "if (verified) currentRefreshHz = target;" in hud_service:
     fail("Refresh-rate UI must not claim the requested target without active-mode verification")
+
+# Refresh selection must remain consistent across the dashboard, HUD and tiles.
+for required in (
+    "public static int selectionHz(Context c)",
+    "return p.edit().putInt(\"qs_target\", hz).commit();",
+    "wanted[2] = String.valueOf(hz);",
+    "if (selectedHz(c) == 0) return false;",
+):
+    if required not in refresh_source:
+        fail(f"Shared refresh selection behavior is missing: {required}")
+vendor_apply = refresh_source.split("if (vendorPolicy) {", 1)[1].split("} else {", 1)[0]
+if "wanted[0]" in vendor_apply or "wanted[1]" in vendor_apply or "wanted[3]" in vendor_apply:
+    fail("HyperOS refresh path must not write conflicting AOSP bounds or user_refresh_rate")
+if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_service:
+    fail("Mini HUD refresh selection must follow the shared saved target")
+if "window.onRefreshRateState" not in dashboard:
+    fail("Dashboard refresh controls must restore their selected state after loading")
+if "DisplayRefreshController.apply(app, shell, choice)" not in (ROOT / "src/com/bh/monitor/RefreshRateTiles.java").read_text(encoding="utf-8"):
+    fail("Quick Settings refresh tiles must use the shared refresh controller")
 
 for component in application:
     if component.tag not in {"activity", "service", "receiver", "provider", "instrumentation"}:
