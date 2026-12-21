@@ -138,13 +138,20 @@ for required in (
     "int actualHz = getCurrentDisplayRefreshRate();",
     "Layar berhasil berpindah ke ",
     "settingsVerified",
-    "settings put secure user_refresh_rate 1;",
     '"settings put secure miui_refresh_rate " + target',
+    "private int readConfiguredRefreshRate()",
+    "int configuredHz = readConfiguredRefreshRate();",
+    "not Display.Mode",
+
     "private String restoreSecureRefreshSettingCommand",
     "secure_backup",
 ):
     if required not in hud_service:
         fail(f"Refresh-rate active-mode verification is incomplete: {required}")
+if "settings put secure user_refresh_rate 1;" in hud_service:
+    fail("HyperOS refresh selection must not force user_refresh_rate=1")
+if "settings put system min_refresh_rate " in hud_service.split("private void applyRefreshRate", 1)[1].split("private void applyTouchSampling500", 1)[0] and "isXiaomiRefreshPolicy()" not in hud_service:
+    fail("Refresh-rate system bounds must be guarded by the non-Xiaomi path")
 if "if (verified) currentRefreshHz = target;" in hud_service:
     fail("Refresh-rate UI must not claim the requested target without active-mode verification")
 
