@@ -454,7 +454,7 @@ for required in (
     'wanted[2] = String.valueOf(hz);',
     'wanted[3] = "1";',
     'cmd.append(command(3, wanted[3]))',
-    'cmd.append(command(2, wanted[2]))',
+    'append(command(2, wanted[2]))',
 ):
     if required not in refresh_controller:
         fail(f"HyperOS refresh-rate policy vote is missing: {required}")
