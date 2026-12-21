@@ -77,6 +77,7 @@ public class SceneOverlayService extends Service {
     private long lastSurfaceFlingerFpsMs = 0L;
     private long[] prevCpuIdle = null;
     private int currentRefreshHz = 120;
+    private long lastRefreshPolicyReadMs = 0L;
 
     private boolean touch500Enabled = false;
     private volatile boolean touchModifiedByApp = false;
@@ -184,14 +185,12 @@ public class SceneOverlayService extends Service {
                                     @Override public void run() {
                                         if (destroyed) return;
                                         ensureVisualWidgets();
-                                        // Prefer Android's active display mode over the vendor sysfs hint.
-                                        // Some MIUI/HyperOS kernels keep dynamic_fps at 60 while the
-                                        // framework has already switched to 90/120 Hz.
-                                        int activeDisplayHz = getCurrentDisplayRefreshRate();
-                                        if (activeDisplayHz == 60 || activeDisplayHz == 90 || activeDisplayHz == 120) {
-                                            currentRefreshHz = activeDisplayHz;
-                                        } else if (sample.hz == 60 || sample.hz == 90 || sample.hz == 120) {
-                                            currentRefreshHz = sample.hz;
+                                        // Highlight the selected refresh policy, not
+                                        // Display.Mode (which can stay at 120Hz when a
+                                        // vendor VRR range is capped at 60/90Hz).
+                                        int configuredHz = readConfiguredRefreshRate();
+                                        if (configuredHz == 60 || configuredHz == 90 || configuredHz == 120) {
+                                            currentRefreshHz = configuredHz;
                                         }
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
                                         pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
@@ -1625,6 +1624,32 @@ public class SceneOverlayService extends Service {
         return new HudSample(sb, realFps, fpsNum, realHz, cpu.avgPct, gpu.busyPct, cpuFreqMhz, gpu.freqMhz, ram.usedPct, bat.voltageV, showMa, pwrMag, dCpu, dGpu, dW, bat.tempC, bat.socPct);
     }
 
+    private boolean isXiaomiRefreshPolicy() {
+        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
+        String brand = Build.BRAND == null ? "" : Build.BRAND;
+        String identity = (manufacturer + " " + brand).toLowerCase(Locale.US);
+        return identity.contains("xiaomi") || identity.contains("redmi") || identity.contains("poco");
+    }
+
+    /**
+     * Xiaomi's Display.Mode is the physical timing mode. HyperOS can keep
+     * reporting 120Hz there while its render-rate policy is capped at 60/90Hz.
+     * Use the vendor policy setting for the selector state.
+     */
+    private int readConfiguredRefreshRate() {
+        long now = System.currentTimeMillis();
+        if (now - lastRefreshPolicyReadMs < 1200L) return currentRefreshHz;
+        lastRefreshPolicyReadMs = now;
+        if (shell == null) return -1;
+        String setting = isXiaomiRefreshPolicy()
+                ? "secure miui_refresh_rate" : "system peak_refresh_rate";
+        String out = shell.exec("printf 'BH_CONFIG=%s\\\\n' \\"$(settings get "
+                + setting + " 2>/dev/null)\\"", 1200L);
+        String value = extractAfterPrefix(out, "BH_CONFIG=");
+        int rate = (int) Math.round(parseDouble(value));
+        return (rate == 60 || rate == 90 || rate == 120) ? rate : -1;
+    }
+
     private boolean isDisplayRefreshRateSupported(int hz) {
         android.hardware.display.DisplayManager manager =
                 (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
@@ -1637,10 +1662,9 @@ public class SceneOverlayService extends Service {
                 if (Math.round(mode.getRefreshRate()) == hz) return true;
             }
         }
-        // Xiaomi's display policy may expose vendor-selectable rates that are
-        // not listed as standalone framework Display.Mode entries.
-        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
-        return manufacturer.toLowerCase(Locale.US).contains("xiaomi");
+        // Some Xiaomi firmwares expose 90Hz as a vendor-selected rate without
+        // advertising a separate Android Display.Mode.
+        return isXiaomiRefreshPolicy();
     }
 
     private int getCurrentDisplayRefreshRate() {
@@ -1801,32 +1825,33 @@ public class SceneOverlayService extends Service {
                         uiToast("Setelan refresh rate awal tidak dapat dicadangkan; perubahan dibatalkan.");
                         return;
                     }
-                    if (overlayAttached) {
+                    final boolean xiaomiPolicy = isXiaomiRefreshPolicy();
+                    if (overlayAttached && !xiaomiPolicy) {
                         handler.post(new Runnable() {
                             @Override public void run() {
                                 if (!destroyed) requestPreferredRefreshRate(target);
                             }
                         });
                     }
-                    String out = shell.exec(
-                            "settings put secure user_refresh_rate 1; "
-                                    + "settings put secure miui_refresh_rate " + target + "; "
-                                    + "settings put system peak_refresh_rate " + target + ".0; "
-                                    + "settings put system min_refresh_rate " + target + ".0; "
-                                    + "sleep 0.15; "
-                                    + "printf 'BH_RR=%s|%s|%s|%s\\n' "
-                                    + "\"$(settings get secure user_refresh_rate 2>/dev/null)\" "
-                                    + "\"$(settings get secure miui_refresh_rate 2>/dev/null)\" "
-                                    + "\"$(settings get system peak_refresh_rate 2>/dev/null)\" "
-                                    + "\"$(settings get system min_refresh_rate 2>/dev/null)\"",
-                            2500L);
+                    // On Xiaomi/HyperOS, secure.miui_refresh_rate changes the
+                    // allowed render-rate range. Avoid conflicting AOSP min/peak
+                    // writes and do not force user_refresh_rate to the magic value 1.
+                    String command = xiaomiPolicy
+                            ? "settings put secure miui_refresh_rate " + target + "; "
+                                + "sleep 0.20; printf 'BH_RR=%s\\\\n' \\"$(settings get secure miui_refresh_rate 2>/dev/null)\\""
+                            : "settings put system peak_refresh_rate " + target + ".0; "
+                                + "settings put system min_refresh_rate " + target + ".0; "
+                                + "sleep 0.20; printf 'BH_RR=%s|%s\\\\n' "
+                                + "\\"$(settings get system peak_refresh_rate 2>/dev/null)\\" "
+                                + "\\"$(settings get system min_refresh_rate 2>/dev/null)\\"";
+                    String out = shell.exec(command, 2500L);
                     String values = extractAfterPrefix(out, "BH_RR=");
-                    String[] pair = values.split("\\|", -1);
-                    final boolean settingsVerified = pair.length == 4
-                            && "1".equals(pair[0].trim())
-                            && Math.abs(parseDouble(pair[1]) - target) < 0.5d
-                            && Math.abs(parseDouble(pair[2]) - target) < 0.5d
-                            && Math.abs(parseDouble(pair[3]) - target) < 0.5d;
+                    String[] pair = values.split("\\\\|", -1);
+                    final boolean settingsVerified = xiaomiPolicy
+                            ? Math.abs(parseDouble(values) - target) < 0.5d
+                            : pair.length == 2
+                                && Math.abs(parseDouble(pair[0]) - target) < 0.5d
+                                && Math.abs(parseDouble(pair[1]) - target) < 0.5d;
                     handler.post(new Runnable() {
                         @Override public void run() {
                             if (destroyed) return;
@@ -1841,7 +1866,12 @@ public class SceneOverlayService extends Service {
                                     }
                                     updateControlsUi();
                                     final String status;
-                                    if (actualHz == target) {
+                                    if (xiaomiPolicy && settingsVerified) {
+                                        currentRefreshHz = target;
+                                        status = "Kebijakan refresh HyperOS berhasil diatur ke " + target
+                                                + " Hz. Mode fisik Display masih melaporkan " + actualHz
+                                                + " Hz; indikator ini tidak selalu sama dengan render rate VRR.";
+                                    } else if (actualHz == target) {
                                         status = "Layar berhasil berpindah ke " + target + " Hz.";
                                     } else if (isBatterySaverEnabled()) {
                                         status = "Target " + target + " Hz tersimpan, tetapi Battery Saver membatasi layar ke "
