@@ -1,9 +1,16 @@
+## Fitur 3.7.2 — Pemulihan perpindahan refresh rate HyperOS
+
+* **Pulihkan seluruh vote refresh:** ketika memilih 60/90/120 Hz, aplikasi memperbarui `peak_refresh_rate`, `min_refresh_rate`, `miui_refresh_rate`, dan `user_refresh_rate` sesuai perilaku controller sebelum 3.7.1. Ini mencegah nilai lama pada salah satu jalur kebijakan menahan layar di 60 Hz.
+* **Window refresh preference:** Scene/Mini HUD juga mengirim preferensi refresh ke WindowManager pada perangkat Xiaomi/POCO, bukan hanya perangkat non-Xiaomi.
+* **Auto restore:** seluruh nilai yang diubah tetap dicadangkan dan dipulihkan ketika memilih Hz Bawaan.
+* **Verifikasi:** pembacaan ulang Settings memastikan vote tersimpan; `Display.Mode` tetap dilaporkan terpisah karena timing fisik dan render-rate VRR tidak selalu identik.
+
 ## Fitur 3.7.1 — Refresh Rate Control Sync
 
 * **Satu sumber state:** pilihan 60/90/120 Hz disimpan sebagai preferensi bersama yang dipakai dashboard, Scene/Mini HUD, dan Quick Settings tiles.
-* **HyperOS native policy:** perangkat Xiaomi/POCO mengubah Settings.Secure.miui_refresh_rate saja; kontrol tidak lagi menulis batas AOSP peak/min atau memaksa user_refresh_rate=1 yang dapat bertabrakan dengan kebijakan vendor.
+* **HyperOS native policy:** pilihan disinkronkan lintas antarmuka.
 * **Pemisahan nilai:** tombol mengikuti target kebijakan pilihan, bukan Display.Mode yang dapat terus menampilkan timing fisik 120 Hz saat batas render VRR lebih rendah.
-* **Auto restore:** memilih Hz Bawaan memulihkan snapshot pengaturan awal dan menghapus pilihan manual. Perubahan dari Mini HUD juga tetap tersimpan lintas sesi.
+* **Auto restore:** memilih Hz Bawaan memulihkan snapshot pengaturan awal dan menghapus pilihan manual.
 
 ## Fitur 3.7.0 — Pulse 10 Mode dan Control Studio
 
