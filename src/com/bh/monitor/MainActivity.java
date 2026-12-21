@@ -209,6 +209,11 @@ public class MainActivity extends Activity {
                     pendingTelemetry.set(null);
                     telemetryInFlight.set(false);
                     pushStatus();
+                    int refreshHz = DisplayRefreshController.selectionHz(MainActivity.this);
+                    if (refreshHz == 60 || refreshHz == 90 || refreshHz == 120) {
+                        webView.evaluateJavascript("if(window.onRefreshRateState) window.onRefreshRateState("
+                                + refreshHz + ");", null);
+                    }
                 }
             }
 
@@ -635,12 +640,18 @@ public class MainActivity extends Activity {
                     else {
                         int hz = Integer.parseInt(value);
                         boolean ok = hz == 0 ? DisplayRefreshController.restoreAuto(MainActivity.this, shell)
-                                : DisplayRefreshController.apply(MainActivity.this, shell, hz, true);
+                                : DisplayRefreshController.apply(MainActivity.this, shell, hz);
                         result = new JSONObject();
                         result.put("ok", ok);
-                        result.put("message", ok ? "Target layar tersimpan. Hz aktif "
-                                + DisplayRefreshController.activeHz(MainActivity.this) + " Hz."
-                                : "Target layar gagal diterapkan atau tidak didukung.");
+                        int physicalHz = DisplayRefreshController.activeHz(MainActivity.this);
+                        result.put("message", !ok ? "Target layar gagal diterapkan atau tidak didukung."
+                                : hz == 0 ? "Kebijakan refresh bawaan dipulihkan. Mode fisik Android "
+                                    + physicalHz + " Hz."
+                                : DisplayRefreshController.usesVendorPolicy(MainActivity.this)
+                                    ? "Pilihan HyperOS disetel ke " + hz + " Hz. Mode fisik Android "
+                                        + physicalHz + " Hz; angka fisik bukan batas render VRR."
+                                    : "Target layar disetel ke " + hz + " Hz. Mode fisik Android "
+                                        + physicalHz + " Hz.");
                     }
                 } catch (Exception error) {
                     result = new JSONObject();

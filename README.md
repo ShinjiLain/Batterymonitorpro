@@ -1,3 +1,10 @@
+## Fitur 3.7.1 — Refresh Rate Control Sync
+
+* **Satu sumber state:** pilihan 60/90/120 Hz disimpan sebagai preferensi bersama yang dipakai dashboard, Scene/Mini HUD, dan Quick Settings tiles.
+* **HyperOS native policy:** perangkat Xiaomi/POCO mengubah Settings.Secure.miui_refresh_rate saja; kontrol tidak lagi menulis batas AOSP peak/min atau memaksa user_refresh_rate=1 yang dapat bertabrakan dengan kebijakan vendor.
+* **Pemisahan nilai:** tombol mengikuti target kebijakan pilihan, bukan Display.Mode yang dapat terus menampilkan timing fisik 120 Hz saat batas render VRR lebih rendah.
+* **Auto restore:** memilih Hz Bawaan memulihkan snapshot pengaturan awal dan menghapus pilihan manual. Perubahan dari Mini HUD juga tetap tersimpan lintas sesi.
+
 ## Fitur 3.7.0 — Pulse 10 Mode dan Control Studio
 
 Pulse menyediakan sepuluh tampilan dengan navigasi ketuk atau tekan lama. Control Studio menggabungkan 50 kontrol non-root dan 50 kontrol root dengan katalog 50 analisis untuk masing-masing kelompok. Ketersediaan kontrol mengikuti perangkat. Lihat [panduan Control Studio](docs/control-studio.md).

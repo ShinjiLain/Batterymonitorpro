@@ -194,14 +194,19 @@ public class SceneOverlayService extends Service {
                                     @Override public void run() {
                                         if (destroyed) return;
                                         ensureVisualWidgets();
-                                        // Prefer Android's active display mode over the vendor sysfs hint.
-                                        // Some MIUI/HyperOS kernels keep dynamic_fps at 60 while the
-                                        // framework has already switched to 90/120 Hz.
-                                        int activeDisplayHz = getCurrentDisplayRefreshRate();
-                                        if (activeDisplayHz == 60 || activeDisplayHz == 90 || activeDisplayHz == 120) {
-                                            currentRefreshHz = activeDisplayHz;
-                                        } else if (sample.hz == 60 || sample.hz == 90 || sample.hz == 120) {
-                                            currentRefreshHz = sample.hz;
+                                        // A manual choice is the selector state across the app.
+                                        // Display.Mode is only the physical timing mode and can
+                                        // remain at 120 Hz while HyperOS caps the render-rate policy.
+                                        int selectedHz = DisplayRefreshController.selectedHz(SceneOverlayService.this);
+                                        if (selectedHz == 60 || selectedHz == 90 || selectedHz == 120) {
+                                            currentRefreshHz = selectedHz;
+                                        } else {
+                                            int activeDisplayHz = getCurrentDisplayRefreshRate();
+                                            if (activeDisplayHz == 60 || activeDisplayHz == 90 || activeDisplayHz == 120) {
+                                                currentRefreshHz = activeDisplayHz;
+                                            } else if (sample.hz == 60 || sample.hz == 90 || sample.hz == 120) {
+                                                currentRefreshHz = sample.hz;
+                                            }
                                         }
                                         recordHist(sample.cpuPct, sample.gpuPct, sample.powerWMag);
                                         pushRecSample(sample, sample.tempC, sample.socPct, lastPkg);
@@ -366,8 +371,10 @@ public class SceneOverlayService extends Service {
         supports60Hz = isDisplayRefreshRateSupported(60);
         supports90Hz = isDisplayRefreshRateSupported(90);
         supports120Hz = isDisplayRefreshRateSupported(120);
+        int selectedHz = DisplayRefreshController.selectedHz(this);
         int actualHz = getCurrentDisplayRefreshRate();
-        if (actualHz > 0) currentRefreshHz = actualHz;
+        if (selectedHz == 60 || selectedHz == 90 || selectedHz == 120) currentRefreshHz = selectedHz;
+        else if (actualHz > 0) currentRefreshHz = actualHz;
         if (tvTitle != null) tvTitle.setText("SCENE v1.4");
         if (tvHud != null) tvHud.setText("Memuat telemetri v1.4.0...");
         bindHudControls(root);
@@ -1725,12 +1732,12 @@ public class SceneOverlayService extends Service {
             uiToast("Refresh rate " + target + " Hz tidak didukung layar.");
             return;
         }
-        final boolean persistent = !overlayAttached;
+        final boolean vendorPolicy = DisplayRefreshController.usesVendorPolicy(this);
         try {
             hudExecutor.execute(new Runnable() {
                 @Override public void run() {
                     if (destroyed || shell == null) return;
-                    if (!persistent) {
+                    if (overlayAttached && !vendorPolicy) {
                         handler.post(new Runnable() {
                             @Override public void run() {
                                 if (!destroyed) requestPreferredRefreshRate(target);
@@ -1738,17 +1745,31 @@ public class SceneOverlayService extends Service {
                         });
                     }
                     final boolean applied = DisplayRefreshController.apply(
-                            SceneOverlayService.this, shell, target, persistent);
+                            SceneOverlayService.this, shell, target);
                     handler.postDelayed(new Runnable() {
                         @Override public void run() {
-                            int actual = DisplayRefreshController.activeHz(SceneOverlayService.this);
-                            if (!destroyed) {
-                                currentRefreshHz = actual;
-                                updateControlsUi();
+                            int physicalHz = DisplayRefreshController.activeHz(SceneOverlayService.this);
+                            int selectedHz = DisplayRefreshController.selectedHz(SceneOverlayService.this);
+                            if (selectedHz == 60 || selectedHz == 90 || selectedHz == 120) {
+                                currentRefreshHz = selectedHz;
+                            } else if (physicalHz == 60 || physicalHz == 90 || physicalHz == 120) {
+                                currentRefreshHz = physicalHz;
                             }
-                            String status = !applied ? "Gagal mengatur refresh rate. Periksa akses root dan dukungan ROM."
-                                    : actual == target ? "Layar aktif pada " + actual + " Hz."
-                                    : "Target " + target + " Hz tersimpan. Layar aktif " + actual + " Hz; kebijakan sistem dapat membatasi.";
+                            if (!destroyed) updateControlsUi();
+
+                            final String status;
+                            if (!applied) {
+                                status = "Gagal mengubah refresh rate. Periksa akses root dan kebijakan ROM.";
+                            } else if (vendorPolicy) {
+                                status = "Pilihan refresh HyperOS disetel ke " + target
+                                        + " Hz. Mode fisik Android " + physicalHz
+                                        + " Hz; angka fisik tidak menunjukkan batas render VRR.";
+                            } else if (physicalHz == target) {
+                                status = "Layar aktif pada " + physicalHz + " Hz.";
+                            } else {
+                                status = "Target " + target + " Hz tersimpan. Mode fisik Android "
+                                        + physicalHz + " Hz; kebijakan sistem dapat membatasi perpindahan.";
+                            }
                             android.widget.Toast.makeText(getApplicationContext(), status,
                                     android.widget.Toast.LENGTH_LONG).show();
                         }
