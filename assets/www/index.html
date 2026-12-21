@@ -1009,11 +1009,18 @@ body{padding-bottom:176px}
     $("hudBtn").className = "abtn hud" + (st.hud ? " on" : "");
   };
 
-    window.setHz = function(hz){
-    if(hasBridge && window.AndroidBridge.setRefreshRate) window.AndroidBridge.setRefreshRate(hz);
-    else toast("Demo mode: target " + hz + "Hz");
+    window.onRefreshRateState = function(hz){
+    hz=Number(hz);
+    if(hz!==60&&hz!==90&&hz!==120)return;
     var buttons=document.querySelectorAll("#hzBar [data-hz]");
     for(var i=0;i<buttons.length;i++)buttons[i].classList.toggle("active",Number(buttons[i].getAttribute("data-hz"))===hz);
+  };
+  window.setHz = function(hz){
+    hz=Number(hz);
+    if(hz!==60&&hz!==90&&hz!==120)return;
+    if(hasBridge && window.AndroidBridge.setRefreshRate) window.AndroidBridge.setRefreshRate(hz);
+    else toast("Demo mode: target " + hz + "Hz");
+    window.onRefreshRateState(hz);
   };
   window.onHudState = function(running){
     var b = $("hudBtn"); if(b) b.className = "abtn hud" + (running ? " on" : "");
