@@ -137,6 +137,10 @@ for required in (
         fail(f"HUD regression check is missing: {required}")
 
 refresh_source = (ROOT / "src/com/bh/monitor/DisplayRefreshController.java").read_text(encoding="utf-8")
+if "requestWindowRefreshRate(android.app.Activity activity, int hz)" not in refresh_source:
+    fail("Dashboard refresh preference must be requested through its Activity window")
+if "preferredRefreshRate = hz == 0 ? 0f : (float) hz;" not in refresh_source:
+    fail("Dashboard Activity window must release or request its preferred refresh rate")
 for required in (
     'putBoolean("secure_backup", true)',
     '"miui_refresh_rate"',
@@ -169,6 +173,12 @@ if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_se
 main_activity_refresh = (ROOT / "src/com/bh/monitor/MainActivity.java").read_text(encoding="utf-8")
 if "DisplayRefreshController.selectionHz(MainActivity.this)" not in main_activity_refresh:
     fail("Dashboard must initialize refresh selector from the selected policy")
+if "DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);" not in main_activity_refresh:
+    fail("Dashboard selection must request refresh through the Activity window")
+if "DisplayRefreshController.selectedHz(this)" not in main_activity_refresh:
+    fail("Activity window refresh preference must resync after resume")
+if "mode fisik Android masih" in hud_service or "Target " + '" + target' in hud_service and "tersimpan, tetapi" in hud_service:
+    fail("Refresh confirmation must not present stale physical-mode warning text")
 refresh_dashboard = (ROOT / "assets/www/index.html").read_text(encoding="utf-8")
 if "window.onRefreshRateState" not in refresh_dashboard:
     fail("Dashboard refresh controls must restore their selected state after loading")
