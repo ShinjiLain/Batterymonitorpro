@@ -1,9 +1,15 @@
+## Fitur 3.7.3 — Restore refresh-rate path from 3.6.4
+
+* **Kembali ke jalur yang terbukti di 3.6.4:** pilihan 60/90/120 menulis `peak_refresh_rate` dan `min_refresh_rate`, dengan permintaan `WindowManager.LayoutParams.preferredRefreshRate` saat HUD aktif.
+* **Hentikan konflik vendor:** pilihan normal tidak lagi menulis `miui_refresh_rate` atau memaksa `user_refresh_rate=1`. Jika ada backup 3.7.2, nilai Secure sebelumnya dipulihkan satu kali.
+* **Satu jalur untuk semua UI:** Dashboard, Scene/Mini HUD, Control Studio dan Quick Settings mengirim perintah ke `SceneOverlayService.ACTION_SET_FPS`.
+* **Auto restore:** pilihan Hz Bawaan mengembalikan snapshot awal; preferensi refresh WindowManager juga dilepas.
+* **Verifikasi:** status membedakan target tersimpan dari mode fisik Android yang benar-benar terbaca.
+
 ## Fitur 3.7.2 — Pemulihan perpindahan refresh rate HyperOS
 
-* **Pulihkan seluruh vote refresh:** ketika memilih 60/90/120 Hz, aplikasi memperbarui `peak_refresh_rate`, `min_refresh_rate`, `miui_refresh_rate`, dan `user_refresh_rate` sesuai perilaku controller sebelum 3.7.1. Ini mencegah nilai lama pada salah satu jalur kebijakan menahan layar di 60 Hz.
-* **Window refresh preference:** Scene/Mini HUD juga mengirim preferensi refresh ke WindowManager pada perangkat Xiaomi/POCO, bukan hanya perangkat non-Xiaomi.
-* **Auto restore:** seluruh nilai yang diubah tetap dicadangkan dan dipulihkan ketika memilih Hz Bawaan.
-* **Verifikasi:** pembacaan ulang Settings memastikan vote tersimpan; `Display.Mode` tetap dilaporkan terpisah karena timing fisik dan render-rate VRR tidak selalu identik.
+* Rangkaian penulisan Secure dan AOSP dikembalikan, tetapi belum menyelesaikan perpindahan pada semua konfigurasi HyperOS.
+* Versi 3.7.3 menggantinya dengan jalur 3.6.4 dan menyeragamkan semua entry point.
 
 ## Fitur 3.7.1 — Refresh Rate Control Sync
 
