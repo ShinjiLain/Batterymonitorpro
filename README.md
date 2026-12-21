@@ -1,7 +1,7 @@
 ## Fitur 3.6.5 — HyperOS Refresh Policy Control
 
 * **Native HyperOS policy:** writes Xiaomi Secure settings (user_refresh_rate=1, miui_refresh_rate=60/90/120) alongside Android peak/min bounds.
-* **Independent selector state:** HUD buttons follow the stored HyperOS policy value, not `Display.Mode`. That mode can continue to report the physical 120 Hz timing while the render-rate range is lower.
+* **Independent selector state:** HUD buttons follow the stored HyperOS policy value, not `Display.Mode`. Dashboard buttons also initialize from the saved system setting instead of hard-coding 120 Hz on every launch.
 * **Safe rollback:** snapshots and restores both Secure keys and original AOSP peak/min values. Existing 3.6.4 pending backups are migrated without overwriting the saved AOSP values.
 * **Status distinction:** the app reports the selected policy separately from the physical display mode; the latter is not treated as the active VRR render rate.
 
