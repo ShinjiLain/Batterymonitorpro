@@ -639,19 +639,14 @@ public class MainActivity extends Activity {
                     else if ("restore".equals(action)) result = rootCenter.restore(id);
                     else {
                         int hz = Integer.parseInt(value);
-                        boolean ok = hz == 0 ? DisplayRefreshController.restoreAuto(MainActivity.this, shell)
-                                : DisplayRefreshController.apply(MainActivity.this, shell, hz);
+                        boolean supported = hz == 0 || DisplayRefreshController.supported(MainActivity.this, hz);
+                        if (supported) SceneOverlayController.setRefreshRate(MainActivity.this, hz);
                         result = new JSONObject();
-                        result.put("ok", ok);
-                        int physicalHz = DisplayRefreshController.activeHz(MainActivity.this);
-                        result.put("message", !ok ? "Target layar gagal diterapkan atau tidak didukung."
-                                : hz == 0 ? "Kebijakan refresh bawaan dipulihkan. Mode fisik Android "
-                                    + physicalHz + " Hz."
-                                : DisplayRefreshController.usesVendorPolicy(MainActivity.this)
-                                    ? "Pilihan HyperOS disetel ke " + hz + " Hz. Mode fisik Android "
-                                        + physicalHz + " Hz; angka fisik bukan batas render VRR."
-                                    : "Target layar disetel ke " + hz + " Hz. Mode fisik Android "
-                                        + physicalHz + " Hz.");
+                        result.put("ok", supported);
+                        result.put("message", !supported
+                                ? "Mode refresh rate tidak didukung layar."
+                                : hz == 0 ? "Perintah pemulihan refresh otomatis dikirim."
+                                : "Perintah " + hz + " Hz dikirim melalui jalur refresh yang sama dengan Dashboard dan Mini HUD.");
                     }
                 } catch (Exception error) {
                     result = new JSONObject();
