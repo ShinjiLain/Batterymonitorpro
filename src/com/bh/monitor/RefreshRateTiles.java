@@ -83,7 +83,7 @@ public final class RefreshRateTiles {
                     boolean ok;
                     try {
                         ok = choice == 0 ? DisplayRefreshController.restoreAuto(app, shell)
-                                : DisplayRefreshController.apply(app, shell, choice, true);
+                                : DisplayRefreshController.apply(app, shell, choice);
                     } catch (RuntimeException failure) {
                         ok = false;
                     } finally {
@@ -105,9 +105,13 @@ public final class RefreshRateTiles {
                             if (sequence != SEQUENCE.get()) return;
                             int actual = DisplayRefreshController.activeHz(app);
                             String msg = !applied ? "Gagal mengubah Hz. Periksa akses root dan dukungan ROM."
-                                    : choice == 0 ? "Setelan Hz bawaan dipulihkan. Layar " + actual + " Hz."
-                                    : actual == choice ? "Layar aktif " + actual + " Hz."
-                                    : "Target " + choice + " Hz tersimpan. Layar " + actual + " Hz; kebijakan sistem dapat membatasi.";
+                                    : choice == 0 ? "Setelan refresh bawaan dipulihkan. Mode fisik Android " + actual + " Hz."
+                                    : DisplayRefreshController.usesVendorPolicy(app)
+                                        ? "Pilihan HyperOS disetel ke " + choice + " Hz. Mode fisik Android "
+                                            + actual + " Hz; angka fisik bukan batas render VRR."
+                                        : actual == choice ? "Layar aktif " + actual + " Hz."
+                                        : "Target " + choice + " Hz tersimpan. Mode fisik Android " + actual
+                                            + " Hz; kebijakan sistem dapat membatasi.";
                             Toast.makeText(app, msg, Toast.LENGTH_LONG).show();
                         }
                     }, 1500L);
