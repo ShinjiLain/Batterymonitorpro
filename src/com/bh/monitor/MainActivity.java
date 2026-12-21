@@ -209,6 +209,11 @@ public class MainActivity extends Activity {
                     pendingTelemetry.set(null);
                     telemetryInFlight.set(false);
                     pushStatus();
+                    int refreshHz = DisplayRefreshController.selectionHz(MainActivity.this);
+                    if (refreshHz == 60 || refreshHz == 90 || refreshHz == 120) {
+                        webView.evaluateJavascript("if(window.onRefreshRateState) window.onRefreshRateState("
+                                + refreshHz + ");", null);
+                    }
                 }
             }
 
