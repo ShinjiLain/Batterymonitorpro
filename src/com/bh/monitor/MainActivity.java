@@ -640,7 +640,14 @@ public class MainActivity extends Activity {
                     else {
                         int hz = Integer.parseInt(value);
                         boolean supported = hz == 0 || DisplayRefreshController.supported(MainActivity.this, hz);
-                        if (supported) SceneOverlayController.setRefreshRate(MainActivity.this, hz);
+                        if (supported) {
+                            runOnUiThread(new Runnable() {
+                                @Override public void run() {
+                                    DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);
+                                    SceneOverlayController.setRefreshRate(MainActivity.this, hz);
+                                }
+                            });
+                        }
                         result = new JSONObject();
                         result.put("ok", supported);
                         result.put("message", !supported
@@ -1080,8 +1087,11 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    // Vote from the Dashboard's own window as well as the service.
+                    DisplayRefreshController.requestWindowRefreshRate(MainActivity.this, hz);
                     SceneOverlayController.setRefreshRate(MainActivity.this, hz);
-                    showToast("Refresh rate target: " + hz + " Hz");
+                    showToast(hz == 0 ? "Pilihan refresh otomatis dipulihkan."
+                            : "Pilihan refresh rate " + hz + " Hz diterapkan.");
                 }
             });
         }
@@ -1187,6 +1197,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (webView != null) webView.onResume();
+        // Re-sync the Activity window vote after returning from Quick Settings.
+        DisplayRefreshController.requestWindowRefreshRate(
+                this, DisplayRefreshController.selectedHz(this));
         if (pageLoaded) sendToJs("onControlStudioResume", "{}");
     }
 
