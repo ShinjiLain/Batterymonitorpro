@@ -156,7 +156,7 @@ for required in (
     "public static int selectionHz(Context c)",
     "return p.edit().putInt(\"qs_target\", hz).commit();",
     "wanted[2] = String.valueOf(hz);",
-    "if (selectedHz(c) == 0) return false;",
+    "return restore(c, shell);",
 ):
     if required not in refresh_source:
         fail(f"Shared refresh selection behavior is missing: {required}")
@@ -165,7 +165,11 @@ if "wanted[0]" in vendor_apply or "wanted[1]" in vendor_apply or "wanted[3]" in 
     fail("HyperOS refresh path must not write conflicting AOSP bounds or user_refresh_rate")
 if "DisplayRefreshController.selectedHz(SceneOverlayService.this)" not in hud_service:
     fail("Mini HUD refresh selection must follow the shared saved target")
-if "window.onRefreshRateState" not in dashboard:
+main_activity_refresh = (ROOT / "src/com/bh/monitor/MainActivity.java").read_text(encoding="utf-8")
+if "DisplayRefreshController.selectionHz(MainActivity.this)" not in main_activity_refresh:
+    fail("Dashboard must initialize refresh selector from the selected policy")
+refresh_dashboard = (ROOT / "assets/www/index.html").read_text(encoding="utf-8")
+if "window.onRefreshRateState" not in refresh_dashboard:
     fail("Dashboard refresh controls must restore their selected state after loading")
 if "DisplayRefreshController.apply(app, shell, choice)" not in (ROOT / "src/com/bh/monitor/RefreshRateTiles.java").read_text(encoding="utf-8"):
     fail("Quick Settings refresh tiles must use the shared refresh controller")
